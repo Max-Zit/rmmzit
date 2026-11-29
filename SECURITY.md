@@ -33,7 +33,8 @@ We confirm reports within a few working days, fix confirmed problems in a new re
 
 - build for Linux and Windows, gofmt, `go vet`, the full test suite (against an embedded PostgreSQL), and the whole suite again with the Go **race detector**;
 - **fuzzing** of every parser that reads untrusted input — agent messages, signed commands, remote desktop tiles, registry paths, enrollment codes, winget and Chocolatey output, backup files (restore, import, decryption), SFTP answers, release manifests, network allow-lists, sign-in redirects, SSO state, SAML metadata and responses, uploaded certificates and lists typed into forms;
-- staticcheck and gosec (Linux and Windows), govulncheck (a known vulnerability in called code fails the build unless it is listed with a reason and an end date in `.govulncheck-accepted`), Gitleaks, CodeQL, Dependabot, secret scanning with push protection and the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Max-Zit/rmmzit).
+- staticcheck and gosec (Linux and Windows), govulncheck (a known vulnerability in called code fails the build unless it is listed with a reason and an end date in `.govulncheck-accepted`), Gitleaks, CodeQL, Dependabot, secret scanning with push protection and the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Max-Zit/rmmzit);
+- the license check: every library linked into the release programs must have a license known to be compatible with the AGPL-3.0 (source-available licenses, riders such as the Commons Clause and GNU license texts are refused for a review by hand), and `THIRD_PARTY_LICENSES.md` must list it.
 
 **Before every release**, in a test lab:
 
