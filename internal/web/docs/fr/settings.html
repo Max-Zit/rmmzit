@@ -33,6 +33,7 @@
 
 <h2 id="server-updates">Mises à jour du serveur</h2>
 <p><a href="/settings/version">Paramètres → Mises à jour de RMMZit</a> affiche la version en cours et la dernière version publiée. <b>Installer</b> met le serveur à jour : seules les versions signées avec la clé de publication RMMZit sont installées ; avant l'installation, le serveur sauvegarde sa base de données et son programme, et si la nouvelle version ne démarre pas, il revient de lui-même à l'ancienne. La console est indisponible une ou deux minutes. En option, les nouvelles versions s'installent automatiquement à une heure choisie.</p>
+<p>Le serveur cherche une nouvelle version toutes les six heures. Un redémarrage n'ajoute pas de vérification : l'heure et le résultat de la dernière vérification sont conservés, et la suivante a lieu six heures après. <b>Vérifier maintenant</b> vérifie tout de suite. La vérification lit seulement la liste signée des versions ; rien sur cette console n'est envoyé.</p>
 <p><b>Canal de mise à jour</b> : <i>Versions officielles</i> (par défaut) ou <i>Test</i>, qui propose les versions candidates avant qu'elles deviennent officielles, pour une console de test. Gardez les consoles de production sur les versions officielles.</p>
 <div class="callout"><p>Les mises à jour, le fuseau horaire et le réseau nécessitent l'<b>assistant root</b> fourni avec les paquets Linux et l'appliance. Sans lui (p. ex. le programme seul), mettez à jour avec <code>install.sh</code> ou le paquet de la version.</p></div>
 

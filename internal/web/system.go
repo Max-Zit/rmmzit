@@ -231,47 +231,140 @@ func (s *Server) updateSource(ctx context.Context) string {
 	return update.ChannelSource(s.updateChannel(ctx))
 }
 
-// CheckUpdate looks for a newer signed release.
-func (s *Server) CheckUpdate(ctx context.Context) {
-	m, _, _, err := update.Fetch(ctx, &http.Client{Timeout: 30 * time.Second}, s.updateSource(ctx), "")
-	s.upd.mu.Lock()
-	defer s.upd.mu.Unlock()
-	s.upd.checked = s.now()
-	if err != nil {
-		s.upd.err = err.Error()
-		return
-	}
-	s.upd.err, s.upd.latest = "", m
+// updateInterval is how often the console looks for a new version.
+const updateInterval = 6 * time.Hour
+
+// settingUpdateCheck keeps the last release check across restarts, so a
+// restart does not fetch the release source again (nothing is sent with a
+// check; the manifest is only read).
+const settingUpdateCheck = "server_update_check"
+
+// savedUpdateCheck is the stored last check: the signed manifest is kept as
+// fetched and verified again when it is loaded.
+type savedUpdateCheck struct {
+	Checked  time.Time `json:"checked"`
+	Source   string    `json:"source"`
+	Manifest string    `json:"manifest,omitempty"`
+	Sig      string    `json:"sig,omitempty"`
+	Err      string    `json:"err,omitempty"`
 }
 
-// RunUpdates checks for new versions every six hours and installs them in
-// the chosen hour when automatic updates are on.
+// CheckUpdate looks for a newer signed release.
+func (s *Server) CheckUpdate(ctx context.Context) {
+	src := s.updateSource(ctx)
+	m, raw, sig, err := update.Fetch(ctx, &http.Client{Timeout: 30 * time.Second}, src, "")
+	now := s.now()
+	saved := savedUpdateCheck{Checked: now, Source: src}
+	s.upd.mu.Lock()
+	s.upd.checked = now
+	if err != nil {
+		s.upd.err = err.Error()
+		saved.Err = s.upd.err
+		// The last good manifest stays known (as in memory).
+	} else {
+		s.upd.err, s.upd.latest = "", m
+		saved.Manifest, saved.Sig = string(raw), string(sig)
+	}
+	s.upd.mu.Unlock()
+	if err != nil {
+		var old savedUpdateCheck
+		if s.store.GetSetting(ctx, settingUpdateCheck, &old) == nil && old.Source == src {
+			saved.Manifest, saved.Sig = old.Manifest, old.Sig
+		}
+	}
+	if e := s.store.SetSetting(ctx, settingUpdateCheck, saved); e != nil {
+		s.log.Warn("saving the update check", "err", e)
+	}
+}
+
+// restoreUpdateCheck loads the stored last check. It returns how long to
+// wait until the next check: zero when the check is due now (none stored,
+// older than the interval, another source, a clock that went back, or a
+// manifest that no longer verifies).
+func (s *Server) restoreUpdateCheck(ctx context.Context) time.Duration {
+	var c savedUpdateCheck
+	if err := s.store.GetSetting(ctx, settingUpdateCheck, &c); err != nil || c.Checked.IsZero() || c.Source != s.updateSource(ctx) {
+		return 0
+	}
+	now := s.now()
+	age := now.Sub(c.Checked)
+	if age < -time.Minute || age >= updateInterval {
+		return 0
+	}
+	var m *update.Manifest
+	if c.Manifest != "" {
+		var err error
+		if m, err = update.Verify([]byte(c.Manifest), []byte(c.Sig), update.TrustedKeys); err != nil {
+			return 0
+		}
+	}
+	s.upd.mu.Lock()
+	s.upd.checked, s.upd.err = c.Checked, c.Err
+	if m != nil {
+		s.upd.latest = m
+	}
+	s.upd.mu.Unlock()
+	if age < 0 {
+		age = 0
+	}
+	return updateInterval - age
+}
+
+// startUpdateCheck runs at start: it restores the last check, or checks now
+// when it is due. It returns the wait until the next check.
+func (s *Server) startUpdateCheck(ctx context.Context) time.Duration {
+	if wait := s.restoreUpdateCheck(ctx); wait > 0 {
+		return wait
+	}
+	s.CheckUpdate(ctx)
+	return updateInterval
+}
+
+// RunUpdates checks for new versions every six hours (counted from the last
+// check, also across restarts) and installs them in the chosen hour when
+// automatic updates are on.
 func (s *Server) RunUpdates(ctx context.Context) {
-	t := time.NewTicker(6 * time.Hour)
+	t := time.NewTimer(s.startUpdateCheck(ctx))
 	defer t.Stop()
 	hourly := time.NewTicker(time.Hour)
 	defer hourly.Stop()
-	s.CheckUpdate(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.CheckUpdate(ctx)
-		case <-hourly.C:
-			var u UpdateSettings
-			_ = s.store.GetSetting(ctx, settingUpdates, &u)
+			// A manual check in between moves the next one.
 			s.upd.mu.Lock()
-			latest := s.upd.latest
+			left := updateInterval - s.now().Sub(s.upd.checked)
 			s.upd.mu.Unlock()
-			if !u.Auto || latest == nil || s.now().Hour() != u.Hour || !update.Newer(latest.Version, s.Version) || !s.helperOK() || helper.Pending(s.DataDir) {
+			if left > time.Minute && left <= updateInterval {
+				t.Reset(left)
 				continue
 			}
-			if err := helper.Submit(s.DataDir, helper.Request{Action: helper.ActionUpdate, Version: latest.Version, Channel: u.Channel, RequestedBy: "automatic"}); err == nil {
-				_ = s.store.Audit(ctx, "-", "local", "server.update", "settings", "automatic installation of RMMZit "+latest.Version+" started")
-			}
+			s.CheckUpdate(ctx)
+			t.Reset(updateInterval)
+		case <-hourly.C:
+			s.autoInstall(ctx)
 		}
 	}
+}
+
+// autoInstall starts the installation of a newer checked version in the
+// chosen hour when automatic updates are on.
+func (s *Server) autoInstall(ctx context.Context) bool {
+	var u UpdateSettings
+	_ = s.store.GetSetting(ctx, settingUpdates, &u)
+	s.upd.mu.Lock()
+	latest := s.upd.latest
+	s.upd.mu.Unlock()
+	if !u.Auto || latest == nil || s.now().Hour() != u.Hour || !update.Newer(latest.Version, s.Version) || !s.helperOK() || helper.Pending(s.DataDir) {
+		return false
+	}
+	if err := helper.Submit(s.DataDir, helper.Request{Action: helper.ActionUpdate, Version: latest.Version, Channel: u.Channel, RequestedBy: "automatic"}); err != nil {
+		return false
+	}
+	_ = s.store.Audit(ctx, "-", "local", "server.update", "settings", "automatic installation of RMMZit "+latest.Version+" started")
+	return true
 }
 
 type versionData struct {

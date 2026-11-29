@@ -33,6 +33,7 @@
 
 <h2 id="server-updates">Updates des Servers</h2>
 <p><a href="/settings/version">Einstellungen → RMMZit-Updates</a> zeigt die laufende Version und die neueste Version. <b>Installieren</b> aktualisiert den Server: Es werden nur Versionen installiert, die mit dem RMMZit-Release-Schlüssel signiert sind; vor der Installation sichert der Server Datenbank und Programm, und startet die neue Version nicht, kehrt er von selbst zur alten zurück. Die Konsole ist ein bis zwei Minuten weg. Optional werden neue Versionen automatisch in einer gewählten Stunde installiert.</p>
+<p>Der Server sucht alle sechs Stunden nach einer neuen Version. Ein Neustart fügt keine Prüfung hinzu: Zeit und Ergebnis der letzten Prüfung bleiben erhalten, die nächste Prüfung folgt sechs Stunden danach. <b>Jetzt prüfen</b> prüft sofort. Die Prüfung liest nur die signierte Release-Liste; über diese Konsole wird nichts gesendet.</p>
 <p><b>Update-Kanal</b>: <i>Offizielle Versionen</i> (Standard) oder <i>Test</i>, der Release-Kandidaten anbietet, bevor sie offiziell werden, für eine Testkonsole. Produktive Konsolen bleiben bei offiziellen Versionen.</p>
 <div class="callout"><p>Updates, Zeitzone und Netzwerk brauchen den <b>Root-Helfer</b>, der mit den Linux-Paketen und der Appliance kommt. Ohne ihn (z. B. das reine Programm) aktualisieren Sie mit <code>install.sh</code> oder dem Paket der Version.</p></div>
 

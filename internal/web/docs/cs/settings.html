@@ -33,6 +33,7 @@
 
 <h2 id="server-updates">Aktualizace serveru</h2>
 <p><a href="/settings/version">Nastavení → Aktualizace RMMZit</a> ukazuje běžící verzi a nejnovější vydání. <b>Nainstalovat</b> aktualizuje server: instalují se jen vydání podepsaná klíčem vydání RMMZit; před instalací server zálohuje databázi a program, a pokud se nová verze nespustí, sám se vrátí ke staré. Konzole je minutu či dvě nedostupná. Volitelně se nové verze instalují automaticky ve zvolené hodině.</p>
+<p>Server hledá novou verzi každých šest hodin. Restart nepřidá kontrolu: čas a výsledek poslední kontroly se uchovají a další kontrola přijde šest hodin po ní. <b>Zkontrolovat nyní</b> zkontroluje hned. Kontrola jen čte podepsaný seznam vydání; o této konzoli se nic neodesílá.</p>
 <p><b>Kanál aktualizací</b>: <i>Oficiální verze</i> (výchozí) nebo <i>Testování</i>, který nabízí kandidáty na vydání dříve, než se stanou oficiálními, pro testovací konzoli. Produkční konzole nechte na oficiálních verzích.</p>
 <div class="callout"><p>Aktualizace, časové pásmo a síť potřebují <b>root pomocníka</b>, který je součástí balíčků pro Linux a appliance. Bez něj (např. samostatný program) aktualizujte pomocí <code>install.sh</code> nebo balíčku vydání.</p></div>
 

@@ -33,6 +33,7 @@
 
 <h2 id="server-updates">Updates of the server</h2>
 <p><a href="/settings/version">Settings → RMMZit updates</a> shows the running version and the newest release. <b>Install</b> updates the server: only releases signed with the RMMZit release key are installed; before installing, the server backs up its database and program, and if the new version does not start it goes back to the old one by itself. The console is away for a minute or two. Optionally new versions are installed automatically in a chosen hour.</p>
+<p>The server looks for a new version every six hours. A restart does not add a check: the time and the result of the last check are kept, and the next check follows six hours after it. <b>Check now</b> looks at once. The check only reads the signed release list; nothing about this console is sent.</p>
 <p><b>Update channel</b>: <i>Official releases</i> (the default) or <i>Testing</i>, which offers release candidates before they become official, for a test console. Keep production consoles on official releases.</p>
 <div class="callout"><p>Updates, the time zone and the network need the <b>root helper</b> that comes with the Linux packages and the appliance. Without it (e.g. the plain program), update with <code>install.sh</code> or the package of the release.</p></div>
 

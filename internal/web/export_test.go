@@ -47,3 +47,22 @@ func (s *Server) SetLatestForTest(version string) {
 func (s *Server) RDConsentForTest(ctx context.Context, d *store.Device) (bool, error) {
 	return s.rdConsent(ctx, d)
 }
+
+// StartUpdateCheckForTest runs the start of the update loop once: restore
+// the stored check or check now; it returns the wait until the next check.
+func (s *Server) StartUpdateCheckForTest(ctx context.Context) time.Duration {
+	return s.startUpdateCheck(ctx)
+}
+
+// LatestForTest is the version of the last release check ("" for none).
+func (s *Server) LatestForTest() string {
+	s.upd.mu.Lock()
+	defer s.upd.mu.Unlock()
+	if s.upd.latest == nil {
+		return ""
+	}
+	return s.upd.latest.Version
+}
+
+// AutoInstallForTest runs the hourly automatic-install step once.
+func (s *Server) AutoInstallForTest(ctx context.Context) bool { return s.autoInstall(ctx) }

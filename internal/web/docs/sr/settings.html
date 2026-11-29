@@ -33,6 +33,7 @@
 
 <h2 id="server-updates">Ažuriranje servera</h2>
 <p><a href="/settings/version">Podešavanja → RMMZit ažuriranja</a> pokazuje verziju koja radi i najnovije izdanje. <b>Instaliraj</b> ažurira server: instaliraju se samo izdanja potpisana RMMZit ključem za izdanja; pre instalacije server pravi rezervnu kopiju baze i programa, a ako nova verzija ne krene, sam se vraća na staru. Konzola nije dostupna minut-dva. Po želji se nove verzije instaliraju automatski u izabranom satu.</p>
+<p>Server traži novu verziju na svakih šest sati. Restart ne dodaje proveru: vreme i rezultat poslednje provere se čuvaju, a sledeća provera dolazi šest sati posle nje. <b>Proveri sada</b> proverava odmah. Provera samo čita potpisani spisak izdanja; o ovoj konzoli se ništa ne šalje.</p>
 <p><b>Kanal ažuriranja</b>: <i>zvanična izdanja</i> (podrazumevano) ili <i>testiranje</i>, koje nudi kandidate pre nego što postanu zvanični, za test konzolu. Produkcijske konzole držite na zvaničnim izdanjima.</p>
 <div class="callout"><p>Ažuriranja, vremenska zona i mreža traže <b>root pomoćnika</b> koji dolazi sa Linux paketima i uređajem. Bez njega (npr. samostalan program) ažurirajte pomoću <code>install.sh</code> ili paketa izdanja.</p></div>
 
