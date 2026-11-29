@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Čeka se da korisnik dozvoli sesiju udaljene radne površine.",
   "The user refused the remote desktop session.": "Korisnik je odbio sesiju udaljene radne površine.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Korisnik nije odgovorio u roku od minut; sesija udaljene radne površine nije pokrenuta.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Ovaj računar ne može da pita svog korisnika, a njegova smernica traži pristanak korisnika."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Ovaj računar ne može da pita svog korisnika, a njegova smernica traži pristanak korisnika.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ovaj proizvod koristi NVD API, ali ga NVD ne podržava niti potvrđuje."
 }

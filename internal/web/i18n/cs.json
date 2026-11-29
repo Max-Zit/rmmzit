@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Čeká se, až uživatel povolí relaci vzdálené plochy.",
   "The user refused the remote desktop session.": "Uživatel relaci vzdálené plochy odmítl.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Uživatel neodpověděl do minuty; relace vzdálené plochy nebyla spuštěna.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Tento počítač se nemůže zeptat svého uživatele a jeho zásady vyžadují souhlas uživatele."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Tento počítač se nemůže zeptat svého uživatele a jeho zásady vyžadují souhlas uživatele.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Tento produkt používá API NVD, ale NVD jej neschvaluje ani necertifikuje."
 }

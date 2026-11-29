@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Esperando a que el usuario permita la sesión de escritorio remoto.",
   "The user refused the remote desktop session.": "El usuario rechazó la sesión de escritorio remoto.",
   "The user did not answer within a minute; the remote desktop session was not started.": "El usuario no respondió en un minuto; la sesión de escritorio remoto no se inició.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Este equipo no puede preguntar a su usuario y su directiva exige el consentimiento del usuario."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Este equipo no puede preguntar a su usuario y su directiva exige el consentimiento del usuario.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Este producto utiliza la API de NVD, pero no está respaldado ni certificado por NVD."
 }

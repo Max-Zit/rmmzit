@@ -30,7 +30,39 @@ var kinds = []struct{ phrase, name string }{
 	{"public domain", "Public domain"},
 }
 
+// refusedPhrases mark licenses that are not free software or that limit
+// selling or commercial use, also as a rider on a permissive license (a
+// Business Source License that later changes to the Apache License, the
+// Commons Clause on top of one). A text with one of them is never accepted.
+var refusedPhrases = []string{
+	"business source license", "busl-1", "server side public license", "server-side public license", "sspl",
+	"commons clause", "right to sell the software", "elastic license", "functional source license",
+	"polyform", "fair source", "confluent community license", "sustainable use license",
+	"non-commercial", "noncommercial", "shall be used for good, not evil",
+}
+
+// mplGNU is the MPL 2.0 definition of "Secondary License", which names the
+// GNU licenses without putting the code under them.
+const mplGNU = "\"secondary license\" means either the gnu general public license, version 2.0, the gnu lesser general public license, version 2.1, the gnu affero general public license, version 3.0, or any later versions of those licenses."
+
+// refused reports a text that must be checked by hand: a restriction, or a
+// GNU license (also next to a permissive one: GPL-2.0-only code cannot ship
+// with AGPL-3.0 code, and a dual license needs a choice written down).
+func refused(text string) bool {
+	t := strings.ToLower(strings.Join(strings.Fields(text), " "))
+	for _, p := range refusedPhrases {
+		if strings.Contains(t, p) {
+			return true
+		}
+	}
+	t = strings.ReplaceAll(t, mplGNU, "")
+	return strings.Contains(t, "general public license") || strings.Contains(t, "gpl")
+}
+
 func detect(text string) string {
+	if refused(text) {
+		return ""
+	}
 	for _, k := range kinds {
 		if strings.Contains(text, k.phrase) {
 			if k.name == "BSD" && strings.Contains(text, "Neither the name") {
@@ -166,9 +198,16 @@ func main() {
 		list = append(list, entry{p, mods[p], kind, text, extraNotices(p, dir)})
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", p, mods[p], kind)
 	}
+	inner, files := linkedParts(mods)
+	for _, f := range inFile {
+		if !files[filepath.Join(cache, escapePath(f.mod)+"@"+mods[f.mod], filepath.FromSlash(f.file))] {
+			fmt.Fprintf(os.Stderr, "%s/%s is no longer built into the programs: check it and update inFile\n", f.mod, f.file)
+			failed = true
+		}
+	}
 	b.WriteString("\nOther components:\n\n")
 	b.WriteString("- PostgreSQL (PostgreSQL License) is the database; with the development option `--dev-embedded-db` the server downloads PostgreSQL binaries (Zonky embedded-postgres-binaries, Apache-2.0) and runs them.\n")
-	b.WriteString("- The Windows installer is built with WiX Toolset 5 (MS-RL). The installer carries WiX's unmodified custom-action library of the Util extension (closing the tray program and setting the service's recovery during the installation); the installed agent does not use WiX.\n")
+	b.WriteString("- The Windows installer is built with WiX Toolset 5.0.2 (MS-RL) and carries unmodified WiX parts: the WixUI standard dialogs, their texts and icons (the banner and the side picture are RMMZit's own), and the custom-action library of the Util extension (closing the tray program and setting the service's recovery during the installation). The installed agent does not use WiX. See \"WiX Toolset\" below.\n")
 	b.WriteString("- The agent's window loads the Microsoft Edge WebView2 runtime through WebView2Loader.dll of the Microsoft WebView2 SDK (BSD-3-Clause), which github.com/jchv/go-webview2 carries; its license follows that module's.\n")
 	b.WriteString("- Many icons of the console and of the agent's window are drawn after Lucide (ISC), some of which come from Feather (MIT); see \"Icons\" below.\n\n")
 	goroot := goEnv("GOROOT")
@@ -179,8 +218,34 @@ func main() {
 		fmt.Fprintf(&b, "## %s %s (%s)\n\n```\n%s\n```\n\n", e.path, e.version, e.kind, strings.TrimSpace(e.text))
 		b.WriteString(e.notice)
 	}
-	b.WriteString("## Icons: Lucide (ISC) and Feather (MIT)\n\n```\n" + strings.TrimSpace(lucideLicense) + "\n```\n")
-	if err := os.WriteFile(*out, b.Bytes(), 0o644); err != nil { // #nosec G306 -- a public document
+	// License files inside modules, between a linked package and the
+	// module root (code a module carries from another project).
+	for _, n := range inner {
+		t, err := os.ReadFile(n.file) // #nosec G304 -- module cache
+		kind := detect(string(t))
+		if err != nil || kind == "" {
+			fmt.Fprintf(os.Stderr, "%s/%s: license not recognized (%v); check it by hand\n", n.mod, n.rel, err)
+			failed = true
+			continue
+		}
+		fmt.Fprintf(&b, "## %s %s, %s (%s)\n\n```\n%s\n```\n\n", n.mod, mods[n.mod], n.rel, kind, strings.TrimSpace(string(t)))
+	}
+	// Notices written into single source files instead of a license file.
+	for _, f := range inFile {
+		src, _ := os.ReadFile(filepath.Join(cache, escapePath(f.mod)+"@"+mods[f.mod], filepath.FromSlash(f.file))) // #nosec G304 -- module cache
+		text := fileNotice(string(src))
+		if text == "" || detect(text) == "" {
+			fmt.Fprintf(os.Stderr, "%s/%s: no recognized notice in the file any more; check it by hand\n", f.mod, f.file)
+			failed = true
+			continue
+		}
+		fmt.Fprintf(&b, "## %s %s, file %s (%s)\n\n%s\n\n```\n%s\n```\n\n", f.mod, mods[f.mod], f.file, detect(text), f.about, text)
+	}
+	b.WriteString("## Icons: Lucide (ISC) and Feather (MIT)\n\n```\n" + strings.TrimSpace(lucideLicense) + "\n```\n\n")
+	b.WriteString("## WiX Toolset 5.0.2 (MS-RL), in the Windows agent installer only\n\n" + wixParts + "\n\n```\n" + strings.TrimSpace(msrlLicense) + "\n```\n")
+	// LF everywhere (some license files have CRLF), so CI can compare it
+	// with the committed file.
+	if err := os.WriteFile(*out, bytes.ReplaceAll(b.Bytes(), []byte("\r\n"), []byte("\n")), 0o644); err != nil { // #nosec G306 -- a public document
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

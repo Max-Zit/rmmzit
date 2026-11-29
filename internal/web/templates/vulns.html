@@ -3,6 +3,7 @@
 {{$d := .Data}}
 <h1>{{template "icon" "shield"}}{{.T "Vulnerabilities"}}</h1>
 <p class="muted">{{.T "Installed programs compared with public vulnerability databases: NVD for common Windows programs, OSV for the packages of Debian and Ubuntu. Only program names and versions are sent, never device data."}}</p>
+<p class="small muted">{{.T "This product uses the NVD API but is not endorsed or certified by the NVD."}}</p>
 {{if $d.Settings.Enabled}}
 <div class="grid">
   <a class="stat bad" href="?sev=critical"><span class="si">{{template "icon" "alert"}}</span><b>{{index $d.Totals "critical"}}</b><span>{{.T "critical"}}</span></a>

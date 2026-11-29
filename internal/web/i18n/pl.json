@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Oczekiwanie, aż użytkownik zezwoli na sesję pulpitu zdalnego.",
   "The user refused the remote desktop session.": "Użytkownik odrzucił sesję pulpitu zdalnego.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Użytkownik nie odpowiedział w ciągu minuty; sesja pulpitu zdalnego nie została uruchomiona.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Ten komputer nie może zapytać swojego użytkownika, a jego zasady wymagają zgody użytkownika."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Ten komputer nie może zapytać swojego użytkownika, a jego zasady wymagają zgody użytkownika.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ten produkt korzysta z API NVD, ale nie jest zatwierdzony ani certyfikowany przez NVD."
 }

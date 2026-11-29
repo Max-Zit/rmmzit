@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Wachten tot de gebruiker de extern-bureaubladsessie toestaat.",
   "The user refused the remote desktop session.": "De gebruiker heeft de extern-bureaubladsessie geweigerd.",
   "The user did not answer within a minute; the remote desktop session was not started.": "De gebruiker heeft niet binnen een minuut geantwoord; de extern-bureaubladsessie is niet gestart.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Deze computer kan zijn gebruiker niets vragen, en het beleid vereist de toestemming van de gebruiker."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Deze computer kan zijn gebruiker niets vragen, en het beleid vereist de toestemming van de gebruiker.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Dit product gebruikt de NVD-API, maar wordt niet onderschreven of gecertificeerd door de NVD."
 }

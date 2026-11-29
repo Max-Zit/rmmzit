@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "Ожидание, пока пользователь разрешит сеанс удалённого рабочего стола.",
   "The user refused the remote desktop session.": "Пользователь отклонил сеанс удалённого рабочего стола.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Пользователь не ответил в течение минуты; сеанс удалённого рабочего стола не начат.",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "Этот компьютер не может спросить своего пользователя, а его политика требует согласия пользователя."
+  "This computer cannot ask its user, and its policy requires the user's consent.": "Этот компьютер не может спросить своего пользователя, а его политика требует согласия пользователя.",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Этот продукт использует API NVD, но не одобрен и не сертифицирован NVD."
 }

@@ -25,6 +25,7 @@ LABEL org.opencontainers.image.title="RMMZit" \
 COPY --from=package /pkg/usr/bin/rmmzit-server /usr/bin/rmmzit-server
 COPY --from=package /pkg/usr/share/rmmzit/downloads /usr/share/rmmzit/downloads
 COPY --from=package /pkg/usr/share/doc/rmmzit-server /usr/share/doc/rmmzit-server
+COPY SOURCE-CODE.txt /usr/share/doc/rmmzit-server/SOURCE-CODE.txt
 COPY --from=package --chown=10001:10001 /pkg/var/lib/rmmzit /var/lib/rmmzit
 ENV RMMZIT_CONTAINER=docker \
     RMMZIT_DATA=/var/lib/rmmzit \

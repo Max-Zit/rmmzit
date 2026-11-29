@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # gitleaks reads the whole history
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: gofmt
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Tests of the database and the console on PostgreSQL 17
@@ -71,12 +71,39 @@ jobs:
           RMMZIT_TEST_PG: "17"
         run: go test -count=1 ./internal/store/... ./internal/web/...
 
+  licenses:
+    # A new or updated library (also a Dependabot pull request) must have a
+    # license known to be compatible with the AGPL-3.0, and the committed
+    # THIRD_PARTY_LICENSES.md, which the programs and packages carry, must
+    # list it.
+    name: Third-party licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: tools/licenses passes and its output is THIRD_PARTY_LICENSES.md
+        run: |
+          o="$RUNNER_TEMP/bin"; mkdir -p "$o"
+          for t in linux/amd64/rmmzit-server windows/amd64/rmmzit-server windows/amd64/rmmzit-agent linux/amd64/rmmzit-agent linux/arm64/rmmzit-agent windows/amd64/rmmzit-tray; do
+            IFS=/ read -r os arch prog <<< "$t"
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$o/$prog-$os-$arch" "./cmd/$prog"
+          done
+          go run ./tools/licenses -out "$RUNNER_TEMP/THIRD_PARTY_LICENSES.md" "$o"/*
+          if ! diff -q --strip-trailing-cr THIRD_PARTY_LICENSES.md "$RUNNER_TEMP/THIRD_PARTY_LICENSES.md" > /dev/null; then
+            diff -u --strip-trailing-cr THIRD_PARTY_LICENSES.md "$RUNNER_TEMP/THIRD_PARTY_LICENSES.md" | head -n 200 || true
+            echo "::error file=THIRD_PARTY_LICENSES.md::not up to date: run tools/licenses (see tools/release/build.sh) and commit it"
+            exit 1
+          fi
+
   race:
     name: Race detector (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Fetch the test PostgreSQL once (parallel test binaries would all download it)
@@ -89,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Fuzz each target for 20 s

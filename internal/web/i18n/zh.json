@@ -1822,5 +1822,6 @@
   "Waiting for the user to allow the remote desktop session.": "正在等待用户允许远程桌面会话。",
   "The user refused the remote desktop session.": "用户拒绝了远程桌面会话。",
   "The user did not answer within a minute; the remote desktop session was not started.": "用户在一分钟内没有回答；远程桌面会话未开始。",
-  "This computer cannot ask its user, and its policy requires the user's consent.": "此计算机无法询问其用户，而其策略要求用户同意。"
+  "This computer cannot ask its user, and its policy requires the user's consent.": "此计算机无法询问其用户，而其策略要求用户同意。",
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "本产品使用 NVD API，但未经 NVD 认可或认证。"
 }
