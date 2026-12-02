@@ -1,5 +1,5 @@
 <h1>Server installieren</h1>
-<p class="lead">Wählen Sie einen von fünf Wegen. Das fertige VM-Image ist am schnellsten; das Installationsskript passt zu einem vorhandenen Linux-Server, Docker zu einem vorhandenen Docker-Host.</p>
+<p class="lead">Wählen Sie einen von sechs Wegen. Das fertige VM-Image ist am schnellsten; das Installationsskript passt zu einem vorhandenen Linux-Server, Docker zu einem vorhandenen Docker-Host.</p>
 
 <table>
   <tr><th>Weg</th><th>Am besten für</th><th>Braucht</th></tr>
@@ -8,6 +8,7 @@
   <tr><td><b>3. Installationsskript</b></td><td>ein vorhandener Debian-, Ubuntu-, AlmaLinux- oder Rocky-Linux-Server</td><td>root und Internetzugang</td></tr>
   <tr><td><b>4. Pakete von Hand</b></td><td>eigenes PostgreSQL, Konfigurationsverwaltung, Server ohne Internet</td><td>das deb- oder rpm-Paket einer Version</td></tr>
   <tr><td><b>5. Docker</b> (Container-Image)</td><td>ein vorhandener Docker-Host, NAS oder Homelab</td><td>Docker mit Compose-Plugin; Internetzugang zum Laden des Images</td></tr>
+  <tr><td><b>6. TrueNAS SCALE</b> (app catalog)</td><td>ein TrueNAS-SCALE-System</td><td>TrueNAS SCALE mit aktivierten Apps</td></tr>
 </table>
 <p>Alle Dateien liegen auf der <a href="https://github.com/Max-Zit/rmmzit/releases/latest" target="_blank" rel="noopener">Versionsseite</a>. Geben Sie dem Server 2 vCPU, 2–4 GB RAM und eine Festplatte ab 16 GB.</p>
 
@@ -48,6 +49,10 @@ sudo dnf install ./rmmzit-server-X-1.x86_64.rpm     # AlmaLinux, Rocky Linux</pr
 docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p>Öffnen Sie <code>https://&lt;host&gt;:8443</code> und geben Sie das Setup-Token ein. Port 8444 ist der Agenten-Endpunkt; öffnen Sie ihn dort, von wo Agenten sich verbinden. Der Image-Tag in <code>.env</code> bestimmt, was läuft: <code>latest</code> für offizielle Versionen, <code>testing</code> für Release-Kandidaten.</p>
 <p>Aktualisieren Sie mit <code>docker compose pull &amp;&amp; docker compose up -d</code>. Bevor eine neue Version die Datenbank ändert, schreibt der Server eine Sicherung nach <a href="/settings/backup">Einstellungen → Konsolensicherung</a>. Um zurückzugehen, setzen Sie die vorherige Version als Image-Tag und stellen diese Datei wieder her: <code>docker compose stop rmmzit</code>, <code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/DATEI</code>, <code>docker compose up -d</code>. Im Container gehören Netzwerk und Zeitzone zum Docker-Host, nicht zur Konsole.</p>
+
+<h2 id="truenas">6. TrueNAS SCALE</h2>
+<p>RMMZit ist im Community-App-Katalog von TrueNAS. Öffnen Sie in TrueNAS <b>Apps → Discover Apps</b>, suchen Sie <b>RMMZit</b> und installieren Sie es. Legen Sie ein <b>Datenbankpasswort</b> fest; die App bringt ein eigenes PostgreSQL 18 mit und speichert Daten und Datenbank im Speicher der App. Die Konsole lauscht auf Port <b>30634</b>, der Agent-Endpunkt auf <b>30635</b>; beide werden auf dem Host veröffentlicht und lassen sich unter <i>Network</i> der App ändern.</p>
+<p>Das Setup-Token erhalten Sie in der Shell des Containers <code>rmmzit</code> (<b>Apps → RMMZit → Shell</b>): <code>rmmzit-server -setup-token</code>. Öffnen Sie dann <code>https://&lt;TrueNAS-Adresse&gt;:30634</code> (Schaltfläche <b>Web UI</b> der App). Agents verbinden sich mit Port 30635; die Installationsprogramme eines Standorts enthalten diese Adresse bereits (hinter NAT die <a href="/settings/network">öffentliche Agent-Adresse</a> setzen). Updates kommen über TrueNAS (<b>Apps → Update</b>), wie bei Docker; die Konsole zeigt den Hinweis, installiert aber nicht selbst.</p>
 
 <h2 id="first-sign-in">Erste Anmeldung</h2>
 <ul>

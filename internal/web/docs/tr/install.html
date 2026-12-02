@@ -1,5 +1,5 @@
 <h1>Sunucuyu kurma</h1>
-<p class="lead">Beş yoldan birini seçin. Hazır VM görüntüsü en hızlısıdır; kurulum betiği mevcut bir Linux sunucusu için, Docker ise mevcut bir Docker ana makinesi için uygundur.</p>
+<p class="lead">Altı yoldan birini seçin. Hazır VM görüntüsü en hızlısıdır; kurulum betiği mevcut bir Linux sunucusu için, Docker ise mevcut bir Docker ana makinesi için uygundur.</p>
 
 <table>
   <tr><th>Yol</th><th>En uygun</th><th>Gereken</th></tr>
@@ -8,6 +8,7 @@
   <tr><td><b>3. Kurulum betiği</b></td><td>mevcut bir Debian, Ubuntu, AlmaLinux veya Rocky Linux sunucusu</td><td>root ve internet erişimi</td></tr>
   <tr><td><b>4. Paketleri elle</b></td><td>kendi PostgreSQL'iniz, yapılandırma yönetimi, çevrimdışı sunucular</td><td>bir sürümün deb veya rpm paketi</td></tr>
   <tr><td><b>5. Docker</b> (kapsayıcı imajı)</td><td>mevcut bir Docker ana makinesi, NAS veya ev laboratuvarı</td><td>Compose eklentili Docker; imajı indirmek için internet erişimi</td></tr>
+  <tr><td><b>6. TrueNAS SCALE</b> (app catalog)</td><td>bir TrueNAS SCALE sistemi</td><td>uygulamaları etkin TrueNAS SCALE</td></tr>
 </table>
 <p>Tüm dosyalar <a href="https://github.com/Max-Zit/rmmzit/releases/latest" target="_blank" rel="noopener">sürüm sayfasındadır</a>. Sunucuya 2 vCPU, 2–4 GB RAM ve en az 16 GB disk verin.</p>
 
@@ -48,6 +49,10 @@ sudo dnf install ./rmmzit-server-X-1.x86_64.rpm     # AlmaLinux, Rocky Linux</pr
 docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p><code>https://&lt;ana makine&gt;:8443</code> adresini açın ve kurulum belirtecini girin. 8444 numaralı bağlantı noktası ajanların uç noktasıdır; ajanların bağlandığı yerlerden açın. <code>.env</code> içindeki imaj etiketi neyin çalışacağını belirler: resmi sürümler için <code>latest</code>, sürüm adayları için <code>testing</code>.</p>
 <p><code>docker compose pull &amp;&amp; docker compose up -d</code> ile güncelleyin. Yeni bir sürüm veritabanını değiştirmeden önce sunucu <a href="/settings/backup">Ayarlar → Konsol yedeği</a> altına bir yedek yazar. Geri dönmek için önceki sürümü imaj etiketi olarak ayarlayın ve o dosyayı geri yükleyin: <code>docker compose stop rmmzit</code>, <code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/DOSYA</code>, <code>docker compose up -d</code>. Kapsayıcıda ağ ve saat dilimi konsola değil Docker ana makinesine aittir.</p>
+
+<h2 id="truenas">6. TrueNAS SCALE</h2>
+<p>RMMZit, TrueNAS topluluk uygulama kataloğunda yer alır. TrueNAS'ta <b>Apps → Discover Apps</b> bölümünü açın, <b>RMMZit</b> arayın ve kurun. Bir <b>veritabanı parolası</b> belirleyin; uygulama kendi PostgreSQL 18'ini getirir ve verileri ile veritabanını kendi depolamasında tutar. Konsol <b>30634</b>, ajan uç noktası <b>30635</b> numaralı bağlantı noktasını dinler; ikisi de ana makinede yayınlanır ve uygulamanın <i>Network</i> bölümünden değiştirilebilir.</p>
+<p>Kurulum belirtecini <code>rmmzit</code> konteynerinin kabuğunda alırsınız (<b>Apps → RMMZit → Shell</b>): <code>rmmzit-server -setup-token</code>. Ardından <code>https://&lt;TrueNAS adresi&gt;:30634</code> adresini açın (uygulamanın <b>Web UI</b> düğmesi). Ajanlar 30635 numaralı bağlantı noktasına bağlanır; bir konumun yükleyicileri bu adresi zaten içerir (NAT arkasında <a href="/settings/network">ajanlar için genel adresi</a> ayarlayın). Güncellemeler Docker'da olduğu gibi TrueNAS üzerinden gelir (<b>Apps → Update</b>); konsol bildirimi gösterir ama kendisi kurmaz.</p>
 
 <h2 id="first-sign-in">İlk giriş</h2>
 <ul>

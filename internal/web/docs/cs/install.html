@@ -1,5 +1,5 @@
 <h1>Instalace serveru</h1>
-<p class="lead">Vyberte jeden z pěti způsobů. Hotový obraz VM je nejrychlejší; instalační skript se hodí pro existující linuxový server, Docker pro existující hostitele Docker.</p>
+<p class="lead">Vyberte jeden ze šesti způsobů. Hotový obraz VM je nejrychlejší; instalační skript se hodí pro existující linuxový server, Docker pro existující hostitele Docker.</p>
 
 <table>
   <tr><th>Způsob</th><th>Nejlepší pro</th><th>Potřebuje</th></tr>
@@ -8,6 +8,7 @@
   <tr><td><b>3. Instalační skript</b></td><td>existující server Debian, Ubuntu, AlmaLinux nebo Rocky Linux</td><td>root a přístup k internetu</td></tr>
   <tr><td><b>4. Balíčky ručně</b></td><td>vlastní PostgreSQL, správu konfigurace, servery bez internetu</td><td>balíček deb nebo rpm daného vydání</td></tr>
   <tr><td><b>5. Docker</b> (image kontejneru)</td><td>existující hostitel Docker, NAS nebo domácí laboratoř</td><td>Docker s pluginem Compose; přístup k internetu pro stažení image</td></tr>
+  <tr><td><b>6. TrueNAS SCALE</b> (app catalog)</td><td>systém TrueNAS SCALE</td><td>TrueNAS SCALE se zapnutými aplikacemi</td></tr>
 </table>
 <p>Všechny soubory jsou na <a href="https://github.com/Max-Zit/rmmzit/releases/latest" target="_blank" rel="noopener">stránce vydání</a>. Dejte serveru 2 vCPU, 2–4 GB RAM a disk alespoň 16 GB.</p>
 
@@ -48,6 +49,10 @@ sudo dnf install ./rmmzit-server-X-1.x86_64.rpm     # AlmaLinux, Rocky Linux</pr
 docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p>Otevřete <code>https://&lt;host&gt;:8443</code> a zadejte instalační token. Port 8444 je koncový bod agentů; otevřete ho tam, odkud se agenti připojují. Značka image v <code>.env</code> určuje, co běží: <code>latest</code> pro oficiální vydání, <code>testing</code> pro kandidáty na vydání.</p>
 <p>Aktualizujte příkazem <code>docker compose pull &amp;&amp; docker compose up -d</code>. Než nová verze změní databázi, server zapíše zálohu do <a href="/settings/backup">Nastavení → Záloha konzole</a>. Pro návrat nastavte předchozí verzi jako značku image a obnovte tento soubor: <code>docker compose stop rmmzit</code>, <code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/SOUBOR</code>, <code>docker compose up -d</code>. V kontejneru patří síť a časové pásmo hostiteli Docker, ne konzoli.</p>
+
+<h2 id="truenas">6. TrueNAS SCALE</h2>
+<p>RMMZit je v katalogu komunitních aplikací TrueNAS. V TrueNAS otevřete <b>Apps → Discover Apps</b>, vyhledejte <b>RMMZit</b> a nainstalujte ho. Nastavte <b>heslo databáze</b>; aplikace má vlastní PostgreSQL 18 a data i databázi ukládá ve svém úložišti. Konzole naslouchá na portu <b>30634</b> a koncový bod agentů na <b>30635</b>; oba jsou publikované na hostiteli a lze je změnit v části <i>Network</i> aplikace.</p>
+<p>Token pro nastavení získáte v shellu kontejneru <code>rmmzit</code> (<b>Apps → RMMZit → Shell</b>): <code>rmmzit-server -setup-token</code>. Pak otevřete <code>https://&lt;adresa TrueNAS&gt;:30634</code> (tlačítko <b>Web UI</b> aplikace). Agenti se připojují na port 30635; instalátory pobočky už tuto adresu obsahují (za NAT nastavte <a href="/settings/network">veřejnou adresu pro agenty</a>). Aktualizace přicházejí přes TrueNAS (<b>Apps → Update</b>) jako u Dockeru; konzole zobrazí upozornění, ale sama neinstaluje.</p>
 
 <h2 id="first-sign-in">První přihlášení</h2>
 <ul>

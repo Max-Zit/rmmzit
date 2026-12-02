@@ -17,3 +17,5 @@ git merge -q --ff-only "v$V"
 git push -q origin main
 git switch -q develop
 echo "v$V is the official release; main is at v$V"
+# Release checklist after promotion (things outside this repository).
+echo "check: TrueNAS catalog package truenas/apps ix-dev/community/rmmzit follows v$V (its bot raises the image tag); if this release changes ports, environment variables or the first start, send a PR there"

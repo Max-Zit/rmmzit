@@ -165,6 +165,10 @@ docker compose exec rmmzit rmmzit-server -setup-token
 
 Ports: 8443 (console), 8444 (agents). Update with `docker compose pull && docker compose up -d`; the server backs up its database before a new version changes it. The tag `latest` follows official releases, `testing` release candidates.
 
+### 6. TrueNAS SCALE
+
+RMMZit is in the TrueNAS community app catalog: *Apps → Discover Apps*, search for **RMMZit** and install it. Set a database password; the app brings its own PostgreSQL 18 and keeps the data and the database in the app's storage. The console listens on port **30634** and the agent endpoint on **30635** (both published on the host; changeable under *Network* of the app). Get the setup token in the shell of the `rmmzit` container (*Apps → RMMZit → Shell*): `rmmzit-server -setup-token`, then open `https://<TrueNAS address>:30634`. Agents connect to port 30635. Updates come through TrueNAS (*Apps → Update*).
+
 ## Installing agents
 
 In the console, add a customer and a site and create an **enrollment code** on the site. Then:

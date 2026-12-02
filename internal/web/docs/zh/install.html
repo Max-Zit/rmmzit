@@ -1,5 +1,5 @@
 <h1>安装服务器</h1>
-<p class="lead">从五种方式中选择一种。现成的虚拟机镜像最快；安装脚本适用于现有的 Linux 服务器，Docker 适用于现有的 Docker 主机。</p>
+<p class="lead">从六种方式中选择一种。现成的虚拟机镜像最快；安装脚本适用于现有的 Linux 服务器，Docker 适用于现有的 Docker 主机。</p>
 
 <table>
   <tr><th>方式</th><th>最适合</th><th>需要</th></tr>
@@ -8,6 +8,7 @@
   <tr><td><b>3. 安装脚本</b></td><td>现有的 Debian、Ubuntu、AlmaLinux 或 Rocky Linux 服务器</td><td>root 权限和互联网访问</td></tr>
   <tr><td><b>4. 手动安装软件包</b></td><td>自有 PostgreSQL、配置管理、离线服务器</td><td>某个版本的 deb 或 rpm 软件包</td></tr>
   <tr><td><b>5. Docker</b>（容器镜像）</td><td>现有的 Docker 主机、NAS 或家庭实验室</td><td>带 Compose 插件的 Docker；拉取镜像需要互联网访问</td></tr>
+  <tr><td><b>6. TrueNAS SCALE</b> (app catalog)</td><td>TrueNAS SCALE 系统</td><td>已启用应用的 TrueNAS SCALE</td></tr>
 </table>
 <p>所有文件都在<a href="https://github.com/Max-Zit/rmmzit/releases/latest" target="_blank" rel="noopener">版本页面</a>上。请为服务器分配 2 个 vCPU、2–4 GB 内存和至少 16 GB 磁盘。</p>
 
@@ -48,6 +49,10 @@ sudo dnf install ./rmmzit-server-X-1.x86_64.rpm     # AlmaLinux, Rocky Linux</pr
 docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p>打开 <code>https://&lt;主机&gt;:8443</code> 并输入设置令牌。端口 8444 是代理的连接端点；在代理连接的来源处开放它。<code>.env</code> 中的镜像标签决定运行的版本：<code>latest</code> 表示正式版本，<code>testing</code> 表示候选版本。</p>
 <p>使用 <code>docker compose pull &amp;&amp; docker compose up -d</code> 更新。在新版本更改数据库之前，服务器会将备份写入<a href="/settings/backup">设置 → 控制台备份</a>。如需回退，将上一个版本设为镜像标签并恢复该文件：<code>docker compose stop rmmzit</code>、<code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/文件</code>、<code>docker compose up -d</code>。在容器中，网络和时区由 Docker 主机管理，而不是控制台。</p>
+
+<h2 id="truenas">6. TrueNAS SCALE</h2>
+<p>RMMZit 已收录在 TrueNAS 社区应用目录中。在 TrueNAS 中打开 <b>Apps → Discover Apps</b>，搜索 <b>RMMZit</b> 并安装。设置一个<b>数据库密码</b>；该应用自带 PostgreSQL 18，数据和数据库保存在应用的存储中。控制台监听端口 <b>30634</b>，代理端点监听 <b>30635</b>；两者都在主机上发布，可在应用的 <i>Network</i> 中更改。</p>
+<p>在 <code>rmmzit</code> 容器的 Shell 中（<b>Apps → RMMZit → Shell</b>）运行 <code>rmmzit-server -setup-token</code> 获取设置令牌，然后打开 <code>https://&lt;TrueNAS 地址&gt;:30634</code>（应用的 <b>Web UI</b> 按钮）。代理连接端口 30635；站点的安装程序已包含该地址（在 NAT 后面请设置<a href="/settings/network">代理公共地址</a>）。更新与 Docker 一样通过 TrueNAS 进行（<b>Apps → Update</b>）；控制台会显示通知，但不会自行安装。</p>
 
 <h2 id="first-sign-in">首次登录</h2>
 <ul>
