@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "Пользователь отклонил сеанс удалённого рабочего стола.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Пользователь не ответил в течение минуты; сеанс удалённого рабочего стола не начат.",
   "This computer cannot ask its user, and its policy requires the user's consent.": "Этот компьютер не может спросить своего пользователя, а его политика требует согласия пользователя.",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Этот продукт использует API NVD, но не одобрен и не сертифицирован NVD."
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Этот продукт использует API NVD, но не одобрен и не сертифицирован NVD.",
+  "Device list": "Список устройств",
+  "Mark devices that report the same hostname as another device": "Отмечать устройства, которые сообщают то же имя хоста, что и другое устройство",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Отметка обычно означает клонированный или переустановленный компьютер. Отключите её там, где многие устройства намеренно имеют одно имя хоста и различаются по отображаемому имени. Больше ничего не меняется."
 }

@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "Korisnik je odbio sesiju udaljene radne površine.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Korisnik nije odgovorio u roku od minut; sesija udaljene radne površine nije pokrenuta.",
   "This computer cannot ask its user, and its policy requires the user's consent.": "Ovaj računar ne može da pita svog korisnika, a njegova smernica traži pristanak korisnika.",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ovaj proizvod koristi NVD API, ali ga NVD ne podržava niti potvrđuje."
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ovaj proizvod koristi NVD API, ali ga NVD ne podržava niti potvrđuje.",
+  "Device list": "Lista uređaja",
+  "Mark devices that report the same hostname as another device": "Označi uređaje koji prijavljuju isto ime računara kao neki drugi uređaj",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Oznaka obično znači klonirani ili ponovo instalirani računar. Isključite je tamo gde mnogi uređaji namerno imaju isto ime i razlikuju se po prikaznim imenima. Ništa drugo se ne menja."
 }

@@ -489,6 +489,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /settings/diagnostics", s.handleDiagnostics)
 	admin("GET /settings/diagnostics/zip", s.handleDiagnosticsZip)
 	admin("POST /settings/monitoring", s.handleMonitoringSave)
+	admin("POST /settings/device-warnings", s.handleDeviceWarningsSave)
 	admin("POST /settings/email", s.handleEmailSave)
 	admin("POST /settings/email/test", s.handleEmailTest)
 	admin("POST /settings/channels", s.handleChannels)

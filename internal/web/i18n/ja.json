@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "ユーザーがリモートデスクトップのセッションを拒否しました。",
   "The user did not answer within a minute; the remote desktop session was not started.": "ユーザーが 1 分以内に応答しなかったため、リモートデスクトップのセッションは開始されませんでした。",
   "This computer cannot ask its user, and its policy requires the user's consent.": "このコンピューターはユーザーに尋ねることができず、そのポリシーはユーザーの同意を必要とします。",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "本製品は NVD API を使用していますが、NVD による承認または認定を受けたものではありません。"
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "本製品は NVD API を使用していますが、NVD による承認または認定を受けたものではありません。",
+  "Device list": "デバイス一覧",
+  "Mark devices that report the same hostname as another device": "他のデバイスと同じホスト名を報告するデバイスに印を付ける",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "この印は通常、複製または再インストールされたコンピューターを意味します。多くのデバイスが意図的に同じホスト名を持ち、表示名で区別している場合はオフにしてください。それ以外は何も変わりません。"
 }

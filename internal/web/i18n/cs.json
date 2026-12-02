@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "Uživatel relaci vzdálené plochy odmítl.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Uživatel neodpověděl do minuty; relace vzdálené plochy nebyla spuštěna.",
   "This computer cannot ask its user, and its policy requires the user's consent.": "Tento počítač se nemůže zeptat svého uživatele a jeho zásady vyžadují souhlas uživatele.",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Tento produkt používá API NVD, ale NVD jej neschvaluje ani necertifikuje."
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Tento produkt používá API NVD, ale NVD jej neschvaluje ani necertifikuje.",
+  "Device list": "Seznam zařízení",
+  "Mark devices that report the same hostname as another device": "Označit zařízení, která hlásí stejný název počítače jako jiné zařízení",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Označení obvykle znamená klonovaný nebo přeinstalovaný počítač. Vypněte ho tam, kde mnoho zařízení záměrně sdílí název počítače a rozlišují se zobrazovaným názvem. Nic jiného se nemění."
 }

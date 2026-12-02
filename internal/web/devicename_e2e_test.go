@@ -130,6 +130,35 @@ func TestSameHostname(t *testing.T) {
 	if b := tech.get("/devices").body; strings.Contains(b, "Same hostname") {
 		t.Fatal("a device of another customer counts for a user who cannot see it")
 	}
+
+	// Settings → Monitoring and alerts can switch the mark off (only an
+	// administrator); nothing else in the list changes, and it comes back.
+	if b := admin.get("/settings/monitoring").body; !strings.Contains(b, `name="same_hostname" value="1" checked`) {
+		t.Fatal("the mark is not on by default on the settings page")
+	}
+	if r := tech.post("/settings/device-warnings"); r.code != http.StatusForbidden {
+		t.Fatalf("technician switched the mark: %d", r.code)
+	}
+	if b := admin.get("/devices").body; strings.Count(b, "Same hostname") != 2 {
+		t.Fatal("a refused change switched the mark off")
+	}
+	if r := admin.post("/settings/device-warnings"); r.code != http.StatusSeeOther {
+		t.Fatalf("switch off: %d", r.code)
+	}
+	b := admin.get("/devices").body
+	if strings.Contains(b, "Same hostname") || !strings.Contains(b, "unique") || !strings.Contains(b, ">clone<") {
+		t.Fatal("mark still shown, or the list changed, after switching it off")
+	}
+	if !strings.Contains(admin.get("/settings/monitoring").body, `name="same_hostname" value="1" >`) {
+		t.Fatal("settings page does not show the mark as off")
+	}
+	if !e.audited(t, "settings.device-list") {
+		t.Fatal("switching the mark not audited")
+	}
+	admin.post("/settings/device-warnings", "same_hostname", "1")
+	if b := admin.get("/devices").body; strings.Count(b, "Same hostname") != 2 {
+		t.Fatal("the mark did not come back")
+	}
 }
 
 // Moving devices to another site and removing the chosen ones: only into

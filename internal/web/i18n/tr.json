@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "Kullanıcı uzak masaüstü oturumunu reddetti.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Kullanıcı bir dakika içinde yanıt vermedi; uzak masaüstü oturumu başlatılmadı.",
   "This computer cannot ask its user, and its policy requires the user's consent.": "Bu bilgisayar kullanıcısına soramıyor ve ilkesi kullanıcının onayını gerektiriyor.",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Bu ürün NVD API'sini kullanır ancak NVD tarafından onaylanmamış veya sertifikalandırılmamıştır."
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Bu ürün NVD API'sini kullanır ancak NVD tarafından onaylanmamış veya sertifikalandırılmamıştır.",
+  "Device list": "Cihaz listesi",
+  "Mark devices that report the same hostname as another device": "Başka bir cihazla aynı ana bilgisayar adını bildiren cihazları işaretle",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "İşaret genellikle klonlanmış veya yeniden kurulmuş bir bilgisayar anlamına gelir. Birçok cihazın bilerek aynı ana bilgisayar adını paylaştığı ve görünen adlarıyla ayırt edildiği yerlerde kapatın. Başka hiçbir şey değişmez."
 }

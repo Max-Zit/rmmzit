@@ -124,7 +124,9 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Fields, _ = s.store.CustomFields(ctx, "device")
-	d.Same, _ = s.store.SameHostname(ctx, u)
+	if !s.deviceList(ctx).SameHostnameOff {
+		d.Same, _ = s.store.SameHostname(ctx, u)
+	}
 	if u.CanWrite() {
 		d.Scripts, _ = s.store.LibScripts(ctx)
 		d.Sites, _ = s.sitesFor(ctx, u)

@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "Der Benutzer hat die Remotedesktop-Sitzung abgelehnt.",
   "The user did not answer within a minute; the remote desktop session was not started.": "Der Benutzer hat nicht innerhalb einer Minute geantwortet; die Remotedesktop-Sitzung wurde nicht gestartet.",
   "This computer cannot ask its user, and its policy requires the user's consent.": "Dieser Computer kann seinen Benutzer nicht fragen, und seine Richtlinie verlangt die Zustimmung des Benutzers.",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Dieses Produkt nutzt die NVD-API, wird aber von der NVD weder unterstützt noch zertifiziert."
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "Dieses Produkt nutzt die NVD-API, wird aber von der NVD weder unterstützt noch zertifiziert.",
+  "Device list": "Geräteliste",
+  "Mark devices that report the same hostname as another device": "Geräte markieren, die denselben Hostnamen wie ein anderes Gerät melden",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Die Markierung bedeutet meist einen geklonten oder neu installierten Computer. Schalten Sie sie aus, wo viele Geräte absichtlich denselben Hostnamen haben und an ihren Anzeigenamen unterschieden werden. Sonst ändert sich nichts."
 }

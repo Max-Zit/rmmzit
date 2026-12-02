@@ -72,6 +72,14 @@
   </details>
   <p class="small muted mt">{{.T "Channel addresses are stored encrypted."}}</p>
 </section>
+<section class="panel" id="device-list">
+  <h2>{{template "icon" "devices"}}{{.T "Device list"}}</h2>
+  <form method="post" action="/settings/device-warnings" class="stack">
+    <label class="check"><input type="checkbox" name="same_hostname" value="1" {{if not .Data.DL.SameHostnameOff}}checked{{end}}>{{.T "Mark devices that report the same hostname as another device"}}</label>
+    <small class="muted">{{.T "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes."}}</small>
+    <div><button class="primary">{{.T "Save"}}</button></div>
+  </form>
+</section>
 </div>
 </div>
 {{end}}

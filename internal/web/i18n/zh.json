@@ -1823,5 +1823,8 @@
   "The user refused the remote desktop session.": "用户拒绝了远程桌面会话。",
   "The user did not answer within a minute; the remote desktop session was not started.": "用户在一分钟内没有回答；远程桌面会话未开始。",
   "This computer cannot ask its user, and its policy requires the user's consent.": "此计算机无法询问其用户，而其策略要求用户同意。",
-  "This product uses the NVD API but is not endorsed or certified by the NVD.": "本产品使用 NVD API，但未经 NVD 认可或认证。"
+  "This product uses the NVD API but is not endorsed or certified by the NVD.": "本产品使用 NVD API，但未经 NVD 认可或认证。",
+  "Device list": "设备列表",
+  "Mark devices that report the same hostname as another device": "标记与其他设备报告相同主机名的设备",
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "该标记通常表示克隆或重新安装的计算机。如果许多设备有意共用同一主机名并通过显示名称区分，请将其关闭。其他内容不变。"
 }
