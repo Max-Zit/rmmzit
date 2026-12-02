@@ -18,4 +18,4 @@ git push -q origin main
 git switch -q develop
 echo "v$V is the official release; main is at v$V"
 # Release checklist after promotion (things outside this repository).
-echo "check: TrueNAS catalog package truenas/apps ix-dev/community/rmmzit follows v$V (its bot raises the image tag); if this release changes ports, environment variables or the first start, send a PR there"
+echo "check: does v$V change anything the TrueNAS catalog package (truenas/apps ix-dev/community/rmmzit) must know: ports, environment variables, volumes, database migration, a new service? Only then a PR there (never just for a new version: their bot follows versions; tick the LLM box, no issue first)"
