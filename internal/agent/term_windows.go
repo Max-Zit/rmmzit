@@ -30,6 +30,9 @@ type conShell struct {
 	once    sync.Once
 }
 
+// errNoConPTY: the terminal needs the pseudo console of newer Windows.
+var errNoConPTY = errors.New("this Windows has no pseudo console (Windows 10 1809 or Server 2019 and later are needed)")
+
 func startTerminal(a proto.TermStart) (terminal, error) {
 	var inR, inW, outR, outW windows.Handle
 	if err := windows.CreatePipe(&inR, &inW, nil, 0); err != nil {
@@ -41,6 +44,14 @@ func startTerminal(a proto.TermStart) (terminal, error) {
 		return nil, err
 	}
 	var pc windows.Handle
+	// ConPTY exists since Windows 10 1809 / Server 2019; x/sys would crash the
+	// agent on older systems, so ask first.
+	if windows.NewLazySystemDLL("kernel32.dll").NewProc("CreatePseudoConsole").Find() != nil {
+		for _, h := range []windows.Handle{inR, inW, outR, outW} {
+			_ = windows.CloseHandle(h)
+		}
+		return nil, errNoConPTY
+	}
 	err := windows.CreatePseudoConsole(windows.Coord{X: int16(a.Cols), Y: int16(a.Rows)}, inR, outW, 0, &pc) // #nosec G115 -- checked by ValidTermSize
 	// The pseudo console holds its own copies of these ends.
 	_ = windows.CloseHandle(inR)
@@ -48,7 +59,7 @@ func startTerminal(a proto.TermStart) (terminal, error) {
 	if err != nil {
 		_ = windows.CloseHandle(inW)
 		_ = windows.CloseHandle(outR)
-		return nil, errors.New("this Windows has no pseudo console (Windows 10 1809 or Server 2019 and later are needed)")
+		return nil, errNoConPTY
 	}
 	t := &conShell{pc: pc, in: os.NewFile(uintptr(inW), "conpty-in"), out: os.NewFile(uintptr(outR), "conpty-out")}
 	if err := t.start(a.Technician); err != nil {

@@ -21,6 +21,9 @@ import (
 var (
 	procGetSystemTimes       = kernel32.NewProc("GetSystemTimes")
 	procGlobalMemoryStatusEx = kernel32.NewProc("GlobalMemoryStatusEx")
+	// GetIfEntry2 exists since Windows Vista; GetIfEntry2Ex (x/sys) only
+	// since Windows 10 1703, so it crashed agents on Windows Server 2016.
+	procGetIfEntry2 = iphlpapi.NewProc("GetIfEntry2")
 )
 
 type memoryStatusEx struct {
@@ -161,6 +164,9 @@ func securityState(ctx context.Context) *proto.SecurityState {
 // netCounters sums the bytes received and sent by the adapters that are up
 // (loopback excluded).
 func netCounters() (rx, tx uint64, ok bool) {
+	if procGetIfEntry2.Find() != nil {
+		return 0, 0, false
+	}
 	ifs, err := net.Interfaces()
 	if err != nil {
 		return 0, 0, false
@@ -169,8 +175,8 @@ func netCounters() (rx, tx uint64, ok bool) {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || i.Index <= 0 {
 			continue
 		}
-		row := windows.MibIfRow2{InterfaceIndex: uint32(i.Index)} // #nosec G115 -- positive interface index
-		if windows.GetIfEntry2Ex(windows.MibIfEntryNormal, &row) != nil {
+		row := windows.MibIfRow2{InterfaceIndex: uint32(i.Index)}                   // #nosec G115 -- positive interface index
+		if r, _, _ := procGetIfEntry2.Call(uintptr(unsafe.Pointer(&row))); r != 0 { // #nosec G103 -- Win32 struct
 			continue
 		}
 		rx += row.InOctets

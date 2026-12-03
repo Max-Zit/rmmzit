@@ -407,12 +407,25 @@ func (a *Agent) session(ctx context.Context) error {
 	}
 }
 
+// safeMetrics collects the metrics, but a failure in one measurement (for
+// example a system function an older Windows lacks) costs only that
+// heartbeat's metrics, never the agent.
+func (a *Agent) safeMetrics(ctx context.Context) (m *proto.Metrics) {
+	defer func() {
+		if r := recover(); r != nil {
+			a.Log.Error("collecting metrics failed", "err", r)
+			m = &proto.Metrics{}
+		}
+	}()
+	return a.Metrics(ctx)
+}
+
 // BasicOS is a fallback OS description.
 func BasicOS() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
 func (a *Agent) heartbeat(ctx context.Context, ws *websocket.Conn) error {
 	si := a.Info()
-	m := a.Metrics(ctx)
+	m := a.safeMetrics(ctx)
 	a.publishStatus(true)
 	return sendMsg(ctx, ws, proto.TypeHeartbeat, proto.Heartbeat{BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Metrics: m})
 }
