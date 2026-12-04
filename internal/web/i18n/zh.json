@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "本产品使用 NVD API，但未经 NVD 认可或认证。",
   "Device list": "设备列表",
   "Mark devices that report the same hostname as another device": "标记与其他设备报告相同主机名的设备",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "该标记通常表示克隆或重新安装的计算机。如果许多设备有意共用同一主机名并通过显示名称区分，请将其关闭。其他内容不变。"
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "该标记通常表示克隆或重新安装的计算机。如果许多设备有意共用同一主机名并通过显示名称区分，请将其关闭。其他内容不变。",
+  "needs a passphrase": "需要密码短语",
+  "This target has a policy only an administrator may change.": "此目标有一个只有管理员才能更改的策略。",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "只有管理员才能删除包含远程桌面或 BitLocker 设置的策略。",
+  "Token revoked.": "令牌已吊销。",
+  "This user has no API tokens.": "此用户没有 API 令牌。",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "为此用户设置新密码或重置双重登录也会终止其所有令牌。",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP 副本需要密码短语：备份只以加密形式离开此服务器。",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP 副本未加密：请在上方设置密码短语。在此之前，每份副本都以明文包含服务器的密钥。"
 }

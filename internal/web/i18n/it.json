@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Questo prodotto utilizza l'API NVD ma non è approvato né certificato dalla NVD.",
   "Device list": "Elenco dispositivi",
   "Mark devices that report the same hostname as another device": "Segnala i dispositivi che riportano lo stesso nome host di un altro dispositivo",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Il segno indica di solito un computer clonato o reinstallato. Disattivalo dove molti dispositivi condividono di proposito un nome host e si distinguono per il nome visualizzato. Nient'altro cambia."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Il segno indica di solito un computer clonato o reinstallato. Disattivalo dove molti dispositivi condividono di proposito un nome host e si distinguono per il nome visualizzato. Nient'altro cambia.",
+  "This user has no API tokens.": "Questo utente non ha token API.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Impostare una nuova password o reimpostare l'accesso a due fattori di questo utente revoca anche tutti i suoi token.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "La copia SFTP richiede una passphrase: i backup lasciano questo server solo cifrati.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "La copia SFTP non è cifrata: imposta una passphrase qui sopra. Fino ad allora ogni copia contiene le chiavi del server in chiaro.",
+  "needs a passphrase": "richiede una passphrase",
+  "This target has a policy only an administrator may change.": "Questa destinazione ha un criterio che solo un amministratore può modificare.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Solo un amministratore può eliminare un criterio con impostazioni di desktop remoto o BitLocker.",
+  "Token revoked.": "Token revocato."
 }

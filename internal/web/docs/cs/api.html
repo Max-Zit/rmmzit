@@ -2,7 +2,7 @@
 <p class="lead">REST API umožňuje skriptům a dalším nástrojům číst zařízení, upozornění a úlohy a spouštět práci na zařízeních, se stejnými právy jako v konzoli.</p>
 
 <h2 id="tokens">Tokeny</h2>
-<p>Token vytvoříte v <a href="/account#tokens">Můj účet → Tokeny API</a>: název, roli, která není vyšší než vaše (jen čtení, technik nebo správce), a dobu platnosti. Token se zobrazí jen jednou; uchovávejte ho jako heslo. Jedná vaším jménem, s vašimi zákazníky. Posílejte ho v každém požadavku jako <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), která přijímá spojení jen z povolených sítí. Soubory cookie relace prohlížeče na API nefungují. Odstraněním tokenu na stránce účtu jeho přístup okamžitě skončí.</p>
+<p>Token vytvoříte v <a href="/account#tokens">Můj účet → Tokeny API</a>: název, roli, která není vyšší než vaše (jen čtení, technik nebo správce), a dobu platnosti. Token se zobrazí jen jednou; uchovávejte ho jako heslo. Jedná vaším jménem, s vašimi zákazníky. Posílejte ho v každém požadavku jako <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), která přijímá spojení jen z povolených sítí. Soubory cookie relace prohlížeče na API nefungují. Odstraněním tokenu na stránce účtu jeho přístup okamžitě skončí. Vytvoření tokenu vyžaduje kód z ověřovací aplikace. Správce vidí tokeny uživatele na jeho stránce a může je odvolat; nové heslo nastavené správcem a obnovení dvoufázového přihlášení ukončí všechny tokeny uživatele.</p>
 
 <h2 id="calls">Volání</h2>
 <table>

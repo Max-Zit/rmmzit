@@ -2,7 +2,7 @@
 <p class="lead">REST API pozwala skryptom i innym narzędziom odczytywać urządzenia, alerty i zadania oraz uruchamiać pracę na urządzeniach, z tymi samymi uprawnieniami co w konsoli.</p>
 
 <h2 id="tokens">Tokeny</h2>
-<p>Token tworzy się w <a href="/account#tokens">Moje konto → Tokeny API</a>: nazwa, rola nie wyższa niż Twoja (tylko odczyt, technik lub administrator) i okres ważności. Token jest pokazywany tylko raz; przechowuj go jak hasło. Działa w Twoim imieniu, z Twoimi klientami. Wysyłaj go w każdym żądaniu jako <code>Authorization: Bearer czt_…</code> na adres konsoli (port 8443), który przyjmuje połączenia tylko z dozwolonych sieci. Pliki cookie sesji przeglądarki nie działają w API. Usunięcie tokenu na stronie konta natychmiast kończy jego dostęp.</p>
+<p>Token tworzy się w <a href="/account#tokens">Moje konto → Tokeny API</a>: nazwa, rola nie wyższa niż Twoja (tylko odczyt, technik lub administrator) i okres ważności. Token jest pokazywany tylko raz; przechowuj go jak hasło. Działa w Twoim imieniu, z Twoimi klientami. Wysyłaj go w każdym żądaniu jako <code>Authorization: Bearer czt_…</code> na adres konsoli (port 8443), który przyjmuje połączenia tylko z dozwolonych sieci. Pliki cookie sesji przeglądarki nie działają w API. Usunięcie tokenu na stronie konta natychmiast kończy jego dostęp. Utworzenie tokenu wymaga kodu z aplikacji uwierzytelniającej. Administrator widzi tokeny użytkownika na jego stronie i może je odwołać; nowe hasło ustawione przez administratora i zresetowanie logowania dwuskładnikowego kończą wszystkie tokeny użytkownika.</p>
 
 <h2 id="calls">Wywołania</h2>
 <table>

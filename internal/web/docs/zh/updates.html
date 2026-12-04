@@ -24,7 +24,7 @@
 <p>在 Linux 上，代理通过 <b>apt</b>（Debian、Ubuntu；安全更新来自 <code>-security</code> 源）或 <b>dnf</b>（RHEL 系列；安全更新依据更新信息）读取可用的软件包更新，并安装所选软件包。自动安装同样适用于 Linux 设备；在那里，“安全更新”指来自安全源的软件包。</p>
 
 <h2 id="programs">程序（winget）</h2>
-<p>Windows 设备的<b>程序</b>选项卡分为三部分。<b>可用更新</b>列出 winget 可以更新的程序；<b>全部更新</b>会更新它们，也可以单独更新程序。<b>已安装</b>列出 Windows 已安装程序列表中的每个程序，包括计算机级和已登录用户的程序，并可按名称或发布者筛选。<b>卸载</b>以静默方式删除程序：Windows Installer（MSI）包使用 <code>msiexec /x</code>，Inno Setup 和 NSIS 卸载程序使用其静默参数，或使用程序自带的静默命令。只有在程序确实被删除后才会报告结果；没有静默卸载程序的程序会被标记，需要在计算机上或通过脚本删除。<b>安装程序</b>在 winget 社区存储库中搜索（例如 <i>7-Zip</i> 或 <i>Chrome</i>），并为所有用户静默安装。安装和更新需要 winget（App Installer），当前的 Windows 10 和 11 已自带。</p>
+<p>Windows 设备的<b>程序</b>选项卡分为三部分。<b>可用更新</b>列出 winget 可以更新的程序；<b>全部更新</b>会更新它们，也可以单独更新程序。<b>已安装</b>列出 Windows 已安装程序列表中的每个程序，包括计算机级和已登录用户的程序，并可按名称或发布者筛选。<b>卸载</b>以静默方式删除程序：Windows Installer（MSI）包使用 <code>msiexec /x</code>，Inno Setup 和 NSIS 卸载程序使用其静默参数，或使用程序自带的静默命令。只有在程序确实被删除后才会报告结果；没有静默卸载程序的程序会被标记，需要在计算机上或通过脚本删除。<b>安装程序</b>在 winget 社区存储库中搜索（例如 <i>7-Zip</i> 或 <i>Chrome</i>），并为所有用户静默安装。安装和更新需要 winget（App Installer），当前的 Windows 10 和 11 已自带。 仅为一个用户安装的程序，只有是 Windows Installer 包时才能从控制台卸载；其他程序请在该用户的会话中或以该用户身份运行的脚本删除。</p>
 <p>可以在<a href="/software">软件 → 公共来源</a>中添加 <b>Chocolatey</b> 作为第二个公共来源。之后，<b>安装程序</b>会提供来源选择（winget 或 Chocolatey），<b>可用更新</b>也会列出通过 Chocolatey 安装且有更新版本的程序。Chocolatey 客户端会在设备上首次需要时通过 winget 安装。Chocolatey 软件包由其社区维护，通常从厂商网站下载程序。</p>
 
 <h2 id="library">软件库</h2>

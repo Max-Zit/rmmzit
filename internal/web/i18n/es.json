@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Este producto utiliza la API de NVD, pero no está respaldado ni certificado por NVD.",
   "Device list": "Lista de dispositivos",
   "Mark devices that report the same hostname as another device": "Marcar los dispositivos que informan el mismo nombre de host que otro dispositivo",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "La marca suele indicar un equipo clonado o reinstalado. Desactívela donde muchos dispositivos comparten un nombre de host a propósito y se distinguen por su nombre para mostrar. Nada más cambia."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "La marca suele indicar un equipo clonado o reinstalado. Desactívela donde muchos dispositivos comparten un nombre de host a propósito y se distinguen por su nombre para mostrar. Nada más cambia.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Establecer una nueva contraseña o restablecer el inicio de sesión en dos pasos de este usuario también anula todos sus tokens.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "La copia SFTP necesita una frase de contraseña: las copias de seguridad salen de este servidor solo cifradas.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "La copia SFTP no está cifrada: establezca arriba una frase de contraseña. Hasta entonces cada copia contiene las claves del servidor sin cifrar.",
+  "needs a passphrase": "necesita una frase de contraseña",
+  "This target has a policy only an administrator may change.": "Este destino tiene una directiva que solo un administrador puede cambiar.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Solo un administrador puede eliminar una directiva con ajustes de escritorio remoto o BitLocker.",
+  "Token revoked.": "Token revocado.",
+  "This user has no API tokens.": "Este usuario no tiene tokens de API."
 }

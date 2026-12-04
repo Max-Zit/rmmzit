@@ -2,7 +2,7 @@
 <p class="lead">The REST API lets scripts and other tools read devices, alerts and tasks and start work on devices, with the same rights as in the console.</p>
 
 <h2 id="tokens">Tokens</h2>
-<p>Create a token under <a href="/account#tokens">My account → API tokens</a>: a name, a role no higher than yours (read-only, technician or administrator) and how long it is valid. The token is shown once; store it like a password. It acts as you, with your customers. Send it in every request as <code>Authorization: Bearer czt_…</code> to the console address (port 8443), which accepts connections only from the allowed networks. Session cookies of the browser do not work on the API. Deleting the token on the account page ends its access at once.</p>
+<p>Create a token under <a href="/account#tokens">My account → API tokens</a>: a name, a role no higher than yours (read-only, technician or administrator) and how long it is valid. The token is shown once; store it like a password. It acts as you, with your customers. Send it in every request as <code>Authorization: Bearer czt_…</code> to the console address (port 8443), which accepts connections only from the allowed networks. Session cookies of the browser do not work on the API. Deleting the token on the account page ends its access at once. Creating a token asks for a code from your authenticator app. An administrator sees a user's tokens on the user's page and can revoke them; a new password set by an administrator and a reset of two-factor sign-in end all the user's tokens.</p>
 
 <h2 id="calls">Calls</h2>
 <table>

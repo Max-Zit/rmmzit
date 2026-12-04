@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ovaj proizvod koristi NVD API, ali ga NVD ne podržava niti potvrđuje.",
   "Device list": "Lista uređaja",
   "Mark devices that report the same hostname as another device": "Označi uređaje koji prijavljuju isto ime računara kao neki drugi uređaj",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Oznaka obično znači klonirani ili ponovo instalirani računar. Isključite je tamo gde mnogi uređaji namerno imaju isto ime i razlikuju se po prikaznim imenima. Ništa drugo se ne menja."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Oznaka obično znači klonirani ili ponovo instalirani računar. Isključite je tamo gde mnogi uređaji namerno imaju isto ime i razlikuju se po prikaznim imenima. Ništa drugo se ne menja.",
+  "Token revoked.": "Token je opozvan.",
+  "This user has no API tokens.": "Ovaj korisnik nema API tokene.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Nova lozinka ili poništavanje dvofaktorske prijave ovog korisnika takođe ukida sve njegove tokene.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP kopija traži lozinku za šifrovanje: backup napušta ovaj server samo šifrovan.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP kopija nije šifrovana: postavite lozinku za šifrovanje iznad. Do tada svaka kopija sadrži ključeve servera u otvorenom obliku.",
+  "needs a passphrase": "traži lozinku za šifrovanje",
+  "This target has a policy only an administrator may change.": "Ovaj cilj ima smernicu koju može da menja samo administrator.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da obriše samo administrator."
 }

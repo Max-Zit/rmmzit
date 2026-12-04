@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "本製品は NVD API を使用していますが、NVD による承認または認定を受けたものではありません。",
   "Device list": "デバイス一覧",
   "Mark devices that report the same hostname as another device": "他のデバイスと同じホスト名を報告するデバイスに印を付ける",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "この印は通常、複製または再インストールされたコンピューターを意味します。多くのデバイスが意図的に同じホスト名を持ち、表示名で区別している場合はオフにしてください。それ以外は何も変わりません。"
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "この印は通常、複製または再インストールされたコンピューターを意味します。多くのデバイスが意図的に同じホスト名を持ち、表示名で区別している場合はオフにしてください。それ以外は何も変わりません。",
+  "needs a passphrase": "パスフレーズが必要",
+  "This target has a policy only an administrator may change.": "この対象には管理者だけが変更できるポリシーがあります。",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "リモート デスクトップまたは BitLocker の設定を含むポリシーを削除できるのは管理者だけです。",
+  "Token revoked.": "トークンを取り消しました。",
+  "This user has no API tokens.": "このユーザーには API トークンがありません。",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "このユーザーの新しいパスワードの設定または 2 要素サインインのリセットにより、そのトークンもすべて無効になります。",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP コピーにはパスフレーズが必要です。バックアップは暗号化された状態でのみこのサーバーから送られます。",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP コピーは暗号化されていません。上でパスフレーズを設定してください。それまで各コピーにはサーバーの鍵が平文で含まれます。"
 }

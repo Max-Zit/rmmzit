@@ -2,7 +2,7 @@
 <p class="lead">L'API REST permette a script e altri strumenti di leggere dispositivi, avvisi e attività e di avviare lavori sui dispositivi, con gli stessi diritti della console.</p>
 
 <h2 id="tokens">Token</h2>
-<p>Crea un token in <a href="/account#tokens">Il mio account → Token API</a>: un nome, un ruolo non superiore al tuo (sola lettura, tecnico o amministratore) e la durata della validità. Il token viene mostrato una sola volta; conservalo come una password. Agisce come te, con i tuoi clienti. Invialo in ogni richiesta come <code>Authorization: Bearer czt_…</code> all'indirizzo della console (porta 8443), che accetta connessioni solo dalle reti consentite. I cookie di sessione del browser non funzionano con l'API. Eliminare il token nella pagina dell'account ne termina subito l'accesso.</p>
+<p>Crea un token in <a href="/account#tokens">Il mio account → Token API</a>: un nome, un ruolo non superiore al tuo (sola lettura, tecnico o amministratore) e la durata della validità. Il token viene mostrato una sola volta; conservalo come una password. Agisce come te, con i tuoi clienti. Invialo in ogni richiesta come <code>Authorization: Bearer czt_…</code> all'indirizzo della console (porta 8443), che accetta connessioni solo dalle reti consentite. I cookie di sessione del browser non funzionano con l'API. Eliminare il token nella pagina dell'account ne termina subito l'accesso. La creazione di un token chiede un codice dall'app di autenticazione. Un amministratore vede i token di un utente nella sua pagina e può revocarli; una nuova password impostata da un amministratore e la reimpostazione dell'accesso a due fattori revocano tutti i token dell'utente.</p>
 
 <h2 id="calls">Chiamate</h2>
 <table>

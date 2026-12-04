@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ce produit utilise l'API NVD mais n'est ni approuvé ni certifié par la NVD.",
   "Device list": "Liste des appareils",
   "Mark devices that report the same hostname as another device": "Signaler les appareils qui annoncent le même nom d'hôte qu'un autre appareil",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Ce signalement indique en général un ordinateur cloné ou réinstallé. Désactivez-le lorsque de nombreux appareils partagent volontairement un nom d'hôte et se distinguent par leur nom d'affichage. Rien d'autre ne change."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Ce signalement indique en général un ordinateur cloné ou réinstallé. Désactivez-le lorsque de nombreux appareils partagent volontairement un nom d'hôte et se distinguent par leur nom d'affichage. Rien d'autre ne change.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "La copie SFTP n'est pas chiffrée : définissez une phrase secrète ci-dessus. D'ici là, chaque copie contient les clés du serveur en clair.",
+  "needs a passphrase": "exige une phrase secrète",
+  "This target has a policy only an administrator may change.": "Cette cible a une stratégie que seul un administrateur peut modifier.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Seul un administrateur peut supprimer une stratégie avec des réglages de bureau à distance ou BitLocker.",
+  "Token revoked.": "Jeton révoqué.",
+  "This user has no API tokens.": "Cet utilisateur n'a aucun jeton d'API.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Définir un nouveau mot de passe ou réinitialiser la connexion à deux facteurs de cet utilisateur met aussi fin à tous ses jetons.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "La copie SFTP exige une phrase secrète : les sauvegardes ne quittent ce serveur que chiffrées."
 }

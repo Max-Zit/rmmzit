@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Ten produkt korzysta z API NVD, ale nie jest zatwierdzony ani certyfikowany przez NVD.",
   "Device list": "Lista urządzeń",
   "Mark devices that report the same hostname as another device": "Oznaczaj urządzenia, które zgłaszają tę samą nazwę hosta co inne urządzenie",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Oznaczenie zwykle oznacza sklonowany lub ponownie zainstalowany komputer. Wyłącz je tam, gdzie wiele urządzeń celowo ma tę samą nazwę hosta i rozróżnia się je po nazwie wyświetlanej. Nic innego się nie zmienia."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "Oznaczenie zwykle oznacza sklonowany lub ponownie zainstalowany komputer. Wyłącz je tam, gdzie wiele urządzeń celowo ma tę samą nazwę hosta i rozróżnia się je po nazwie wyświetlanej. Nic innego się nie zmienia.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Tylko administrator może usunąć zasadę z ustawieniami pulpitu zdalnego lub BitLockera.",
+  "Token revoked.": "Token odwołany.",
+  "This user has no API tokens.": "Ten użytkownik nie ma tokenów API.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Ustawienie nowego hasła lub zresetowanie logowania dwuskładnikowego tego użytkownika kończy też wszystkie jego tokeny.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "Kopia SFTP wymaga hasła szyfrującego: kopie zapasowe opuszczają ten serwer tylko zaszyfrowane.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "Kopia SFTP nie jest zaszyfrowana: ustaw powyżej hasło szyfrujące. Do tego czasu każda kopia zawiera klucze serwera w postaci jawnej.",
+  "needs a passphrase": "wymaga hasła szyfrującego",
+  "This target has a policy only an administrator may change.": "Ten cel ma zasadę, którą może zmienić tylko administrator."
 }

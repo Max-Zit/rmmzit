@@ -2,7 +2,7 @@
 <p class="lead">REST API omogućava skriptama i drugim alatima da čitaju uređaje, alarme i zadatke i da pokreću poslove na uređajima, sa istim pravima kao u konzoli.</p>
 
 <h2 id="tokens">Tokeni</h2>
-<p>Token se pravi u <a href="/account#tokens">Moj nalog → API tokeni</a>: naziv, uloga koja nije veća od vaše (samo čitanje, tehničar ili administrator) i koliko dugo važi. Token se prikazuje jednom; čuvajte ga kao lozinku. Radi kao vi, sa vašim klijentima. Šaljite ga u svakom zahtevu kao <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), koja prima veze samo iz dozvoljenih mreža. Kolačići sesije iz pregledača ne rade na API-ju. Brisanje tokena na stranici naloga odmah prekida njegov pristup.</p>
+<p>Token se pravi u <a href="/account#tokens">Moj nalog → API tokeni</a>: naziv, uloga koja nije veća od vaše (samo čitanje, tehničar ili administrator) i koliko dugo važi. Token se prikazuje jednom; čuvajte ga kao lozinku. Radi kao vi, sa vašim klijentima. Šaljite ga u svakom zahtevu kao <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), koja prima veze samo iz dozvoljenih mreža. Kolačići sesije iz pregledača ne rade na API-ju. Brisanje tokena na stranici naloga odmah prekida njegov pristup. Pravljenje tokena traži kod iz aplikacije za autentifikaciju. Administrator vidi tokene korisnika na stranici korisnika i može da ih opozove; nova lozinka koju postavi administrator i poništavanje dvofaktorske prijave ukidaju sve tokene korisnika.</p>
 
 <h2 id="calls">Pozivi</h2>
 <table>

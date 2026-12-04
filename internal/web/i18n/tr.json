@@ -1826,5 +1826,13 @@
   "This product uses the NVD API but is not endorsed or certified by the NVD.": "Bu ürün NVD API'sini kullanır ancak NVD tarafından onaylanmamış veya sertifikalandırılmamıştır.",
   "Device list": "Cihaz listesi",
   "Mark devices that report the same hostname as another device": "Başka bir cihazla aynı ana bilgisayar adını bildiren cihazları işaretle",
-  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "İşaret genellikle klonlanmış veya yeniden kurulmuş bir bilgisayar anlamına gelir. Birçok cihazın bilerek aynı ana bilgisayar adını paylaştığı ve görünen adlarıyla ayırt edildiği yerlerde kapatın. Başka hiçbir şey değişmez."
+  "The mark usually means a cloned or reinstalled computer. Switch it off where many devices share a hostname by design and are told apart by their display names. Nothing else changes.": "İşaret genellikle klonlanmış veya yeniden kurulmuş bir bilgisayar anlamına gelir. Birçok cihazın bilerek aynı ana bilgisayar adını paylaştığı ve görünen adlarıyla ayırt edildiği yerlerde kapatın. Başka hiçbir şey değişmez.",
+  "Token revoked.": "Belirteç iptal edildi.",
+  "This user has no API tokens.": "Bu kullanıcının API belirteci yok.",
+  "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Bu kullanıcıya yeni parola belirlemek veya iki aşamalı oturum açmasını sıfırlamak tüm belirteçlerini de sonlandırır.",
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP kopyası bir parola ifadesi gerektirir: yedekler bu sunucudan yalnızca şifreli çıkar.",
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP kopyası şifreli değil: yukarıda bir parola ifadesi belirleyin. O zamana kadar her kopya sunucunun anahtarlarını açık olarak içerir.",
+  "needs a passphrase": "parola ifadesi gerektirir",
+  "This target has a policy only an administrator may change.": "Bu hedefin yalnızca bir yöneticinin değiştirebileceği bir ilkesi var.",
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici silebilir."
 }
