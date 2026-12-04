@@ -2,6 +2,8 @@
 # Runs at every start of the RMMZit appliance (as root):
 #  - grows the root file system when the VM disk was enlarged,
 #  - writes the text of the login screen (/etc/issue).
+# "rmmzit-appliance-boot admin" (rmmzit-admin-password.service, before SSH,
+# and when /etc/shadow changes) handles the administrator's first password.
 # "rmmzit-appliance-boot issue" only rewrites the screen text.
 
 log() { echo "rmmzit-appliance-boot: $*"; }
@@ -46,6 +48,49 @@ grow_root() {
     log "root file system now $(df -h / | awk 'NR == 2 { print $2 }')"
 }
 
+# ensure_admin gives the appliance administrator (rzadmin; czadmin on
+# appliances from before the rename) a random first password of its own on
+# each copy, until the administrator sets one. No two appliances share a
+# password, and it is shown only on the local screen (/etc/issue, readable
+# by root, which shows it at the login prompt). While the first password is
+# still in use, SSH does not accept a password for the account, so nobody
+# on the network can sign in first and choose it.
+ensure_admin() {
+    exec 9>/run/rmmzit-admin.lock
+    flock 9
+    reload=""
+    for u in rzadmin czadmin; do
+        id "$u" >/dev/null 2>&1 || continue
+        last=$(getent shadow "$u" | cut -d: -f3)
+        pw=/root/.rmmzit-$u-first-password
+        drop=/etc/ssh/sshd_config.d/40-rmmzit-$u.conf
+        if [ "$last" = "0" ]; then
+            if [ ! -s "$pw" ]; then
+                p=$(head -c 256 /dev/urandom | tr -dc 'A-HJ-NP-Za-km-z2-9' | head -c 12)
+                (umask 077 && printf '%s\n' "$p" >"$pw")
+                printf '%s:%s\n' "$u" "$p" | chpasswd
+                chage -d 0 "$u"
+                log "new first password for $u (shown on the local screen)"
+            fi
+            if [ -d /etc/ssh/sshd_config.d ] && [ ! -f "$drop" ]; then
+                printf '# Written by RMMZit: no SSH password until %s has chosen its own.\nMatch User %s\n    PasswordAuthentication no\n    KbdInteractiveAuthentication no\n' "$u" "$u" >"$drop"
+                reload=1
+            fi
+        else
+            rm -f "$pw"
+            if [ -f "$drop" ]; then
+                rm -f "$drop"
+                reload=1
+                log "$u chose its own password: SSH accepts it now"
+            fi
+        fi
+    done
+    if [ -n "$reload" ] && sshd -t 2>/dev/null; then
+        systemctl reload ssh 2>/dev/null || true
+    fi
+    flock -u 9
+}
+
 # write_issue shows the console's address and, until the first
 # administrator exists, the setup token.
 write_issue() {
@@ -58,9 +103,15 @@ write_issue() {
         setup="Sign in with your RMMZit account."
     fi
     # Appliances from before the rename to RMMZit have the user czadmin.
-    admin=rzadmin first=rmmzit
+    admin=rzadmin
     if ! id rzadmin >/dev/null 2>&1 && id czadmin >/dev/null 2>&1; then
-        admin=czadmin first=controlzit
+        admin=czadmin
+    fi
+    if [ -s "/root/.rmmzit-$admin-first-password" ]; then
+        first="first password: $(cat "/root/.rmmzit-$admin-first-password"),
+                 must be changed; SSH only after that"
+    else
+        first="your own password"
     fi
     # \4 is the current IPv4 address, filled in by the login prompt.
     cat > /etc/issue <<ISSUE
@@ -69,14 +120,21 @@ RMMZit appliance - \n
   Web console:   https://\4:8443
   $setup
 
-  Setup menu:    sign in here as $admin (first password: $first,
-                 must be changed) - network, server name, time zone.
+  Setup menu:    sign in here as $admin ($first)
+                 - network, server name, time zone.
 
 ISSUE
+    # The first password is for the local screen only (the login prompt
+    # reads this file as root).
+    chmod 0600 /etc/issue
 }
 
 case "${1:-}" in
 issue) write_issue ;;
+admin)
+    ensure_admin
+    write_issue
+    ;;
 *)
     grow_root || log "could not grow the root file system"
     write_issue

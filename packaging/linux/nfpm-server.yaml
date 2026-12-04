@@ -56,6 +56,10 @@ contents:
       mode: 0755
   - src: ./packaging/appliance/rmmzit-appliance-boot.service
     dst: /usr/share/rmmzit/appliance/rmmzit-appliance-boot.service
+  - src: ./packaging/appliance/rmmzit-admin-password.service
+    dst: /usr/share/rmmzit/appliance/rmmzit-admin-password.service
+  - src: ./packaging/appliance/rmmzit-admin-password.path
+    dst: /usr/share/rmmzit/appliance/rmmzit-admin-password.path
   - src: ./packaging/appliance/rmmzit-menu.sh
     dst: /usr/share/rmmzit/appliance/rmmzit-menu.sh
   - src: ./packaging/appliance/sudoers-rmmzit-setup

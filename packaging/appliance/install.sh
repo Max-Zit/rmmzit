@@ -38,5 +38,6 @@ if [ -f IMAGE ]; then
     rm -f /etc/ssh/ssh_host_*
     truncate -s 0 /etc/machine-id
     rm -f /var/lib/dbus/machine-id
+    rm -f /root/.rmmzit-*-first-password
     apt-get clean
 fi

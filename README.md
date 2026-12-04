@@ -129,7 +129,7 @@ The server packages (deb, rpm), the agent installers and the signed manifest are
 2. Start the VM. Its screen shows **the console address and a setup token**.
 3. Open `https://<address>:8443`, enter the token and create the first administrator with two-factor sign-in.
 
-The appliance uses DHCP. For a fixed address, the server name or the time zone, sign in on the VM's screen as `rzadmin` (first password `rmmzit`, must be changed) — a setup menu opens.
+The appliance uses DHCP. For a fixed address, the server name or the time zone, sign in on the VM's screen as `rzadmin` — the screen shows its first password (random, different on every appliance, must be changed; SSH accepts a password only after that) — and a setup menu opens.
 
 The appliance is hardened (SSH without root sign-in and forwarding, strong ciphers only, kernel hardening, unused network protocols off, automatic Debian security updates), and every release image is checked before it is published: Trivy over its packages, a Lynis audit, testssl.sh and Nuclei — see [SECURITY.md](SECURITY.md#how-rmmzit-is-tested).
 

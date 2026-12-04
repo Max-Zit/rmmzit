@@ -73,6 +73,8 @@ if [ -f /var/lib/rmmzit/.appliance ]; then
     install -m 0755 $a/rmmzit-setup /usr/local/sbin/rmmzit-setup
     install -m 0755 $a/rmmzit-appliance-boot /usr/local/sbin/rmmzit-appliance-boot
     install -m 0644 $a/rmmzit-appliance-boot.service /etc/systemd/system/rmmzit-appliance-boot.service
+    install -m 0644 $a/rmmzit-admin-password.service /etc/systemd/system/rmmzit-admin-password.service
+    install -m 0644 $a/rmmzit-admin-password.path /etc/systemd/system/rmmzit-admin-password.path
     install -m 0644 $a/rmmzit-menu.sh /etc/profile.d/rmmzit-menu.sh
     install -m 0440 $a/sudoers-rmmzit-setup /etc/sudoers.d/rmmzit-setup
     # Kernel and module hardening (Lynis), also for appliances installed
@@ -84,6 +86,14 @@ if [ -f /var/lib/rmmzit/.appliance ]; then
     chmod o-rwx /etc/postgresql/*/main/*.conf 2>/dev/null || true
     systemctl daemon-reload 2>/dev/null || true
     systemctl enable rmmzit-appliance-boot.service >/dev/null 2>&1 || true
+    # The administrator's first password is random per appliance and SSH
+    # takes a password only after it was changed (also on appliances from
+    # before 0.20 whose administrator never signed in: their published first
+    # password is replaced right away).
+    systemctl enable rmmzit-admin-password.service rmmzit-admin-password.path >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        systemctl start rmmzit-admin-password.service rmmzit-admin-password.path >/dev/null 2>&1 || true
+    fi
     if [ -d /etc/ssh/sshd_config.d ]; then
         install -m 0644 $a/sshd-rmmzit.conf /etc/ssh/sshd_config.d/50-rmmzit.conf
         # Inside the installer (no host keys yet) sshd -t fails anyway: take
