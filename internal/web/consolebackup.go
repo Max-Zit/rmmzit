@@ -457,6 +457,9 @@ func (s *Server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
 	w.Header().Set("Content-Length", strconv.FormatUint(f.Size, 10))
+	// A large backup over a slow link takes longer than the server's write
+	// timeout.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	_, _ = io.Copy(w, file)
 }
 

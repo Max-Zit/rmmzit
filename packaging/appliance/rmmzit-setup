@@ -80,7 +80,7 @@ $tok"
 
 
 restore_backup() {
-    newest=$(ls -1t "$DATA"/backups/rmmzit-backup-*.czb 2>/dev/null | head -1)
+    newest=$(ls -1t "$DATA"/backups/rmmzit-backup-*.rzb "$DATA"/backups/rmmzit-backup-*.czb 2>/dev/null | head -1)
     f=$(whiptail --title "$T" --inputbox "Backup file to restore (copy it to the appliance first, e.g. with scp to /tmp)" 10 74 "$newest" 3>&1 1>&2 2>&3) || return
     [ -f "$f" ] || { msg "No such file: $f"; return; }
     pass=$(whiptail --title "$T" --passwordbox "Passphrase of the backup (empty when it is not encrypted)" 10 74 3>&1 1>&2 2>&3) || return

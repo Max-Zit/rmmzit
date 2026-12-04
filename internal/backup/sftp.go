@@ -476,6 +476,9 @@ func TestSFTP(ctx context.Context, c SFTP) (string, error) {
 
 // UploadSFTP copies r to the folder as name and removes the oldest backups
 // there (names that start with prefix) beyond keep.
+//
+// Only names of exactly our form (prefix-YYYYMMDD-HHMMSS.rzb or .czb) are
+// pruned, so other files in a shared folder are never deleted.
 func UploadSFTP(ctx context.Context, c SFTP, name, prefix string, keep int, r io.Reader) error {
 	cl, err := dialSFTP(ctx, c, nil)
 	if err != nil {
@@ -491,7 +494,7 @@ func UploadSFTP(ctx context.Context, c SFTP, name, prefix string, keep int, r io
 	}
 	var ours []string
 	for _, n := range names {
-		if strings.HasPrefix(n, prefix) && !strings.HasSuffix(n, ".part") {
+		if ourBackupName(n, prefix) {
 			ours = append(ours, n)
 		}
 	}
@@ -502,4 +505,29 @@ func UploadSFTP(ctx context.Context, c SFTP, name, prefix string, keep int, r io
 		ours = ours[1:]
 	}
 	return nil
+}
+
+// ourBackupName reports a backup file name of exactly our form:
+// prefix-YYYYMMDD-HHMMSS.rzb (or .czb from before RMMZit).
+func ourBackupName(n, prefix string) bool {
+	rest, ok := strings.CutPrefix(n, prefix)
+	if !ok {
+		return false
+	}
+	stamp, ok := strings.CutSuffix(rest, ".rzb")
+	if !ok {
+		if stamp, ok = strings.CutSuffix(rest, ".czb"); !ok {
+			return false
+		}
+	}
+	stamp = strings.TrimPrefix(stamp, "-")
+	if len(stamp) != 15 || stamp[8] != '-' {
+		return false
+	}
+	for i, c := range stamp {
+		if i != 8 && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
 }

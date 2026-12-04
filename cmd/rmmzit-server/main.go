@@ -201,6 +201,11 @@ func run() error {
 	srv.Container = inContainer()
 	srv.RenameLegacyBackups(ctx)
 	removeLegacyDownloads(srv.DownloadsDir)
+	if *devNo2FA && !*devDB && legacy.Getenv("ALLOW_DEV_NO_2FA") != "1" {
+		// On a real database it needs a second, explicit switch, so it is
+		// never turned on by mistake (lab consoles set RMMZIT_ALLOW_DEV_NO_2FA=1).
+		return errors.New("--dev-no-2fa needs --dev-embedded-db (or RMMZIT_ALLOW_DEV_NO_2FA=1 on a lab server)")
+	}
 	if *devNo2FA {
 		// For development and lab tests only: the console shows a red warning
 		// on every page and the audit log records each start in this mode.

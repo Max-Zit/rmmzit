@@ -93,7 +93,9 @@ done
 
 # The server package of this distribution's format, with its checksum (the
 # manifest has one "key": value per line).
-eval "$(awk -v fmt="$FORMAT" '
+# Read into variables without eval: each value is printed on its own line
+# and only plain characters are accepted.
+VALS=$(awk -v fmt="$FORMAT" '
     /^  "version":/ { ver = $2; gsub(/[",]/, "", ver) }
     /^    \{/ { name = kind = format = sum = "" }
     /"name":/ { name = $2; gsub(/[",]/, "", name) }
@@ -101,8 +103,13 @@ eval "$(awk -v fmt="$FORMAT" '
     /"format":/ { format = $2; gsub(/[",]/, "", format) }
     /"sha256":/ { sum = $2; gsub(/[",]/, "", sum) }
     /^    \}/ { if (kind == "server" && format == fmt) { pkg = name; pkgsum = sum } }
-    END { printf "REL_VERSION=%s\nPKG=%s\nPKG_SHA=%s\n", ver, pkg, pkgsum }
-' "$WORK/manifest.json")"
+    END { printf "%s\n%s\n%s\n", ver, pkg, pkgsum }
+' "$WORK/manifest.json")
+REL_VERSION=$(printf '%s\n' "$VALS" | sed -n 1p)
+PKG=$(printf '%s\n' "$VALS" | sed -n 2p)
+PKG_SHA=$(printf '%s\n' "$VALS" | sed -n 3p)
+case "$PKG" in *[!A-Za-z0-9._+-]*) die "the release lists a bad package name" ;; esac
+case "$PKG_SHA" in *[!0-9a-f]*|"") die "the release lists a bad checksum" ;; esac
 case "$REL_VERSION" in *[!0-9.]*|"") die "the release manifest has no valid version" ;; esac
 case "$PKG" in ""|*/*|*..*) die "the release has no $FORMAT server package" ;; esac
 say "RMMZit $REL_VERSION: $PKG"

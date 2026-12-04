@@ -72,8 +72,9 @@ type Server struct {
 
 	// SetupTokenFile holds the one-time token the first-run setup asks for.
 	SetupTokenFile string
-	// DevNo2FA skips the second factor (development server only; the
-	// command refuses it without the embedded development database).
+	// DevNo2FA skips the second factor (development and lab servers only;
+	// the command refuses it without the embedded development database
+	// unless RMMZIT_ALLOW_DEV_NO_2FA=1 is set too).
 	DevNo2FA bool
 	// DevNoBanner leaves out the console's warning about DevNo2FA (lab
 	// consoles used for screenshots).

@@ -55,6 +55,9 @@ func (s *Store) SaveNetChecks(ctx context.Context, deviceID int64, checks []prot
 
 // ClearNetChecks removes the results of devices that no longer run checks.
 func (s *Store) ClearNetChecks(ctx context.Context, keep []int64) error {
+	if keep == nil {
+		keep = []int64{} // NULL would match nothing and delete nothing
+	}
 	_, err := s.db.Exec(ctx, `DELETE FROM net_check_state WHERE NOT (device_id = ANY($1))`, keep)
 	return err
 }

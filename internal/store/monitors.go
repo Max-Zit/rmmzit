@@ -40,6 +40,9 @@ func (s *Store) SaveMonitorResults(ctx context.Context, deviceID int64, list []M
 // ClearMonitorResults deletes the results of the devices not in keep (their
 // policy has no monitors any more).
 func (s *Store) ClearMonitorResults(ctx context.Context, keep []int64) error {
+	if keep == nil {
+		keep = []int64{} // NULL would match nothing and delete nothing
+	}
 	_, err := s.db.Exec(ctx, `DELETE FROM monitor_state WHERE NOT (device_id = ANY($1))`, keep)
 	return err
 }
