@@ -491,6 +491,10 @@ func (s *Server) handlePolicyDelete(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		return
 	}
+	if !userFrom(r).IsAdmin() && hasAdminParts(p) {
+		s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), "Only an administrator may delete a policy with remote desktop or BitLocker settings.")
+		return
+	}
 	if err := s.store.DeletePolicy(r.Context(), p.ID); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -525,6 +529,10 @@ func (s *Server) handlePolicyAssign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Choose a customer, site or device of this policy.")
 		return
 	}
+	if !s.mayReplace(r.Context(), userFrom(r), kind, id) {
+		s.redirect(w, r, back, "This target has a policy only an administrator may change.")
+		return
+	}
 	if err := s.store.Assign(r.Context(), kind, id, p.ID, s.issuer(r)); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -545,11 +553,11 @@ func (s *Server) handlePolicyUnassign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
-	if !s.mayAssign(r.Context(), userFrom(r), p, kind, id) {
+	if !s.mayAssign(r.Context(), userFrom(r), p, kind, id) || !s.mayReplace(r.Context(), userFrom(r), kind, id) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
-	if err := s.store.Unassign(r.Context(), kind, id); err != nil {
+	if err := s.store.Unassign(r.Context(), kind, id, p.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -684,7 +692,11 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 				}
 			}
 		}
-		if err := s.store.Unassign(r.Context(), "device", d.ID); err != nil {
+		if !s.mayReplace(r.Context(), u, "device", d.ID) {
+			s.redirect(w, r, back, "Unknown action.")
+			return
+		}
+		if err := s.store.Unassign(r.Context(), "device", d.ID, 0); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -694,7 +706,7 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p, err := s.store.Policy(r.Context(), id)
-	if err != nil || !s.mayAssign(r.Context(), u, p, "device", d.ID) {
+	if err != nil || !s.mayAssign(r.Context(), u, p, "device", d.ID) || !s.mayReplace(r.Context(), u, "device", d.ID) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
@@ -752,6 +764,38 @@ func (s *Server) mayAssign(ctx context.Context, u *store.User, p *store.Policy, 
 		return false
 	}
 	return p.CustomerID == nil || *p.CustomerID == cid
+}
+
+// hasAdminParts reports a policy with parts only administrators set
+// (remote desktop consent, BitLocker): technicians may not remove them by
+// replacing, unassigning or deleting the policy.
+func hasAdminParts(p *store.Policy) bool {
+	var x PolicySettings
+	if json.Unmarshal(p.Settings, &x) != nil {
+		return true // unreadable: treat as protected
+	}
+	return x.BitLocker != nil || x.Remote != nil
+}
+
+// mayReplace reports whether the user may replace or remove the policy now
+// assigned to a target: administrators always; technicians only a policy
+// they manage that has no administrator-only parts.
+func (s *Server) mayReplace(ctx context.Context, u *store.User, kind string, id int64) bool {
+	if u.IsAdmin() {
+		return true
+	}
+	cur, err := s.store.AssignedPolicy(ctx, kind, id)
+	if err != nil {
+		return false
+	}
+	if cur == 0 {
+		return true
+	}
+	p, err := s.store.Policy(ctx, cur)
+	if err != nil {
+		return false
+	}
+	return canManagePolicy(u, p) && !hasAdminParts(p)
 }
 
 // policiesChanged applies changed alert rules at once; the other parts

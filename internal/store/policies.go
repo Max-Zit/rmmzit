@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Policy is a named set of settings; Settings is decoded by the console.
@@ -100,11 +103,22 @@ func (s *Store) Assign(ctx context.Context, targetType string, targetID, policyI
 	return err
 }
 
-// Unassign removes the policy of a target.
-func (s *Store) Unassign(ctx context.Context, targetType string, targetID int64) error {
+// Unassign removes the policy of a target; with policyID other than 0
+// only when that policy is the one assigned.
+func (s *Store) Unassign(ctx context.Context, targetType string, targetID, policyID int64) error {
 	defer s.scopesChanged()
-	_, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type=$1 AND target_id=$2`, targetType, targetID)
+	_, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type=$1 AND target_id=$2 AND ($3::bigint=0 OR policy_id=$3)`, targetType, targetID, policyID)
 	return err
+}
+
+// AssignedPolicy returns the ID of the policy assigned to a target (0: none).
+func (s *Store) AssignedPolicy(ctx context.Context, targetType string, targetID int64) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(ctx, `SELECT policy_id FROM policy_assignments WHERE target_type=$1 AND target_id=$2`, targetType, targetID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 const assignmentCols = `a.target_type, a.target_id, a.policy_id, p.name,

@@ -589,7 +589,7 @@ func (s *Server) apiPolicyUnassign(r *http.Request, u *store.User) (int, any, er
 	if !ok {
 		return 0, nil, apiErr(http.StatusBadRequest, "target must be customer:ID, site:ID or device:ID")
 	}
-	if err := s.store.Unassign(r.Context(), kind, tid); err != nil {
+	if err := s.store.Unassign(r.Context(), kind, tid, 0); err != nil {
 		return 0, nil, err
 	}
 	s.audit(r, "policy.unassign", kind+":"+strconv.FormatInt(tid, 10), "removed the policy of %s #%d (API)", kind, tid)
