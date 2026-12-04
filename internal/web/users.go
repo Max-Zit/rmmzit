@@ -76,6 +76,7 @@ type userData struct {
 	U         *store.User
 	Customers []store.Customer
 	Self      bool
+	Tokens    []store.APIToken
 }
 
 func (s *Server) loadUser(w http.ResponseWriter, r *http.Request) *store.User {
@@ -108,7 +109,12 @@ func (s *Server) showUser(w http.ResponseWriter, r *http.Request, status int, u 
 		s.serverError(w, r, err)
 		return
 	}
-	p := &Page{Title: u.Username, Nav: "users", Data: &userData{U: u, Customers: cs, Self: u.ID == userFrom(r).ID}}
+	toks, err := s.store.APITokens(r.Context(), u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	p := &Page{Title: u.Username, Nav: "users", Data: &userData{U: u, Customers: cs, Self: u.ID == userFrom(r).ID, Tokens: toks}}
 	if errMsg != "" {
 		p.Error = translate(s.lang(r, userFrom(r)), errMsg)
 	}
@@ -164,6 +170,25 @@ func (s *Server) handleUserReset2FA(w http.ResponseWriter, r *http.Request) {
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Two-factor sign-in reset. The user sets it up again at the next sign-in.")
 }
 
+// handleUserTokenDelete: an administrator revokes another user's API token.
+func (s *Server) handleUserTokenDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.loadUser(w, r)
+	if u == nil {
+		return
+	}
+	tid, ok := pathID(r, "tid")
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	if err := s.store.DeleteAPIToken(r.Context(), u.ID, tid); err != nil {
+		s.notFound(w, r)
+		return
+	}
+	s.audit(r, "token.revoke", "user:"+u.Username, "API token #%d of %s revoked by an administrator", tid, u.Username)
+	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10)+"#tokens", "Token revoked.")
+}
+
 // ---- own account
 
 type accountData struct {
@@ -172,6 +197,7 @@ type accountData struct {
 	Codes    []string
 	Tokens   []store.APIToken
 	NewToken string // shown once, right after it was made
+	TOTP     bool   // the account has a second factor: token creation asks for a code
 }
 
 func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +212,9 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	d.Sessions, d.Current = list, sessionFrom(r).Hash
+	if tf, err := s.store.GetTwoFactor(r.Context(), u.ID); err == nil {
+		d.TOTP = tf.Enabled
+	}
 	if d.Tokens, err = s.store.APITokens(r.Context(), u.ID); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -279,6 +308,24 @@ type userTable struct {
 // handleAPITokenCreate makes an API token and shows it once.
 func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
+	// A token outlives the session, so it needs the second factor again
+	// (accounts that sign in without one here, e.g. single sign-on, skip it).
+	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if tf.Enabled {
+		step, ok := auth.TOTPVerify(tf.Secret, r.FormValue("code"), s.now(), tf.LastStep)
+		if ok {
+			ok, _ = s.store.UseTOTPStep(r.Context(), u.ID, step)
+		}
+		if !ok {
+			s.guard.fail(r.Context(), clientIP(r), u.Username, "API token")
+			s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "The code is wrong or was already used.")
+			return
+		}
+	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
 	secret, t, err := s.store.CreateAPIToken(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days)
 	if err != nil {

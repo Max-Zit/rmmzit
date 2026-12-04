@@ -11,7 +11,7 @@ import (
 // device fields by name.
 func TestCustomFields(t *testing.T) {
 	e := newEnv(t)
-	admin, _ := e.setupAdmin("192.168.1.10")
+	admin, sec := e.setupAdmin("192.168.1.10")
 	d := e.device(t, "PC-7", "Microsoft Windows 11 Pro")
 
 	for _, f := range [][]string{{"device", "Asset number", "text"}, {"device", "Warranty end", "date"}, {"customer", "Contract", "text"}} {
@@ -46,7 +46,7 @@ func TestCustomFields(t *testing.T) {
 		t.Fatal("customer field not saved")
 	}
 
-	r = admin.post("/account/tokens", "name", "fields", "role", "technician", "days", "1")
+	r = e.newToken(admin, sec, "name", "fields", "role", "technician", "days", "1")
 	tok := tokenRE.FindString(r.body)
 	if c, body := apiCall(e, tok, "GET", "/api/v1/devices", ""); c != http.StatusOK || !strings.Contains(body, `"Asset number": "INV-0042"`) {
 		t.Fatalf("API list: %d %s", c, body)

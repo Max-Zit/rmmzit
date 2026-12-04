@@ -39,11 +39,11 @@ func TestAPI(t *testing.T) {
 	e.srv.CommandKey = key
 	d, stop := startAgent(t, e)
 	defer stop()
-	admin, _ := e.setupAdmin("192.168.1.10")
+	admin, sec := e.setupAdmin("192.168.1.10")
 
 	newToken := func(role string) string {
 		t.Helper()
-		r := admin.post("/account/tokens", "name", "tool "+role, "role", role, "days", "30")
+		r := e.newToken(admin, sec, "name", "tool "+role, "role", role, "days", "30")
 		tok := tokenRE.FindString(r.body)
 		if r.code != http.StatusOK || tok == "" {
 			t.Fatalf("token %s: %d", role, r.code)

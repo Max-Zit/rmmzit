@@ -510,3 +510,15 @@ func (e *env) device(t *testing.T, hostname, osName string) *store.Device {
 	}
 	return d
 }
+
+// newToken creates an API token as c (whose authenticator secret is sec):
+// the form needs a fresh code, so the clock moves to the next 30 s step.
+func (e *env) newToken(c *client, sec string, kv ...string) resp {
+	if !e.real {
+		e.now = e.now.Add(30 * time.Second)
+	} else {
+		// A code works once: wait for the next 30 s step.
+		time.Sleep(time.Duration(30-time.Now().Unix()%30)*time.Second + 200*time.Millisecond)
+	}
+	return c.post("/account/tokens", append(kv, "code", e.code(sec))...)
+}

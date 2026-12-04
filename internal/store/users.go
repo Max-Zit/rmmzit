@@ -230,7 +230,14 @@ func (s *Store) SetPassword(ctx context.Context, userID int64, password string, 
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, keepSession)
+	if _, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, keepSession); err != nil {
+		return err
+	}
+	if keepSession == "" {
+		// Set by an administrator (a lost or leaked password): the user's
+		// API tokens end too.
+		_, err = s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
+	}
 	return err
 }
 
@@ -363,7 +370,10 @@ func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID)
+	if _, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
 	return err
 }
 

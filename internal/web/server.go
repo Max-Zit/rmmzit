@@ -457,6 +457,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /users/{id}", s.handleUserUpdate)
 	admin("POST /users/{id}/password", s.handleUserPassword)
 	admin("POST /users/{id}/reset-2fa", s.handleUserReset2FA)
+	admin("POST /users/{id}/tokens/{tid}/delete", s.handleUserTokenDelete)
 	app("GET /docs", s.handleDocs)
 	app("GET /docs/search", s.handleDocsSearch)
 	app("GET /docs/{page}", s.handleDocs)

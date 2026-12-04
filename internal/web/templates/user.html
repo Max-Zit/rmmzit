@@ -31,4 +31,19 @@
   {{end}}
   {{else}}<p class="muted mt">{{.T "Change your own password on"}} <a href="/account">{{.T "My account"}}</a>.</p>{{end}}
 </section>
+<section class="panel" id="tokens">
+  <h2>{{template "icon" "key"}}{{.T "API tokens"}}</h2>
+  {{if .Data.Tokens}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{.T "Name"}}</th><th>{{.T "Role"}}</th><th class="hide-sm">{{.T "Valid until"}}</th><th class="hide-sm">{{.T "Last used"}}</th><th></th></tr></thead>
+    <tbody>{{range .Data.Tokens}}<tr>
+      <td><b>{{.Name}}</b></td><td>{{$.RoleName .Role}}</td>
+      <td class="hide-sm small">{{if .ExpiresAt}}{{$.Time .ExpiresAt}}{{else}}{{$.T "no end"}}{{end}}</td>
+      <td class="hide-sm small">{{$.Ago .LastUsedAt}}</td>
+      <td class="nowrap actions"><form method="post" action="/users/{{$.Data.U.ID}}/tokens/{{.ID}}/delete" class="inline" data-confirm="{{$.T "Delete token %s? Tools that use it stop working." .Name}}"><button class="ghost sm">{{$.T "Delete"}}</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">{{.T "This user has no API tokens."}}</p>{{end}}
+  <p class="small muted">{{.T "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens."}}</p>
+</section>
 {{end}}

@@ -19,7 +19,7 @@ import (
 // the console, shown instead of the hostname, never changed by the agent.
 func TestDeviceName(t *testing.T) {
 	e := newEnv(t)
-	admin, _ := e.setupAdmin("192.168.1.10")
+	admin, sec := e.setupAdmin("192.168.1.10")
 	ctx := context.Background()
 	agent.ProtectDir = func(string) error { return nil }
 
@@ -61,7 +61,7 @@ func TestDeviceName(t *testing.T) {
 		}
 	}
 	// API: name as shown, hostname as reported.
-	apiTok := tokenRE.FindString(admin.post("/account/tokens", "name", "names", "role", "readonly", "days", "30").body)
+	apiTok := tokenRE.FindString(e.newToken(admin, sec, "name", "names", "role", "readonly", "days", "30").body)
 	code, body := apiCall(e, apiTok, "GET", "/api/v1/devices/"+id, "")
 	var got struct {
 		Device struct{ Name, Hostname string }
@@ -78,7 +78,7 @@ func TestDeviceName(t *testing.T) {
 	if c, _ := apiCall(e, apiTok, "PUT", "/api/v1/devices/"+id+"/name", `{"name":"x"}`); c != http.StatusForbidden {
 		t.Fatalf("read-only token renamed: %d", c)
 	}
-	rwTok := tokenRE.FindString(admin.post("/account/tokens", "name", "names rw", "role", "admin", "days", "30").body)
+	rwTok := tokenRE.FindString(e.newToken(admin, sec, "name", "names rw", "role", "admin", "days", "30").body)
 	if c, body := apiCall(e, rwTok, "PUT", "/api/v1/devices/"+id+"/name", `{"name":" API name "}`); c != http.StatusOK || !strings.Contains(body, `"name": "API name"`) {
 		t.Fatalf("API rename: %d %s", c, body)
 	}
