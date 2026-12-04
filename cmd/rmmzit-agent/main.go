@@ -104,6 +104,11 @@ func run(args []string) error {
 			return err
 		}
 		d.Name = *name
+		// A data folder another user created beforehand is moved aside here,
+		// so a planted agent.json cannot make the installer skip enrollment.
+		if err := agent.EnsureDir(*dir); err != nil {
+			return err
+		}
 		if c, err := agent.LoadConfig(*dir); err == nil && !*force {
 			if *ifNot {
 				fmt.Printf("Already enrolled with %s (customer %q, site %q); nothing to do.\n", c.ServerURL, c.Customer, c.Site)

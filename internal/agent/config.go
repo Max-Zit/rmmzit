@@ -66,7 +66,14 @@ func newDir() string {
 
 // EnsureDir creates the data directory, readable only by SYSTEM and
 // administrators (root on other systems): it holds the agent's private key.
+//
+// A folder created beforehand by another user (or a junction in its place)
+// is moved aside first and never read: it could hold a planted
+// configuration that points the agent at another server.
 func EnsureDir(dir string) error {
+	if err := TrustDir(dir); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -76,6 +83,10 @@ func EnsureDir(dir string) error {
 // ProtectDir restricts the data directory; tests replace it, because the
 // test user would lock itself out.
 var ProtectDir = protectDir
+
+// TrustDir moves an untrusted existing data directory aside (tests may
+// replace it).
+var TrustDir = trustDir
 
 // LoadConfig reads agent.json; ErrNotEnrolled when it does not exist.
 func LoadConfig(dir string) (*Config, error) {

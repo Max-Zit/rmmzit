@@ -33,8 +33,8 @@ func protectDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	// The owner too: an owner keeps the right to change the permissions.
+	return setDirSecurity(dir, dacl)
 }
 
 var (
@@ -213,13 +213,23 @@ func publicStatusDir() string {
 		return ""
 	}
 	dir := filepath.Join(pd, "RMMZit")
+	// A folder (or junction) a user made beforehand is moved aside, so the
+	// status is never written through it.
+	if trustDir(dir) != nil {
+		return ""
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G703 G301 -- users read the public status
 		return ""
 	}
 	if sd, err := windows.SecurityDescriptorFromString("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;BU)"); err == nil {
 		if dacl, _, err := sd.DACL(); err == nil {
-			_ = windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+			if setDirSecurity(dir, dacl) != nil {
+				return ""
+			}
 		}
+	}
+	if !dirTrusted(dir) {
+		return ""
 	}
 	return dir
 }

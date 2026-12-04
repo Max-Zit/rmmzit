@@ -33,9 +33,9 @@ func currentDir(dir string) string {
 	switch {
 	case exists(filepath.Join(dir, configFile)):
 		return dir
-	case exists(filepath.Join(old, configFile)):
+	case exists(filepath.Join(old, configFile)) && dirTrusted(old):
 		return old
-	case !exists(dir) && exists(old):
+	case !exists(dir) && exists(old) && dirTrusted(old):
 		return old
 	}
 	return dir
@@ -52,6 +52,10 @@ func AdoptLegacyDir() string {
 		}
 	}
 	dir, old := newDir(), legacyDir()
+	if exists(old) && !dirTrusted(old) {
+		// Made by another user: never adopted, moved out of the way.
+		_ = trustDir(old)
+	}
 	oldEnrolled := exists(filepath.Join(old, configFile)) || exists(filepath.Join(old, keyFile))
 	switch {
 	case !exists(old):

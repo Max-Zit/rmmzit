@@ -126,7 +126,9 @@ func listPrograms() *proto.ProgramsResult {
 			}
 			hidden := p.Name == "" || regDword(e, "SystemComponent") == 1 || regString(e, "ParentKeyName") != ""
 			if !hidden {
-				p.Silent = silentMethod(e, name) != ""
+				m := silentMethod(e, name)
+				// Per-user entries: only the Windows Installer (see uninstallProgram).
+				p.Silent = m != "" && (v.root != registry.USERS || m == "msi")
 			}
 			_ = e.Close()
 			// The same program can be in both registry views.
@@ -216,6 +218,12 @@ func uninstallProgram(ctx context.Context, key string) (*proto.UninstallResult, 
 	quiet, plain := regString(e, "QuietUninstallString"), regString(e, "UninstallString")
 	_ = e.Close()
 
+	// A per-user entry (HKU) is written by that user, and the agent runs as
+	// SYSTEM: running its uninstall command would run the user's program
+	// as SYSTEM. Only the Windows Installer's own msiexec is safe there.
+	if view.root == registry.USERS && res.Method != "msi" {
+		return nil, errors.New("this program is installed for one user only; remove it in that user's session or with a script run as the user")
+	}
 	var exe, rest string
 	switch res.Method {
 	case "msi":
