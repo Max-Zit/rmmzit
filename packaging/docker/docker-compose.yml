@@ -10,7 +10,8 @@
 # Guide: https://github.com/Max-Zit/rmmzit (in the console: Documentation -> Installing the server)
 services:
   db:
-    image: postgres:17
+    # Pinned by digest (Dependabot proposes new ones).
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: unless-stopped
     environment:
       POSTGRES_USER: rmmzit
@@ -34,7 +35,9 @@ services:
       RMMZIT_DB: postgres://rmmzit:${DB_PASSWORD}@db:5432/rmmzit?sslmode=disable
       TZ: ${TZ:-UTC}
     ports:
-      - "8443:8443"   # console: keep it inside your own networks
+      # Console: keep it inside your own networks. RMMZIT_BIND (in .env) can
+      # tie it to one address of the host, e.g. its LAN address.
+      - "${RMMZIT_BIND:+${RMMZIT_BIND}:}8443:8443"
       - "8444:8444"   # agent endpoint: open it where agents connect from
       # For a trusted certificate (Let's Encrypt over HTTP) set up under
       # Settings -> Certificate:

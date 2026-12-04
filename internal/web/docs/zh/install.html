@@ -50,6 +50,8 @@ docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p>打开 <code>https://&lt;主机&gt;:8443</code> 并输入设置令牌。端口 8444 是代理的连接端点；在代理连接的来源处开放它。<code>.env</code> 中的镜像标签决定运行的版本：<code>latest</code> 表示正式版本，<code>testing</code> 表示候选版本。</p>
 <p>使用 <code>docker compose pull &amp;&amp; docker compose up -d</code> 更新。在新版本更改数据库之前，服务器会将备份写入<a href="/settings/backup">设置 → 控制台备份</a>。如需回退，将上一个版本设为镜像标签并恢复该文件：<code>docker compose stop rmmzit</code>、<code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/文件</code>、<code>docker compose up -d</code>。在容器中，网络和时区由 Docker 主机管理，而不是控制台。</p>
 
+<p>请在 <code>.env</code> 中把 <code>RMMZIT_BIND</code> 设为主机的一个局域网地址，使控制台不会在所有地址上开放。在 Docker 代理之后、使用 rootless Docker 或 Docker Desktop 时，控制台可能把所有客户端都视为内部地址：此时<a href="/settings/network">允许的网络</a>无法区分客户端，请在主机上或用防火墙限制访问。</p>
+
 <h2 id="truenas">6. TrueNAS SCALE</h2>
 <p>RMMZit 已收录在 TrueNAS 社区应用目录中。在 TrueNAS 中打开 <b>Apps → Discover Apps</b>，搜索 <b>RMMZit</b> 并安装。设置一个<b>数据库密码</b>；该应用自带 PostgreSQL 18，数据和数据库保存在应用的存储中。控制台监听端口 <b>30634</b>，代理端点监听 <b>30635</b>；两者都在主机上发布，可在应用的 <i>Network</i> 中更改。</p>
 <p>在 <code>rmmzit</code> 容器的 Shell 中（<b>Apps → RMMZit → Shell</b>）运行 <code>rmmzit-server -setup-token</code> 获取设置令牌，然后打开 <code>https://&lt;TrueNAS 地址&gt;:30634</code>（应用的 <b>Web UI</b> 按钮）。代理连接端口 30635；站点的安装程序已包含该地址（在 NAT 后面请设置<a href="/settings/network">代理公共地址</a>）。更新与 Docker 一样通过 TrueNAS 进行（<b>Apps → Update</b>）；控制台会显示通知，但不会自行安装。</p>

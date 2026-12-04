@@ -8,3 +8,10 @@ Type=oneshot
 # and the program, installs, and rolls back if the console does not start.
 ExecStart=/usr/bin/rmmzit-server --helper --data-dir /var/lib/rmmzit
 TimeoutStartSec=30min
+# Sandbox that leaves apt/dpkg working (the helper installs packages, whose
+# scripts may load modules or set kernel values, so those stay open).
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+LockPersonality=yes

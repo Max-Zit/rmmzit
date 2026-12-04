@@ -50,6 +50,8 @@ docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <p><code>https://&lt;ホスト&gt;:8443</code> を開き、セットアップトークンを入力します。ポート 8444 はエージェントの接続先です。エージェントが接続する場所から開放してください。<code>.env</code> のイメージタグで実行するものが決まります: 正式リリースは <code>latest</code>、リリース候補は <code>testing</code>。</p>
 <p><code>docker compose pull &amp;&amp; docker compose up -d</code> で更新します。新しいバージョンがデータベースを変更する前に、サーバーは <a href="/settings/backup">設定 → コンソールのバックアップ</a> にバックアップを書き込みます。元に戻すには、以前のバージョンをイメージタグに設定してそのファイルを復元します: <code>docker compose stop rmmzit</code>、<code>docker compose run --rm rmmzit -restore /var/lib/rmmzit/backups/ファイル</code>、<code>docker compose up -d</code>。コンテナーでは、ネットワークとタイムゾーンはコンソールではなく Docker ホストが管理します。</p>
 
+<p>コンソールをすべてのアドレスで公開しないよう、<code>.env</code> の <code>RMMZIT_BIND</code> にホストの LAN アドレスを 1 つ設定してください。Docker のプロキシ経由、rootless Docker、Docker Desktop では、コンソールがすべてのクライアントを内部アドレスとして見ることがあります。その場合<a href="/settings/network">許可するネットワーク</a>ではクライアントを区別できないため、ホストまたはファイアウォールでアクセスを制限してください。</p>
+
 <h2 id="truenas">6. TrueNAS SCALE</h2>
 <p>RMMZit は TrueNAS のコミュニティアプリカタログにあります。TrueNAS で <b>Apps → Discover Apps</b> を開き、<b>RMMZit</b> を検索してインストールします。<b>データベースのパスワード</b>を設定してください。アプリには専用の PostgreSQL 18 が含まれ、データとデータベースはアプリのストレージに保存されます。コンソールはポート <b>30634</b>、エージェントの接続先はポート <b>30635</b> で待ち受けます。どちらもホストで公開され、アプリの <i>Network</i> で変更できます。</p>
 <p>セットアップトークンは <code>rmmzit</code> コンテナーのシェル (<b>Apps → RMMZit → Shell</b>) で <code>rmmzit-server -setup-token</code> を実行して取得します。その後 <code>https://&lt;TrueNAS のアドレス&gt;:30634</code> を開きます (アプリの <b>Web UI</b> ボタン)。エージェントはポート 30635 に接続します。拠点のインストーラーにはそのアドレスが含まれています (NAT の内側では<a href="/settings/network">エージェント用の公開アドレス</a>を設定してください)。更新は Docker と同様に TrueNAS から行います (<b>Apps → Update</b>)。コンソールは通知を表示しますが、自分ではインストールしません。</p>
