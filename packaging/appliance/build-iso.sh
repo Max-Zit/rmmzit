@@ -21,7 +21,7 @@ trap 'rm -rf "$tmp"' EXIT
 # fetch_netinst downloads the current Debian netinst ISO once (cached) and
 # checks it against Debian's signed SHA256SUMS.
 # Debian CD signing key (https://www.debian.org/CD/verify).
-DEBIAN_CD_KEY=DF9B9C49EAA9298432589D76DA87E80D6294BE9B
+DEBIAN_CD_FPR=DF9B9C49EAA9298432589D76DA87E80D6294BE9B
 fetch_netinst() {
     cache=/var/cache/rmmzit-appliance/debian-netinst.iso
     if [ ! -f "$cache" ]; then
@@ -33,9 +33,9 @@ fetch_netinst() {
         wget -q -O "$tmp/sums.sign" "$mirror/SHA256SUMS.sign"
         export GNUPGHOME="$tmp/gnupg"
         mkdir -m 700 "$GNUPGHOME"
-        gpg -q --keyserver hkps://keyring.debian.org --recv-keys "$DEBIAN_CD_KEY" ||
+        gpg -q --keyserver hkps://keyring.debian.org --recv-keys "$DEBIAN_CD_FPR" ||
             { echo "cannot fetch the Debian CD signing key" >&2; exit 1; }
-        gpg -q --export "$DEBIAN_CD_KEY" > "$tmp/cd-key.gpg"
+        gpg -q --export "$DEBIAN_CD_FPR" > "$tmp/cd-key.gpg"
         gpgv --keyring "$tmp/cd-key.gpg" "$tmp/sums.sign" "$tmp/sums" 2>/dev/null ||
             { echo "SHA256SUMS is not signed by the Debian CD signing key" >&2; exit 1; }
         name=$(awk '$2 ~ /netinst\.iso$/ && $2 !~ /edu|mac/ { print $2; exit }' "$tmp/sums")

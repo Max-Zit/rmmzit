@@ -1,2 +1,4 @@
 # The public release-signing key in install.sh (not a secret).
 e6aa74faea8e7b5bf595d9e8dc2e8fbda04bada4:packaging/install.sh:generic-api-key:25
+# The Debian CD signing key fingerprint (public), not a secret.
+740cd97c367d09696019aa23d7bd654d31cde848:packaging/appliance/build-iso.sh:generic-api-key:24
