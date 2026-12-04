@@ -27,3 +27,26 @@ func TestParseXServer(t *testing.T) {
 		t.Errorf("props %v", p)
 	}
 }
+
+// The X server of the session is the one on its display run by root or the
+// session user; with several and no session, nothing is guessed.
+func TestPickX(t *testing.T) {
+	root := xServer{display: ":0", uid: 0}
+	user := xServer{display: ":1", uid: 1000}
+	fake := xServer{display: ":1", uid: 1001} // another user's server on the same display
+	if s, err := pickX([]xServer{fake, user}, ":1", 1000); err != nil || s != user {
+		t.Fatalf("session server not picked: %v %v", s, err)
+	}
+	if _, err := pickX([]xServer{fake}, ":1", 1000); err == nil {
+		t.Fatal("another user's X server was picked")
+	}
+	if s, err := pickX([]xServer{root}, ":0", 1000); err != nil || s != root {
+		t.Fatal("root's X server of the session refused")
+	}
+	if s, err := pickX([]xServer{user}, "", -1); err != nil || s != user {
+		t.Fatal("the only X server (no desktop session) refused")
+	}
+	if _, err := pickX([]xServer{root, user}, "", -1); err == nil {
+		t.Fatal("guessed among several X servers")
+	}
+}

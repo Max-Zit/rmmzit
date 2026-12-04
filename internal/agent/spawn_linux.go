@@ -29,27 +29,39 @@ type xServer struct {
 // graphicalSession is the active local desktop session (loginctl):
 // its type (x11, wayland) and display.
 func graphicalSession() (typ, display string) {
+	typ, display, _ = graphicalSessionUser()
+	return typ, display
+}
+
+// graphicalSessionUser is graphicalSession with the session user's uid
+// (-1 when unknown).
+func graphicalSessionUser() (typ, display string, uid int) {
+	uid = -1
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "loginctl", "list-sessions", "--no-legend").Output()
 	if err != nil {
-		return "", ""
+		return "", "", -1
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 0 {
 			continue
 		}
-		props, err := exec.CommandContext(ctx, "loginctl", "show-session", f[0], "-p", "Type", "-p", "Active", "-p", "Remote", "-p", "Display").Output() // #nosec G204 -- a session id from loginctl
+		props, err := exec.CommandContext(ctx, "loginctl", "show-session", f[0], "-p", "Type", "-p", "Active", "-p", "Remote", "-p", "Display", "-p", "User").Output() // #nosec G204 -- a session id from loginctl
 		if err != nil {
 			continue
 		}
 		p := parseProps(string(props))
 		if p["Active"] == "yes" && p["Remote"] != "yes" && (p["Type"] == "x11" || p["Type"] == "wayland" || p["Type"] == "mir") {
-			return p["Type"], p["Display"]
+			u := -1
+			if n, err := strconv.Atoi(p["User"]); err == nil {
+				u = n
+			}
+			return p["Type"], p["Display"], u
 		}
 	}
-	return "", ""
+	return "", "", -1
 }
 
 func parseProps(s string) map[string]string {
@@ -71,7 +83,7 @@ func xServers() []xServer {
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		if s, ok := parseXServer(strings.Split(strings.TrimRight(string(raw), "\x00"), "\x00")); ok {
+		if s, ok := parseXServer(strings.Split(strings.TrimRight(string(raw), "\x00"), "\x00")); ok && realXBinary(d) {
 			if fi, err := os.Stat(d); err == nil {
 				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 					s.uid = int(st.Uid)
@@ -103,19 +115,42 @@ func parseXServer(argv []string) (xServer, bool) {
 	return s, true
 }
 
-// findX picks the X server of the active session (or the only one).
+// realXBinary: the process really runs an X server program (its name in
+// the command line can be anything a user chooses).
+func realXBinary(procDir string) bool {
+	exe, err := os.Readlink(filepath.Join(procDir, "exe"))
+	if err != nil {
+		return false
+	}
+	switch filepath.Base(strings.TrimSuffix(exe, " (deleted)")) {
+	case "Xorg", "X", "Xvfb", "Xorg.bin":
+		return true
+	}
+	return false
+}
+
+// findX picks the X server of the active session: one run by root or by
+// the session's user, on the session's display. Without a desktop session
+// (a server with Xvfb) only a single X server is taken; with several and
+// none matching, nothing is guessed.
 func findX() (xServer, error) {
-	typ, display := graphicalSession()
-	servers := xServers()
+	typ, display, uid := graphicalSessionUser()
 	if typ == "wayland" || typ == "mir" {
 		return xServer{}, errWayland
 	}
-	for _, s := range servers {
-		if display == "" || s.display == display {
-			return s, nil
+	return pickX(xServers(), display, uid)
+}
+
+func pickX(servers []xServer, display string, uid int) (xServer, error) {
+	if display != "" {
+		for _, s := range servers {
+			if s.display == display && (s.uid == 0 || s.uid == uid) {
+				return s, nil
+			}
 		}
+		return xServer{}, errNoX
 	}
-	if len(servers) > 0 {
+	if len(servers) == 1 {
 		return servers[0], nil
 	}
 	return xServer{}, errNoX
