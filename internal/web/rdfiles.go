@@ -68,10 +68,11 @@ func (s *Server) handleRDUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		name := winBase(strings.ReplaceAll(part.FileName(), "/", `\`))
-		// Only the helper's staging folders, in a user's Temp (the second:
-		// agents from before the rename to RMMZit).
+		// Only the helper's staging folders: ProgramData\RMMZit\stage (since
+		// 0.20), or a user's Temp for agents before 0.20 (the last one:
+		// before the rename to RMMZit).
 		low := strings.ToLower(dir)
-		staged := strings.Contains(low, `\appdata\local\temp\rmmzit\`) || strings.Contains(low, `\appdata\local\temp\controlzit\`)
+		staged := strings.Contains(low, `\rmmzit\stage\`) || strings.Contains(low, `\appdata\local\temp\rmmzit\`) || strings.Contains(low, `\appdata\local\temp\controlzit\`)
 		if !isWinAbs(dir) || !staged || strings.Contains(dir, "..") || validName(name) != nil {
 			answer(http.StatusBadRequest, rdUploadResult{Error: "Choose a folder and a file with a valid name."})
 			return

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -161,25 +162,36 @@ func FileItems(paths []string) []proto.RDFileItem {
 	return out
 }
 
-// StageDir makes a fresh folder for files the technician pastes, in the
-// Temp folder of the user signed in to this session, so that the user's
-// programs can read them (the helper itself runs as SYSTEM). Staging
-// folders older than a day are removed.
+// StageDir makes a fresh folder for files the technician pastes. It lies
+// under ProgramData\RMMZit\stage, which belongs to SYSTEM (the helper runs
+// as SYSTEM): a folder in the user's own Temp could be swapped for a
+// junction, and SYSTEM would then delete or write wherever it points. The
+// new folder may be read by the user signed in to this session, so the
+// user's programs can open the files. Staging folders older than a day are
+// removed.
 func StageDir() (string, error) {
-	base, err := userTemp()
+	user, err := sessionUserSID()
 	if err != nil {
 		return "", err
 	}
-	base = filepath.Join(base, "RMMZit")
+	base, err := stageBase()
+	if err != nil {
+		return "", err
+	}
 	if old, err := os.ReadDir(base); err == nil {
 		for _, e := range old {
-			if info, err := e.Info(); err == nil && e.IsDir() && time.Since(info.ModTime()) > 24*time.Hour {
+			if info, err := e.Info(); err == nil && e.IsDir() && info.Mode()&os.ModeSymlink == 0 && time.Since(info.ModTime()) > 24*time.Hour {
 				_ = os.RemoveAll(filepath.Join(base, e.Name()))
 			}
 		}
 	}
 	dir := filepath.Join(base, time.Now().Format("20060102-150405.000"))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return "", err
+	}
+	// SYSTEM and Administrators: full; the session's user: read.
+	if err := secureFolder(dir, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;"+user+")"); err != nil {
+		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	return dir, nil
@@ -187,11 +199,11 @@ func StageDir() (string, error) {
 
 // InStage reports whether every path lies in a staging folder.
 func InStage(paths []string) bool {
-	base, err := userTemp()
+	base, err := stageRoot()
 	if err != nil || len(paths) == 0 || len(paths) > proto.MaxClipFiles {
 		return false
 	}
-	base = strings.ToLower(filepath.Join(base, "RMMZit")) + `\`
+	base = strings.ToLower(base) + string(filepath.Separator)
 	for _, p := range paths {
 		if !strings.HasPrefix(strings.ToLower(filepath.Clean(p)), base) || strings.Contains(p, "..") {
 			return false
@@ -200,26 +212,101 @@ func InStage(paths []string) bool {
 	return true
 }
 
-// userTemp is %LOCALAPPDATA%\Temp of the user signed in to this session.
-func userTemp() (string, error) {
+// stageRoot is ProgramData\RMMZit\stage.
+func stageRoot() (string, error) {
+	pd := os.Getenv("ProgramData")
+	if !filepath.IsAbs(pd) {
+		return "", errors.New("no ProgramData folder")
+	}
+	return filepath.Join(pd, "RMMZit", "stage"), nil
+}
+
+// stageBase makes sure ProgramData\RMMZit and its stage folder are real
+// folders owned by SYSTEM or Administrators (a user could have made them
+// first), with access for SYSTEM and Administrators only.
+func stageBase() (string, error) {
+	base, err := stageRoot()
+	if err != nil {
+		return "", err
+	}
+	for _, d := range []string{filepath.Dir(base), base} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return "", err
+		}
+		if !safeFolder(d) {
+			return "", errors.New(d + " is not a folder of SYSTEM or Administrators; remove it on the remote computer")
+		}
+	}
+	if err := secureFolder(base, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"); err != nil {
+		return "", err
+	}
+	return base, nil
+}
+
+// safeFolder: a real folder (no junction or link) owned by SYSTEM or
+// Administrators.
+func safeFolder(dir string) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() {
+		return false
+	}
+	if a, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok && a.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return false
+	}
+	if !isSystemToken() {
+		return true // a test run as a plain user
+	}
+	sd, err := windows.GetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	owner, _, err := sd.Owner()
+	return err == nil && (owner.IsWellKnown(windows.WinLocalSystemSid) || owner.IsWellKnown(windows.WinBuiltinAdministratorsSid))
+}
+
+// secureFolder sets a protected DACL and, for SYSTEM, SYSTEM as owner.
+func secureFolder(dir, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	info := windows.SECURITY_INFORMATION(windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION)
+	var owner *windows.SID
+	if isSystemToken() {
+		owner, _ = windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+		info |= windows.OWNER_SECURITY_INFORMATION
+	}
+	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, info, owner, nil, dacl, nil)
+}
+
+// sessionUserSID is the SID of the user signed in to this session.
+func sessionUserSID() (string, error) {
 	var sid uint32
 	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &sid); err != nil {
 		return "", err
 	}
 	var tok windows.Token
 	if err := windows.WTSQueryUserToken(sid, &tok); err != nil {
-		// Not SYSTEM (a test run): this process's own Temp.
-		if t := os.Getenv("TEMP"); t != "" && !isSystemToken() {
-			return t, nil
+		if !isSystemToken() {
+			// A test run: this process's own user.
+			tu, err := windows.GetCurrentProcessToken().GetTokenUser()
+			if err != nil {
+				return "", err
+			}
+			return tu.User.Sid.String(), nil
 		}
 		return "", errors.New("nobody is signed in to the remote computer")
 	}
 	defer tok.Close()
-	prof, err := tok.GetUserProfileDirectory()
+	tu, err := tok.GetTokenUser()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(prof, "AppData", "Local", "Temp"), nil
+	return tu.User.Sid.String(), nil
 }
 
 func isSystemToken() bool {
