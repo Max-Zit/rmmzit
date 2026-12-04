@@ -281,9 +281,12 @@ func (l *ProxyListener) Close() error {
 
 // ForwardedFor is the client address of a request that came through
 // trusted proxies: the right-most address of X-Forwarded-For that is not
-// a trusted proxy (the left-most one when all are), or else X-Real-IP.
-// ok is false when the headers name no valid address; a broken entry
-// makes the whole header untrusted.
+// a trusted proxy, or else X-Real-IP. ok is false (the proxy's own address
+// stays) when the headers name no valid address, when every address is a
+// trusted proxy (the left-most one is whatever the client sent), and for
+// loopback, unspecified and link-local addresses, which a client could
+// send to look like the server itself. A broken entry makes the whole
+// header untrusted.
 func ForwardedFor(t *Trusted, xff []string, realIP string) (netip.Addr, bool) {
 	var hops []netip.Addr
 	for _, h := range xff {
@@ -302,13 +305,24 @@ func ForwardedFor(t *Trusted, xff []string, realIP string) (netip.Addr, bool) {
 	if len(hops) > 0 {
 		for i := len(hops) - 1; i >= 0; i-- {
 			if !t.Has(hops[i]) {
-				return hops[i], true
+				return clientAddr(hops[i])
 			}
 		}
-		return hops[0], true
+		return netip.Addr{}, false
 	}
 	if realIP = strings.TrimSpace(realIP); realIP != "" {
-		return AddrOf(realIP)
+		if a, ok := AddrOf(realIP); ok {
+			return clientAddr(a)
+		}
 	}
 	return netip.Addr{}, false
+}
+
+// clientAddr refuses addresses no remote client can have.
+func clientAddr(a netip.Addr) (netip.Addr, bool) {
+	a = a.Unmap()
+	if a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsMulticast() {
+		return netip.Addr{}, false
+	}
+	return a, true
 }

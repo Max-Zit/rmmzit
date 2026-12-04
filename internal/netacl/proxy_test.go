@@ -71,7 +71,15 @@ func TestForwardedFor(t *testing.T) {
 		{[]string{"198.18.0.1, 203.0.113.9"}, "", "203.0.113.9"},
 		{[]string{"203.0.113.9, 10.0.0.7"}, "", "203.0.113.9"}, // a second proxy is skipped
 		{[]string{"203.0.113.9", "10.0.0.7"}, "", "203.0.113.9"},
-		{[]string{"10.0.0.8, 10.0.0.7"}, "", "10.0.0.8"},
+		{[]string{"10.0.0.8, 10.0.0.7"}, "", ""}, // all proxies: the client sent the left-most, keep the proxy
+		// A client claiming to be the server itself (a proxy that passes its
+		// X-Forwarded-For through) is not believed.
+		{[]string{"127.0.0.1"}, "203.0.113.10", ""},
+		{[]string{"::1"}, "", ""},
+		{[]string{"0.0.0.0"}, "", ""},
+		{[]string{"169.254.1.1"}, "", ""},
+		{[]string{"::ffff:127.0.0.1"}, "", ""},
+		{nil, "127.0.0.1", ""},
 		{[]string{"[2001:db8::7]:443"}, "", "2001:db8::7"},
 		{nil, "203.0.113.10", "203.0.113.10"},
 		{[]string{"203.0.113.9, junk"}, "203.0.113.10", ""},
