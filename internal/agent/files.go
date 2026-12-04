@@ -180,11 +180,16 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 				return nil, errors.New("the file already exists")
 			}
 		}
-		if err := os.WriteFile(part, nil, 0o600); err != nil {
-			return nil, friendly(err)
-		}
 	}
-	f, err := os.OpenFile(part, os.O_WRONLY, 0) // #nosec G304 -- upload target chosen by the technician
+	// The part file sits next to the target, in a folder a user may own: it
+	// is created exclusively (never through a link someone put there) and
+	// every later chunk checks it is still the agent's own file.
+	var f *os.File
+	if a.Offset == 0 {
+		f, err = createPart(part)
+	} else {
+		f, err = openPart(part)
+	}
 	if err != nil {
 		return nil, friendly(err)
 	}
