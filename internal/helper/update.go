@@ -202,7 +202,19 @@ func (h *Helper) restoreDB(ctx context.Context, dbURL, path string) error {
 			db = v
 		}
 	}
-	cmd := exec.CommandContext(ctx, "pg_restore", "--clean", "--if-exists", "--no-owner", "-d", db, path) // #nosec G204 -- fixed program, our own path
+	// First everything the console's database user owns goes, also tables
+	// that migrations of the newer version added (pg_restore --clean drops
+	// only what is in the dump, and the next update would then fail on
+	// them); then the dump goes back as it was.
+	drop := exec.CommandContext(ctx, "psql", "-v", "ON_ERROR_STOP=1", "-q", "-d", db, "-c", "DROP OWNED BY CURRENT_USER") // #nosec G204 -- fixed program and statement
+	drop.Env = env
+	args := []string{"--no-owner", "-d", db, path}
+	if out, err := drop.CombinedOutput(); err != nil {
+		// Not possible here: fall back to dropping what the dump holds.
+		h.logf("rollback: DROP OWNED failed (%v: %s), restoring with --clean", err, lastLines(string(out), 2))
+		args = append([]string{"--clean", "--if-exists"}, args...)
+	}
+	cmd := exec.CommandContext(ctx, "pg_restore", args...) // #nosec G204 -- fixed program, our own path
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("pg_restore: %v: %s", err, lastLines(string(out), 3))
@@ -240,7 +252,9 @@ func (h *Helper) healthy(ctx context.Context, version string) error {
 	if h.Healthy != nil {
 		return h.Healthy(ctx)
 	}
-	deadline := time.Now().Add(2 * time.Minute)
+	// Migrations of a large database can take a while before the console
+	// answers.
+	deadline := time.Now().Add(5 * time.Minute)
 	hc := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}}} // #nosec G402 -- the local console, only checked for an answer
 	var last error
 	for time.Now().Before(deadline) {

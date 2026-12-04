@@ -42,14 +42,23 @@ func TestCreateRestore(t *testing.T) {
 			if _, err := Inspect(bytes.NewReader(buf.Bytes()), "wrong"); !errors.Is(err, ErrPassphrase) {
 				t.Fatalf("wrong passphrase: %v", err)
 			}
-			var gotDB string
-			_, err := Restore(context.Background(), bytes.NewReader(buf.Bytes()[:buf.Len()-100]), pass, t.TempDir(), func(_ context.Context, r io.Reader) error {
-				b, err := io.ReadAll(r)
-				gotDB = string(b)
-				return err
+			// A cut backup (the end, with the files and the integrity check,
+			// missing) must not touch the database or the files at all.
+			old := t.TempDir()
+			_ = os.WriteFile(filepath.Join(old, "secret.key"), []byte("OLD"), 0o600)
+			dbCalled := false
+			_, err := Restore(context.Background(), bytes.NewReader(buf.Bytes()[:buf.Len()-100]), pass, old, func(_ context.Context, r io.Reader) error {
+				dbCalled = true
+				return nil
 			})
-			if err == nil {
-				t.Fatalf("a cut file restored (%d bytes of database)", len(gotDB))
+			if err == nil || dbCalled {
+				t.Fatalf("a cut file restored (error %v, database restored %v)", err, dbCalled)
+			}
+			if b, _ := os.ReadFile(filepath.Join(old, "secret.key")); string(b) != "OLD" {
+				t.Fatal("a cut backup changed the files")
+			}
+			if _, err := os.Stat(filepath.Join(old, ".restore-tmp")); err == nil {
+				t.Fatal("staging folder left behind")
 			}
 		}
 		dst := t.TempDir()

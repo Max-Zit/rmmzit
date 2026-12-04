@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,17 +116,14 @@ func (h *Helper) logf(format string, args ...any) {
 // Handle processes a pending request, if any.
 func (h *Helper) Handle(ctx context.Context) error {
 	reqPath := filepath.Join(h.dir(), RequestFile)
-	b, err := os.ReadFile(reqPath) // #nosec G304 -- the console's helper directory
+	b, err := readRequest(reqPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
 	// Remove it first: a request is handled once, even if it fails.
 	_ = os.Remove(reqPath)
-	if len(b) > 64<<10 {
-		return errors.New("request too large")
+	if err != nil {
+		return err
 	}
 	var req Request
 	if err := json.Unmarshal(b, &req); err != nil {
@@ -234,4 +232,33 @@ func WriteServerInfo(dataDir string, info ServerInfo) error {
 	}
 	b, _ := json.Marshal(info)
 	return os.WriteFile(filepath.Join(d, ServerFile), b, 0o600)
+}
+
+// readRequest reads the request file the console wrote: a regular file
+// (not a link, device or pipe) of at most 64 KiB, so nothing in the
+// console's directory can make the root helper read without end or hang.
+func readRequest(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow|nonBlock, 0) // #nosec G304 -- the console's helper directory
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("the request is not a regular file")
+	}
+	if st.Size() > 64<<10 {
+		return nil, errors.New("request too large")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > 64<<10 {
+		return nil, errors.New("request too large")
+	}
+	return b, nil
 }

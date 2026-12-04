@@ -361,6 +361,12 @@ func (s *Server) handleBackupSave(w http.ResponseWriter, r *http.Request) {
 	if b.SFTP.Port == 0 {
 		b.SFTP.Port = 22
 	}
+	if b.SFTP.Enabled && b.Passphrase == "" {
+		// A backup holds the secret key, every sealed secret and the
+		// agents' TLS key: it leaves this server only encrypted.
+		s.redirectErr(w, r, back, uiErr("The SFTP copy needs a passphrase: backups leave this server only encrypted."))
+		return
+	}
 	if b.SFTP.Enabled && (b.SFTP.Host == "" || b.SFTP.User == "" || (b.SFTP.Password == "" && b.SFTP.Key == "") || b.SFTP.Port < 1 || b.SFTP.Port > 65535) {
 		s.redirectErr(w, r, back, uiErr("The SFTP copy needs a server, a user and a password or key."))
 		return

@@ -39,7 +39,8 @@
 
     <fieldset class="box">
       <legend>{{.T "Copy to an SFTP folder"}}</legend>
-      <label class="check"><input type="checkbox" name="sftp_enabled" value="1" {{if $b.SFTP.Enabled}}checked{{end}}>{{.T "Copy every backup to another server over SFTP"}}</label>
+      {{if and $b.SFTP.Enabled (not .Data.HasPass)}}<div class="flash warn" role="status">{{template "icon" "alert"}}<span>{{.T "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form."}}</span></div>{{end}}
+      <label class="check"><input type="checkbox" name="sftp_enabled" value="1" {{if $b.SFTP.Enabled}}checked{{end}}>{{.T "Copy every backup to another server over SFTP"}} <small class="muted">{{.T "needs a passphrase"}}</small></label>
       <div class="cols">
         <label>{{.T "Server"}}<input name="sftp_host" value="{{$b.SFTP.Host}}" placeholder="nas.example.com" autocomplete="off"></label>
         <label>{{.T "Port"}}<input type="number" name="sftp_port" value="{{if $b.SFTP.Port}}{{$b.SFTP.Port}}{{else}}22{{end}}" min="1" max="65535"></label>
