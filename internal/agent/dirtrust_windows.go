@@ -40,7 +40,7 @@ func trustedOwner(path string) (bool, error) {
 // real folder (not a junction or link) owned by SYSTEM or Administrators.
 // A folder that does not exist counts as trusted (it is created safely).
 func dirTrusted(dir string) bool {
-	fi, err := os.Lstat(dir)
+	fi, err := os.Lstat(dir) // #nosec G703 -- the agent's own fixed folders (ProgramData)
 	if errors.Is(err, os.ErrNotExist) {
 		return true
 	}
@@ -62,7 +62,7 @@ func trustDir(dir string) error {
 		return nil
 	}
 	aside := fmt.Sprintf("%s.untrusted-%s", dir, time.Now().UTC().Format("20060102-150405"))
-	if err := os.Rename(dir, aside); err != nil {
+	if err := os.Rename(dir, aside); err != nil { // #nosec G703 -- the agent's own fixed folders (ProgramData)
 		return fmt.Errorf("%s is not owned by SYSTEM or Administrators and cannot be moved aside: %w", dir, err)
 	}
 	return nil

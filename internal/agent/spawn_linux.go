@@ -26,15 +26,9 @@ type xServer struct {
 	uid           int
 }
 
-// graphicalSession is the active local desktop session (loginctl):
-// its type (x11, wayland) and display.
-func graphicalSession() (typ, display string) {
-	typ, display, _ = graphicalSessionUser()
-	return typ, display
-}
-
-// graphicalSessionUser is graphicalSession with the session user's uid
-// (-1 when unknown).
+// graphicalSessionUser is the active local desktop session (loginctl):
+// its type (x11, wayland), display and the session user's uid (-1 when
+// unknown).
 func graphicalSessionUser() (typ, display string, uid int) {
 	uid = -1
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
