@@ -11,6 +11,7 @@ import (
 
 	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/store"
 )
 
 // Terminal: a root shell (Linux) or PowerShell as SYSTEM (Windows, agents
@@ -51,6 +52,7 @@ func (s *Server) handleTermSocket(w http.ResponseWriter, r *http.Request) {
 	bws.SetReadLimit(maxBrowserMsg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go s.watchAccess(ctx, cancel, r, d.ID, func(x *store.User) bool { return x.CanWrite() })
 
 	sess := &rdSession{id: auth.RandomToken(12), token: auth.RandomToken(32), deviceID: d.ID, technician: u.Username,
 		stream: make(chan *websocket.Conn, 1), done: make(chan struct{})}

@@ -126,6 +126,9 @@ func (s *Server) handleRDSocket(w http.ResponseWriter, r *http.Request) {
 	bws.SetReadLimit(maxBrowserMsg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go s.watchAccess(ctx, cancel, r, d.ID, func(x *store.User) bool {
+		return x.CanWrite() || viewOnly && s.Remote(ctx).ReadOnlyView
+	})
 
 	sess := &rdSession{id: auth.RandomToken(12), token: auth.RandomToken(32), deviceID: d.ID, technician: u.Username,
 		stream: make(chan *websocket.Conn, 1), done: make(chan struct{})}

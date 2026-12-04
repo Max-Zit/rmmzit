@@ -66,3 +66,9 @@ func (s *Server) LatestForTest() string {
 
 // AutoInstallForTest runs the hourly automatic-install step once.
 func (s *Server) AutoInstallForTest(ctx context.Context) bool { return s.autoInstall(ctx) }
+
+// AccessStillForTest runs the check of an open terminal or remote desktop
+// (needWrite: the connection needs a technician or administrator).
+func (s *Server) AccessStillForTest(ctx context.Context, hash string, deviceID int64, needWrite bool) bool {
+	return s.accessStill(ctx, hash, deviceID, func(u *store.User) bool { return !needWrite || u.CanWrite() })
+}

@@ -111,3 +111,18 @@ func (s *Store) PurgeSessions(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at < $1`, s.now())
 	return err
 }
+
+// SessionByHash returns a session by its hash while it has not expired
+// (for long-lived connections that re-check the session they started with).
+func (s *Store) SessionByHash(ctx context.Context, hash string) (*Session, error) {
+	x := &Session{Hash: hash}
+	err := s.db.QueryRow(ctx, `SELECT user_id, stage, created_at, last_seen, expires_at, ip, user_agent FROM sessions WHERE token_hash=$1`, hash).
+		Scan(&x.UserID, &x.Stage, &x.CreatedAt, &x.LastSeen, &x.ExpiresAt, &x.IP, &x.UserAgent)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	if s.now().After(x.ExpiresAt) {
+		return nil, ErrNotFound
+	}
+	return x, nil
+}
