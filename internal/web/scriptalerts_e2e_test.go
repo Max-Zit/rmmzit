@@ -39,9 +39,9 @@ func TestScriptFailedAlert(t *testing.T) {
 		for _, d := range devs {
 			ids = append(ids, d.ID)
 		}
-		expires := e.now.Add(time.Hour)
+		expires := e.clock().Add(time.Hour)
 		if exit == nil {
-			expires = e.now.Add(-time.Minute)
+			expires = e.clock().Add(-time.Minute)
 		}
 		j := &store.ScriptJob{ScriptID: &x.ID, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: 60, CreatedBy: "schedule", ExpiresAt: expires}
 		if err := e.st.CreateJob(ctx, j, ids); err != nil {
@@ -54,7 +54,7 @@ func TestScriptFailedAlert(t *testing.T) {
 			return
 		}
 		for _, d := range devs {
-			r := &store.ScriptRun{DeviceID: d.ID, Username: "schedule", Shell: "bash", Script: x.Body, StartedAt: e.now, ExitCode: exit, Output: out, JobID: &j.ID}
+			r := &store.ScriptRun{DeviceID: d.ID, Username: "schedule", Shell: "bash", Script: x.Body, StartedAt: e.clock(), ExitCode: exit, Output: out, JobID: &j.ID}
 			if err := e.st.AddScriptRun(ctx, r); err != nil {
 				t.Fatal(err)
 			}
@@ -146,13 +146,13 @@ func TestJobRerunAndCSV(t *testing.T) {
 	if err := e.st.SaveLibScript(ctx, x); err != nil {
 		t.Fatal(err)
 	}
-	j := &store.ScriptJob{ScriptID: &x.ID, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: 60, CreatedBy: "admin", ExpiresAt: e.now.Add(time.Minute)}
+	j := &store.ScriptJob{ScriptID: &x.ID, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: 60, CreatedBy: "admin", ExpiresAt: e.clock().Add(time.Minute)}
 	if err := e.st.CreateJob(ctx, j, []int64{good.ID, bad.ID, gone.ID}); err != nil {
 		t.Fatal(err)
 	}
 	for d, code := range map[*store.Device]int{good: 0, bad: 1} {
 		c := code
-		r := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "bash", Script: x.Body, StartedAt: e.now, ExitCode: &c, JobID: &j.ID}
+		r := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "bash", Script: x.Body, StartedAt: e.clock(), ExitCode: &c, JobID: &j.ID}
 		if err := e.st.AddScriptRun(ctx, r); err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestJobRerunAndCSV(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	e.now = e.now.Add(2 * time.Minute)
+	e.advance(2 * time.Minute)
 	if err := e.st.ExpireJobs(ctx, false); err != nil {
 		t.Fatal(err)
 	}

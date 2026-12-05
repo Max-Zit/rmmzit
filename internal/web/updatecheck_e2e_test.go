@@ -59,7 +59,7 @@ func TestUpdateCheckAcrossRestarts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.SetClock(func() time.Time { return e.now })
+		s.SetClock(func() time.Time { return e.clock() })
 		return s
 	}
 
@@ -70,7 +70,7 @@ func TestUpdateCheckAcrossRestarts(t *testing.T) {
 
 	// Restart two hours later: no read, the version is known, the next
 	// check comes four hours later.
-	e.now = e.now.Add(2 * time.Hour)
+	e.advance(2 * time.Hour)
 	s := restart()
 	if w := s.StartUpdateCheckForTest(ctx); w != 4*time.Hour || reads.Load() != 1 || s.LatestForTest() != "99.0.0" {
 		t.Fatalf("restart after 2 h: wait %v, reads %d, latest %q", w, reads.Load(), s.LatestForTest())
@@ -84,7 +84,7 @@ func TestUpdateCheckAcrossRestarts(t *testing.T) {
 
 	// The automatic installation in the chosen hour works after that
 	// restart too (from the stored check, without reading the source).
-	if err := e.st.SetSetting(ctx, "server_updates", web.UpdateSettings{Auto: true, Hour: e.now.Hour()}); err != nil {
+	if err := e.st.SetSetting(ctx, "server_updates", web.UpdateSettings{Auto: true, Hour: e.clock().Hour()}); err != nil {
 		t.Fatal(err)
 	}
 	s.Version, s.DataDir, s.HelperAvailable = "0.17.1", t.TempDir(), func() bool { return true }
@@ -93,26 +93,26 @@ func TestUpdateCheckAcrossRestarts(t *testing.T) {
 	}
 
 	// Six hours after the check: due, it reads.
-	e.now = e.now.Add(4 * time.Hour)
+	e.advance(4 * time.Hour)
 	if w := restart().StartUpdateCheckForTest(ctx); w != 6*time.Hour || reads.Load() != 2 {
 		t.Fatalf("restart after 6 h: wait %v, reads %d", w, reads.Load())
 	}
 
 	// A manual check counts as the last check too.
-	e.now = e.now.Add(5 * time.Hour)
+	e.advance(5 * time.Hour)
 	admin = e.client("192.168.1.10") // the session expired meanwhile
 	admin.post("/login", "username", "admin", "password", "admin password 123")
 	admin.post("/login/2fa", "code", e.code(sec))
 	if r := admin.post("/settings/version/check"); r.code != http.StatusSeeOther || reads.Load() != 3 {
 		t.Fatalf("manual check: %d, reads %d", r.code, reads.Load())
 	}
-	e.now = e.now.Add(time.Hour)
+	e.advance(time.Hour)
 	if w := restart().StartUpdateCheckForTest(ctx); w != 5*time.Hour || reads.Load() != 3 {
 		t.Fatalf("restart after a manual check: wait %v, reads %d", w, reads.Load())
 	}
 
 	// A clock that went back is not trusted.
-	e.now = e.now.Add(-2 * time.Hour)
+	e.advance(-2 * time.Hour)
 	if restart().StartUpdateCheckForTest(ctx); reads.Load() != 4 {
 		t.Fatalf("clock back: reads %d", reads.Load())
 	}

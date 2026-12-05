@@ -83,7 +83,7 @@ func TestAPITokenGuard(t *testing.T) {
 	// Two-factor reset ends tokens too.
 	tech2 := e.client("192.168.1.46")
 	tech2.post("/login", "username", "tokentech", "password", "tokentech password 4444")
-	e.now = e.now.Add(30e9)
+	e.advance(30e9)
 	tech2.post("/login/2fa", "code", e.code(sec))
 	tech2.post("/account/password", "current", "tokentech password 4444", "password", "tokentech password 55555", "password2", "tokentech password 55555")
 	tok = newTokFor(t, e, tech2, sec)

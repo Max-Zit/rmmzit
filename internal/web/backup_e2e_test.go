@@ -31,7 +31,7 @@ func TestConsoleBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	const pass = "a long backup passphrase"
-	hour := itoa(int64(e.now.Local().Hour()))
+	hour := itoa(int64(e.clock().Local().Hour()))
 	if r := admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", "short", "passphrase2", "short"); !strings.Contains(admin.get(r.loc).body, "at least 12 characters") {
 		t.Fatal("short passphrase accepted")
 	}
@@ -46,12 +46,12 @@ func TestConsoleBackup(t *testing.T) {
 	e.srv.RunBackups(ctx) // once a day
 	time.Sleep(300 * time.Millisecond)
 	for i := 0; i < 2; i++ {
-		e.now = e.now.Add(time.Second)
+		e.advance(time.Second)
 		admin.post("/settings/backup/run")
 		want := min(i+2, 2)
 		waitFor(t, "a manual backup", func() bool {
 			b := admin.get("/settings/backup").body
-			return !strings.Contains(b, "A backup is running") && len(backups()) == want && strings.Contains(b, e.now.Local().Format("20060102-150405"))
+			return !strings.Contains(b, "A backup is running") && len(backups()) == want && strings.Contains(b, e.clock().Local().Format("20060102-150405"))
 		})
 	}
 	list := backups()

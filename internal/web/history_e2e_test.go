@@ -21,9 +21,9 @@ func TestMetricHistoryAndForecast(t *testing.T) {
 	if b := admin.get(base + "/history").body; !strings.Contains(b, "No history for this period yet") {
 		t.Fatal("empty history not explained")
 	}
-	start := e.now
+	start := e.clock()
 	for i := 0; i < 30; i++ {
-		e.now = start.Add(time.Duration(i) * time.Minute)
+		e.setNow(start.Add(time.Duration(i) * time.Minute))
 		if err := e.st.SaveMetrics(ctx, d.ID, &proto.Metrics{CPU: float64(i), MemTotal: 100, MemUsed: 50, NetRx: 125000, NetTx: 1000,
 			Disks: []proto.Disk{{Drive: "C:", Size: 100 << 30, Free: 50 << 30}}}); err != nil {
 			t.Fatal(err)
@@ -41,7 +41,7 @@ func TestMetricHistoryAndForecast(t *testing.T) {
 
 	// Ten days of hourly disk space, 2 GB more used each day: 10 GB free
 	// left means full in about 5 days.
-	day0 := e.now.Add(-10 * 24 * time.Hour).Truncate(time.Hour)
+	day0 := e.clock().Add(-10 * 24 * time.Hour).Truncate(time.Hour)
 	for h := 0; h <= 240; h++ {
 		used := int64(80<<30) + int64(h)*(2<<30)/24
 		if _, err := e.st.Pool().Exec(ctx, `INSERT INTO device_disk_hourly (device_id, hour, drive, size, free) VALUES ($1,$2,'D:',$3,$4)`,

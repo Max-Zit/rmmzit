@@ -72,11 +72,11 @@ func TestUpdateNotice(t *testing.T) {
 		}
 		return c
 	}
-	e.now = e.now.Add(4 * 24 * time.Hour)
+	e.advance(4 * 24 * time.Hour)
 	if strings.Contains(fresh("192.168.1.12").get("/devices").body, marker) {
 		t.Fatal("notice back before five days")
 	}
-	e.now = e.now.Add(25 * time.Hour)
+	e.advance(25 * time.Hour)
 	admin = fresh("192.168.1.13")
 	if !strings.Contains(admin.get("/devices").body, marker) {
 		t.Fatal("notice not back after five days")

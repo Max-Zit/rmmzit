@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,12 +29,28 @@ type env struct {
 	st    *store.Store
 	srv   *web.Server
 	h     http.Handler
+	mu    sync.Mutex // guards now: the server reads the clock from its own goroutines
 	now   time.Time
 	setup string
 	// real: the server runs on the real clock (agent tests); codes then
 	// follow the real time too.
 	real bool
 }
+
+// clock, setNow and advance read and move the test clock under the lock.
+func (e *env) clock() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.now
+}
+
+func (e *env) setNow(t time.Time) {
+	e.mu.Lock()
+	e.now = t
+	e.mu.Unlock()
+}
+
+func (e *env) advance(d time.Duration) { e.setNow(e.clock().Add(d)) }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
@@ -48,9 +65,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, st: st, srv: srv, now: time.Date(2026, 10, 21, 10, 0, 0, 0, time.UTC), setup: "setup-secret"}
-	srv.SetClock(func() time.Time { return e.now })
-	st.SetClock(func() time.Time { return e.now })
+	e := &env{t: t, st: st, srv: srv, setup: "setup-secret"}
+	e.now = time.Date(2026, 10, 21, 10, 0, 0, 0, time.UTC)
+	srv.SetClock(func() time.Time { return e.clock() })
+	st.SetClock(func() time.Time { return e.clock() })
 	srv.SetSetupToken(e.setup)
 	e.h = srv.Handler()
 	return e
@@ -118,7 +136,7 @@ func (c *client) post(path string, kv ...string) resp {
 var secretRE = regexp.MustCompile(`<code class="secret"[^>]*>([A-Z2-7]+)</code>`)
 
 func (e *env) code(secret string) string {
-	t := e.now
+	t := e.clock()
 	if e.real {
 		t = time.Now()
 	}
@@ -129,7 +147,7 @@ func (e *env) code(secret string) string {
 // useRealClock runs the server on the real clock (tests with an agent).
 func (e *env) useRealClock() {
 	e.real = true
-	e.now = time.Now()
+	e.setNow(time.Now())
 	e.srv.SetClock(time.Now)
 	e.st.SetClock(time.Now)
 }
@@ -152,7 +170,7 @@ func (e *env) setupAdmin(ip string) (*client, string) {
 	if r.code != http.StatusOK || !strings.Contains(r.body, `class="codes"`) {
 		e.t.Fatalf("enroll: %d %s", r.code, r.body)
 	}
-	e.now = e.now.Add(31 * time.Second)
+	e.advance(31 * time.Second)
 	return c, m[1]
 }
 
@@ -223,7 +241,7 @@ func TestLoginWith2FA(t *testing.T) {
 	// Open redirect is refused.
 	c4 := e.client("192.168.1.22")
 	c4.post("/login", "username", "admin", "password", "admin password 123")
-	e.now = e.now.Add(31 * time.Second)
+	e.advance(31 * time.Second)
 	if r := c4.post("/login/2fa", "code", e.code(secret), "next", "//evil.example/x"); r.loc != "/" {
 		t.Fatalf("open redirect: %s", r.loc)
 	}
@@ -515,7 +533,7 @@ func (e *env) device(t *testing.T, hostname, osName string) *store.Device {
 // the form needs a fresh code, so the clock moves to the next 30 s step.
 func (e *env) newToken(c *client, sec string, kv ...string) resp {
 	if !e.real {
-		e.now = e.now.Add(30 * time.Second)
+		e.advance(30 * time.Second)
 	} else {
 		// A code works once: wait for the next 30 s step.
 		time.Sleep(time.Duration(30-time.Now().Unix()%30)*time.Second + 200*time.Millisecond)
