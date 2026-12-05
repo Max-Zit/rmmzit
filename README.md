@@ -36,6 +36,7 @@ The server runs on a small Linux VM (2 vCPU, 2–4 GB RAM, 16 GB disk). The fast
   curl -fsSL https://github.com/Max-Zit/rmmzit/releases/latest/download/install.sh | sudo sh
   ```
 - **Docker:** see [Docker](#5-docker).
+- **TrueNAS SCALE:** see [TrueNAS SCALE](#6-truenas-scale).
 
 Then open `https://<address>:8443`, enter the setup token, create the first administrator, add a customer and a site, and install agents with the site's enrollment code — [Installing agents](#installing-agents). The [step-by-step guide](https://rmmzit.com/guides/install-self-hosted-rmm/) walks through it.
 
@@ -108,6 +109,7 @@ Then open `https://<address>:8443`, enter the setup token, create the first admi
 | **3. Install script** | an existing Debian, Ubuntu, AlmaLinux or Rocky Linux server | root and internet access |
 | **4. Packages by hand** | your own PostgreSQL, configuration management | the deb or rpm package of the release |
 | **5. Docker** | an existing Docker host, NAS or home lab | Docker with the Compose plugin |
+| **6. TrueNAS SCALE** (app catalog) | a TrueNAS SCALE NAS you already run | TrueNAS SCALE with Apps |
 
 ### Downloads
 
