@@ -1834,5 +1834,14 @@
   "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP kopija nije šifrovana: postavite lozinku za šifrovanje iznad. Do tada svaka kopija sadrži ključeve servera u otvorenom obliku.",
   "needs a passphrase": "traži lozinku za šifrovanje",
   "This target has a policy only an administrator may change.": "Ovaj cilj ima smernicu koju može da menja samo administrator.",
-  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da obriše samo administrator."
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da obriše samo administrator.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Korisničko ime koje previše puta ne uspe sa mnogo adresa ne može da se prijavi lozinkom dok ne istekne period brojanja. Pregledači koji su se ranije prijavili kao taj korisnik, kao i sam server, nisu pogođeni.",
+  "Enter a username.": "Unesite korisničko ime.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Neuspele registracije agenata blokiraju adresu samo za port agenata, nikad za konzolu. IPv6 adrese se blokiraju po /64.",
+  "Lift": "Ukloni",
+  "No username is throttled.": "Nijedno korisničko ime nije ograničeno.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Ovo bi promenilo podešavanja udaljene radne površine ili BitLockera koja uređaj dobija iz svojih polisa. To može samo administrator.",
+  "Throttle lifted.": "Ograničenje je uklonjeno.",
+  "Throttled usernames": "Ograničena korisnička imena",
+  "agent port": "port agenata"
 }

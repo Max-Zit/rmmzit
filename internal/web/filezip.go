@@ -74,6 +74,10 @@ func (j *zipJob) folder(ctx context.Context, l proto.FSListing, prefix string, d
 		if ctx.Err() != nil {
 			return
 		}
+		if !zipEntryName(e.Name) {
+			j.failed = append(j.failed, strconv.Quote(e.Name)+" in "+l.Path+" (not a valid name)")
+			continue
+		}
 		full := winJoin(l.Path, e.Name)
 		rel := prefix + e.Name
 		if e.Link {
@@ -184,4 +188,19 @@ func (s *Server) zipSelection(w http.ResponseWriter, r *http.Request, d *store.D
 	_ = j.zw.Close()
 	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded %d copied items as ZIP from %q: %d files, %d bytes, %d skipped",
 		len(paths), d.Hostname, j.files, j.bytes, len(j.failed))
+}
+
+// zipEntryName: one path element as the agent listed it. Names come from
+// the device, so a separator, "." or ".." (a path out of the folder when
+// someone unpacks the archive) or a control character is refused.
+func zipEntryName(n string) bool {
+	if n == "" || n == "." || n == ".." || len(n) > 1024 || strings.ContainsAny(n, `/\`) {
+		return false
+	}
+	for _, r := range n {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }

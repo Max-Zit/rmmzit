@@ -2,11 +2,17 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -248,7 +254,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusTooManyRequests, "login", p)
 		return
 	}
-	if s.guard.userThrottled(d.Username) {
+	if s.guard.userThrottled(ip, d.Username, s.knownBrowser(r, d.Username)) {
 		auth.BurnTime(r.FormValue("password"))
 		p.Error = translate(lang, "Too many failed attempts for this user. Try again later.")
 		s.render(w, r, http.StatusTooManyRequests, "login", p)
@@ -334,6 +340,7 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, x *store.Se
 	s.setSessionCookie(w, r, tok, life)
 	_ = s.store.MarkLogin(r.Context(), u.ID)
 	s.guard.success(clientIP(r), u.Username)
+	s.rememberBrowser(w, r, u.Username)
 	s.auditAs(r, u.Username, "login", "user:"+u.Username, "signed in (%s)", how)
 	return true
 }
@@ -357,7 +364,7 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
-	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() || s.guard.userThrottled(u.Username) {
+	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() || s.guard.userThrottled(ip, u.Username, s.knownBrowser(r, u.Username)) {
 		_ = s.store.DeleteSession(r.Context(), x.Hash)
 		s.clearSessionCookie(w, r)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -493,8 +500,16 @@ func (s *Server) handleLang(w http.ResponseWriter, r *http.Request) {
 // (so a restart does not release it), each repeated block within a day
 // twice as long. A username that fails too often from many addresses is
 // only throttled for the window, so a guesser cannot lock an
-// administrator out for long. Loopback is never blocked: the server's own
-// console must always work.
+// administrator out for long; a browser the user already signed in with
+// (a signed cookie) and the server itself are not throttled at all, and
+// an administrator can lift it in Settings → Security. Loopback is never
+// blocked: the server's own console must always work.
+//
+// Failed enrollments on the agent port count apart from the console
+// (scope agent): many clients often share one address (NAT, a container
+// network, a TCP proxy), and a broken installer must not lock their
+// administrators out of the console. IPv6 addresses count per /64, the
+// block a single client usually holds.
 type loginGuard struct {
 	store *store.Store
 	now   func() time.Time
@@ -503,9 +518,17 @@ type loginGuard struct {
 	mu    sync.Mutex
 	ips   map[string][]time.Time
 	users map[string][]time.Time
+	swept time.Time
 }
 
 const maxBlock = 7 * 24 * time.Hour
+
+// Block scopes: the console (sign-in, API tokens, password checks) and
+// the agent port (enrollment). The agent one is stored with a prefix.
+const (
+	scopeConsole = ""
+	scopeAgent   = store.AgentScope
+)
 
 func newLoginGuard(st *store.Store, now func() time.Time) *loginGuard {
 	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}}
@@ -527,6 +550,20 @@ func isLoopback(ip string) bool {
 	return ok && a.IsLoopback()
 }
 
+// blockKey is what an address is counted and blocked under: the address
+// itself, or its /64 for IPv6, with the scope in front.
+func blockKey(scope, ip string) string {
+	if a, ok := netacl.AddrOf(ip); ok {
+		a = a.Unmap()
+		if a.Is6() {
+			p, _ := a.Prefix(64)
+			return scope + p.String()
+		}
+		return scope + a.String()
+	}
+	return scope + ip
+}
+
 func prune(list []time.Time, since time.Time) []time.Time {
 	out := list[:0]
 	for _, t := range list {
@@ -537,19 +574,45 @@ func prune(list []time.Time, since time.Time) []time.Time {
 	return out
 }
 
+// sweep drops counters with nothing left in the window, at most once a
+// minute (g.mu held): one-shot addresses and made-up usernames must not
+// pile up in memory.
+func (g *loginGuard) sweep(since time.Time) {
+	if g.now().Sub(g.swept) < time.Minute {
+		return
+	}
+	g.swept = g.now()
+	for _, m := range []map[string][]time.Time{g.ips, g.users} {
+		for k, v := range m {
+			if v = prune(v, since); len(v) == 0 {
+				delete(m, k)
+			} else {
+				m[k] = v
+			}
+		}
+	}
+}
+
 func (g *loginGuard) blocked(ctx context.Context, ip string) time.Time {
+	return g.blockedIn(ctx, scopeConsole, ip)
+}
+
+func (g *loginGuard) blockedIn(ctx context.Context, scope, ip string) time.Time {
 	if isLoopback(ip) {
 		return time.Time{}
 	}
-	until, err := g.store.BlockedUntil(ctx, ip)
+	until, err := g.store.BlockedUntil(ctx, blockKey(scope, ip))
 	if err != nil {
 		return time.Time{}
 	}
 	return until
 }
 
-func (g *loginGuard) userThrottled(username string) bool {
-	if username == "" {
+// userThrottled: too many failures for username from anywhere. Never for
+// the server itself (loopback) nor for a browser the user signed in with
+// before (known).
+func (g *loginGuard) userThrottled(ip, username string, known bool) bool {
+	if username == "" || known || isLoopback(ip) {
 		return false
 	}
 	cfg := g.settings(context.Background())
@@ -557,23 +620,56 @@ func (g *loginGuard) userThrottled(username string) bool {
 	defer g.mu.Unlock()
 	k := strings.ToLower(username)
 	g.users[k] = prune(g.users[k], g.now().Add(-time.Duration(cfg.WindowMinutes)*time.Minute))
+	if len(g.users[k]) == 0 {
+		delete(g.users, k)
+		return false
+	}
 	return len(g.users[k]) >= 4*cfg.MaxAttempts
 }
 
-func (g *loginGuard) fail(ctx context.Context, ip, username, reason string) {
+// throttledUsers lists the usernames throttled right now (Settings →
+// Security), sorted.
+func (g *loginGuard) throttledUsers(ctx context.Context) []string {
 	cfg := g.settings(ctx)
 	since := g.now().Add(-time.Duration(cfg.WindowMinutes) * time.Minute)
 	g.mu.Lock()
-	if username != "" {
+	defer g.mu.Unlock()
+	var out []string
+	for k, v := range g.users {
+		if len(prune(v, since)) >= 4*cfg.MaxAttempts {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (g *loginGuard) clearUser(username string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.users, strings.ToLower(username))
+}
+
+func (g *loginGuard) fail(ctx context.Context, ip, username, reason string) {
+	g.failIn(ctx, scopeConsole, ip, username, reason)
+}
+
+func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason string) {
+	cfg := g.settings(ctx)
+	since := g.now().Add(-time.Duration(cfg.WindowMinutes) * time.Minute)
+	key := blockKey(scope, ip)
+	g.mu.Lock()
+	g.sweep(since)
+	if username != "" && !isLoopback(ip) {
 		k := strings.ToLower(username)
 		g.users[k] = append(prune(g.users[k], since), g.now())
 	}
 	var block bool
 	if !isLoopback(ip) {
-		g.ips[ip] = append(prune(g.ips[ip], since), g.now())
-		if len(g.ips[ip]) >= cfg.MaxAttempts {
+		g.ips[key] = append(prune(g.ips[key], since), g.now())
+		if len(g.ips[key]) >= cfg.MaxAttempts {
 			block = true
-			delete(g.ips, ip)
+			delete(g.ips, key)
 		}
 	}
 	g.mu.Unlock()
@@ -585,16 +681,116 @@ func (g *loginGuard) fail(ctx context.Context, ip, username, reason string) {
 			}
 			return min(b, maxBlock)
 		}
-		_, _ = g.store.BlockIP(ctx, ip, d, reason)
-		_ = g.store.Audit(ctx, "-", ip, "login.blocked", "ip:"+ip, "address blocked after failed sign-ins ("+reason+")")
+		_, _ = g.store.BlockIP(ctx, key, d, reason)
+		_ = g.store.Audit(ctx, "-", ip, "login.blocked", "ip:"+key, "address blocked after failed sign-ins ("+reason+")")
 	}
 }
 
 func (g *loginGuard) success(ip, username string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	delete(g.ips, ip)
+	delete(g.ips, blockKey(scopeConsole, ip))
 	delete(g.users, strings.ToLower(username))
+}
+
+// ---- known browsers
+
+// A browser that completed a sign-in gets a long-lived cookie with a MAC
+// of the username (up to knownMax users per browser). It only lifts the
+// username throttle: password and second factor are still checked. The
+// key lives in the settings, so restarts keep the cookies valid.
+const (
+	settingKnownKey = "known_browser_key"
+	knownMax        = 8
+	knownLife       = 180 * 24 * time.Hour
+)
+
+func knownCookieName(r *http.Request) string {
+	if r.TLS != nil {
+		return "__Host-rzknown"
+	}
+	return "rzknown"
+}
+
+func (s *Server) knownKey(ctx context.Context) []byte {
+	s.knownMu.Lock()
+	defer s.knownMu.Unlock()
+	if s.knownK != nil {
+		return s.knownK
+	}
+	var h string
+	if err := s.store.GetSetting(ctx, settingKnownKey, &h); err == nil {
+		if k, err := hex.DecodeString(h); err == nil && len(k) == 32 {
+			s.knownK = k
+			return k
+		}
+	}
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return nil
+	}
+	if err := s.store.SetSetting(ctx, settingKnownKey, hex.EncodeToString(k)); err != nil {
+		return nil
+	}
+	s.knownK = k
+	return k
+}
+
+func (s *Server) knownMAC(ctx context.Context, username string) string {
+	k := s.knownKey(ctx)
+	if k == nil {
+		return ""
+	}
+	m := hmac.New(sha256.New, k)
+	m.Write([]byte("known-browser\x00" + strings.ToLower(username)))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:16])
+}
+
+func knownList(r *http.Request) []string {
+	c, err := r.Cookie(knownCookieName(r))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, v := range strings.Split(c.Value, ".") {
+		if len(v) == 22 && len(out) < knownMax {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// knownBrowser: this browser signed in as username before.
+func (s *Server) knownBrowser(r *http.Request, username string) bool {
+	if username == "" {
+		return false
+	}
+	want := s.knownMAC(r.Context(), username)
+	if want == "" {
+		return false
+	}
+	for _, v := range knownList(r) {
+		if hmac.Equal([]byte(v), []byte(want)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) rememberBrowser(w http.ResponseWriter, r *http.Request, username string) {
+	mac := s.knownMAC(r.Context(), username)
+	if mac == "" {
+		return
+	}
+	list := []string{mac}
+	for _, v := range knownList(r) {
+		if v != mac && len(list) < knownMax {
+			list = append(list, v)
+		}
+	}
+	// #nosec G124 -- Secure whenever the request came over TLS; plain HTTP is only the loopback dev listener
+	http.SetCookie(w, &http.Cookie{Name: knownCookieName(r), Value: strings.Join(list, "."), Path: "/",
+		MaxAge: int(knownLife.Seconds()), HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 }
 
 // urlPath returns the path and query of a same-site URL (the Referer).

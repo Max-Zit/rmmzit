@@ -1834,5 +1834,14 @@
   "Token revoked.": "Jeton révoqué.",
   "This user has no API tokens.": "Cet utilisateur n'a aucun jeton d'API.",
   "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Définir un nouveau mot de passe ou réinitialiser la connexion à deux facteurs de cet utilisateur met aussi fin à tous ses jetons.",
-  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "La copie SFTP exige une phrase secrète : les sauvegardes ne quittent ce serveur que chiffrées."
+  "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "La copie SFTP exige une phrase secrète : les sauvegardes ne quittent ce serveur que chiffrées.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Un nom d'utilisateur qui échoue trop souvent depuis de nombreuses adresses ne peut plus se connecter par mot de passe jusqu'à la fin de la période de comptage. Les navigateurs déjà connectés avec cet utilisateur et le serveur lui-même ne sont pas concernés.",
+  "Enter a username.": "Saisissez un nom d'utilisateur.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Les inscriptions d'agents échouées bloquent une adresse uniquement pour le port des agents, jamais pour la console. Les adresses IPv6 sont bloquées par /64.",
+  "Lift": "Lever",
+  "No username is throttled.": "Aucun nom d'utilisateur n'est limité.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Cela modifierait les réglages de bureau à distance ou BitLocker que l'appareil reçoit de ses stratégies. Seul un administrateur peut le faire.",
+  "Throttle lifted.": "Limitation levée.",
+  "Throttled usernames": "Noms d'utilisateur limités",
+  "agent port": "port des agents"
 }

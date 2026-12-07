@@ -1834,5 +1834,14 @@
   "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Nové heslo nebo obnovení dvoufázového přihlášení tohoto uživatele ukončí také všechny jeho tokeny.",
   "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "Kopie přes SFTP vyžaduje heslo pro šifrování: zálohy opouštějí tento server jen zašifrované.",
   "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "Kopie přes SFTP není šifrovaná: nastavte výše heslo pro šifrování. Do té doby každá kopie obsahuje klíče serveru v čitelné podobě.",
-  "needs a passphrase": "vyžaduje heslo pro šifrování"
+  "needs a passphrase": "vyžaduje heslo pro šifrování",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Uživatelské jméno, které z mnoha adres příliš často selže, se nemůže přihlásit heslem, dokud neskončí období počítání. Prohlížeče, které se jako tento uživatel dříve přihlásily, a samotný server to neovlivní.",
+  "Enter a username.": "Zadejte uživatelské jméno.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Neúspěšné registrace agentů blokují adresu jen pro port agentů, nikdy pro konzoli. Adresy IPv6 se blokují po /64.",
+  "Lift": "Zrušit",
+  "No username is throttled.": "Žádné uživatelské jméno není omezeno.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Tím by se změnilo nastavení vzdálené plochy nebo BitLockeru, které zařízení získává ze svých zásad. To může jen správce.",
+  "Throttle lifted.": "Omezení zrušeno.",
+  "Throttled usernames": "Omezená uživatelská jména",
+  "agent port": "port agentů"
 }

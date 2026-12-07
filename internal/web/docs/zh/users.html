@@ -14,7 +14,7 @@
 <p>在<a href="/users">用户</a>中，管理员使用初始密码添加用户；用户必须在首次登录时更改密码并设置双重验证登录。管理员可以禁用用户（已打开的会话将结束）、设置新密码，或为丢失手机和恢复码的用户重置双重验证登录。系统始终至少保留一个已启用的管理员。</p>
 
 <h2 id="2fa">双重验证登录</h2>
-<p>RMMZit 对每台受管计算机都有管理员权限，因此每个本地账户和目录账户都需要<b>身份验证器应用</b>（Microsoft Authenticator、Google Authenticator、Authy、1Password、Bitwarden …）。每个账户还会获得 10 个一次性<b>恢复码</b>；可在<a href="/account">账户</a>中生成新的恢复码。登录失败会在一段时间内封锁该地址（每次重复封锁后时间更长）；相关限制以及会话时长和闲置退出位于<a href="/settings/security">设置 → 登录与安全</a>。</p>
+<p>RMMZit 对每台受管计算机都有管理员权限，因此每个本地账户和目录账户都需要<b>身份验证器应用</b>（Microsoft Authenticator、Google Authenticator、Authy、1Password、Bitwarden …）。每个账户还会获得 10 个一次性<b>恢复码</b>；可在<a href="/account">账户</a>中生成新的恢复码。登录失败会在一段时间内封锁该地址（每次重复封锁后时间更长）；相关限制以及会话时长和闲置退出位于<a href="/settings/security">设置 → 登录与安全</a>。 代理注册失败只会在代理端口上封锁该地址，不会影响控制台；IPv6 地址按 /64 封锁。从许多地址频繁登录失败的用户名，在计数周期结束前不能用密码登录；之前以该用户登录过的浏览器和服务器本身不受影响，管理员可以在同一页面解除限制。</p>
 
 <h2 id="ldap">Active Directory / LDAP</h2>
 <p>在<a href="/settings/ldap">设置 → Active Directory / LDAP</a>中，用户使用目录账户登录。目录检查密码；RMMZit 仍会要求自己的第二重验证。</p>

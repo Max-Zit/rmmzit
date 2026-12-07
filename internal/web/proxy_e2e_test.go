@@ -79,12 +79,36 @@ func TestTrustedProxy(t *testing.T) {
 	if r := proxy.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "198.51.100.1"}); r.code != http.StatusForbidden {
 		t.Fatalf("a client outside the allowed networks came in through the proxy: %d", r.code)
 	}
-	// A broken header is not believed: the proxy's own address counts, and
-	// the proxy itself is not in the allowed networks.
-	if r := proxy.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "203.0.113.9, not-an-ip"}); r.code != http.StatusForbidden {
+	// A broken entry where the proxy writes (right-most) is refused: never
+	// served as the proxy's own address.
+	if r := proxy.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "203.0.113.9, not-an-ip"}); r.code != http.StatusBadRequest {
 		t.Fatalf("broken header: %d", r.code)
 	}
 	if r := admin.get("/settings/network"); !strings.Contains(r.body, ">10.0.0.5<") {
 		t.Fatalf("the trusted proxies are not shown: %d %s", r.code, r.loc)
+	}
+
+	// A proxy on the same machine (loopback, always allowed and never
+	// locked out): junk the client puts in front of its address must not
+	// turn the request into the proxy's own.
+	if r := save("10.0.0.5\n127.0.0.1"); r.code != http.StatusSeeOther {
+		t.Fatalf("save loopback proxy: %d %s", r.code, r.body)
+	}
+	local := e.client("127.0.0.1")
+	if r := local.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "x, 198.51.100.1"}); r.code != http.StatusForbidden {
+		t.Fatalf("junk before the client lifted the allowed networks: %d", r.code)
+	}
+	if r := local.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "::1"}); r.code != http.StatusBadRequest {
+		t.Fatalf("a forwarded loopback client was served: %d", r.code)
+	}
+	for range 5 {
+		local.do(http.MethodPost, "/login", wrong, map[string]string{"X-Forwarded-For": "x, 203.0.113.77"})
+	}
+	if !blocked("203.0.113.77") {
+		t.Fatal("junk before the client lifted the sign-in lockout")
+	}
+	// The proxy's own requests without a header still work.
+	if r := local.do(http.MethodGet, "/login", nil, nil); r.code != http.StatusOK {
+		t.Fatalf("the loopback proxy itself: %d", r.code)
 	}
 }

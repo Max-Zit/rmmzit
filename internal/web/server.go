@@ -28,24 +28,30 @@ import (
 
 // Server serves the console and the agent endpoint.
 type Server struct {
-	store    *store.Store
-	pkg      packageCache
-	jobs     jobRunner
-	tasks    taskRunner
-	alerts   sync.Mutex     // one alert check at a time
-	notices  restartNotices // restart requests last sent to agents
-	collect  collectors     // network checks and disk health in the background
-	vulns    vulnScanner    // one vulnerability scan at a time
-	monitors monitorRunner  // one round of monitor checks at a time
-	policies policyCache    // the policies of the background loops
-	forecast forecasts      // disk-full forecasts of all devices
-	backups  backupRunner   // one console backup at a time
-	log      *slog.Logger
-	tmpl     map[string]*template.Template
-	now      func() time.Time
-	guard    *loginGuard
-	hub      *hub
-	rd       rdHub
+	store       *store.Store
+	pkg         packageCache
+	jobs        jobRunner
+	tasks       taskRunner
+	alerts      sync.Mutex     // one alert check at a time
+	notices     restartNotices // restart requests last sent to agents
+	collect     collectors     // network checks and disk health in the background
+	vulns       vulnScanner    // one vulnerability scan at a time
+	monitors    monitorRunner  // one round of monitor checks at a time
+	policies    policyCache    // the policies of the background loops
+	forecast    forecasts      // disk-full forecasts of all devices
+	backups     backupRunner   // one console backup at a time
+	log         *slog.Logger
+	tmpl        map[string]*template.Template
+	now         func() time.Time
+	guard       *loginGuard
+	knownMu     sync.Mutex
+	knownK      []byte // key of the known-browser cookies (loaded once)
+	patchAudits struct {
+		sync.Mutex
+		m map[int64][]time.Time // installation outcomes audited per device, last hour
+	}
+	hub *hub
+	rd  rdHub
 
 	// TaskWait is how long a page waits for a new task (0: taskWait).
 	TaskWait time.Duration
@@ -498,6 +504,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /settings/security", s.handleSecurity)
 	admin("POST /settings/security", s.handleSecuritySave)
 	admin("POST /settings/security/unblock", s.handleUnblock)
+	admin("POST /settings/security/unthrottle", s.handleUnthrottle)
 	admin("GET /settings/backup", s.handleBackupSettings)
 	admin("POST /settings/backup", s.handleBackupSave)
 	admin("POST /settings/backup/run", s.handleBackupRun)
@@ -534,7 +541,14 @@ type proxyPeerKey struct{}
 func (s *Server) forwarded(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Trusted.HasAddr(r.RemoteAddr) {
-			if a, ok := netacl.ForwardedFor(s.Trusted, r.Header.Values("X-Forwarded-For"), r.Header.Get("X-Real-IP")); ok {
+			a, ok, err := netacl.ForwardedFor(s.Trusted, r.Header.Values("X-Forwarded-For"), r.Header.Get("X-Real-IP"))
+			if err != nil {
+				// Never serve it as the proxy: a loopback proxy would lift the
+				// allow-list and the sign-in lockout for this request.
+				http.Error(w, "bad forwarding header from the proxy", http.StatusBadRequest)
+				return
+			}
+			if ok {
 				peer, _ := netacl.AddrOf(r.RemoteAddr)
 				r2 := r.Clone(context.WithValue(r.Context(), proxyPeerKey{}, peer))
 				r2.RemoteAddr = netip.AddrPortFrom(a, 0).String()

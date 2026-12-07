@@ -209,7 +209,7 @@ func (s *Server) diagDevices(ctx context.Context, w io.Writer) error {
 	c := csv.NewWriter(w)
 	_ = c.Write([]string{"id", "customer", "site", "hostname", "name", "os", "agent", "online", "last_seen", "enrolled"})
 	for _, d := range list {
-		_ = c.Write([]string{strconv.FormatInt(d.ID, 10), d.Customer, d.Site, d.RealHostname, d.Name, d.OS, d.AgentVersion, strconv.FormatBool(s.Connected(d.ID)),
+		_ = c.Write([]string{strconv.FormatInt(d.ID, 10), csvCell(d.Customer), csvCell(d.Site), csvCell(d.RealHostname), csvCell(d.Name), csvCell(d.OS), csvCell(d.AgentVersion), strconv.FormatBool(s.Connected(d.ID)),
 			fmtTime(d.LastSeenAt), d.EnrolledAt.Format(time.RFC3339)})
 	}
 	c.Flush()
@@ -232,7 +232,7 @@ func (s *Server) diagAlerts(ctx context.Context, w io.Writer) error {
 	c := csv.NewWriter(w)
 	_ = c.Write([]string{"id", "device", "kind", "opened", "resolved", "message"})
 	for _, a := range list {
-		_ = c.Write([]string{strconv.FormatInt(a.ID, 10), a.Hostname, a.Kind, a.OpenedAt.Format(time.RFC3339), fmtTime(a.ResolvedAt), redact(a.Message)})
+		_ = c.Write([]string{strconv.FormatInt(a.ID, 10), csvCell(a.Hostname), csvCell(a.Kind), a.OpenedAt.Format(time.RFC3339), fmtTime(a.ResolvedAt), csvCell(redact(a.Message))})
 	}
 	c.Flush()
 	return c.Error()
@@ -251,7 +251,7 @@ func (s *Server) diagAudit(ctx context.Context, w io.Writer) error {
 		if i := strings.Index(detail, " --- script ---"); i >= 0 {
 			detail = detail[:i] + " (script not included)"
 		}
-		_ = c.Write([]string{strconv.FormatInt(e.ID, 10), e.At.Format(time.RFC3339), e.Username, e.Action, e.Target, redact(detail), e.IP})
+		_ = c.Write([]string{strconv.FormatInt(e.ID, 10), e.At.Format(time.RFC3339), csvCell(e.Username), csvCell(e.Action), csvCell(e.Target), csvCell(redact(detail)), csvCell(e.IP)})
 	}
 	c.Flush()
 	return c.Error()

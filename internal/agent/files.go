@@ -145,6 +145,9 @@ func fsRead(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, friendly(err)
 	}
+	if agentFile(p) {
+		return nil, errAgentFile
+	}
 	if st.IsDir() {
 		return nil, errors.New("this is a folder")
 	}
@@ -169,6 +172,9 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	if len(a.Data) > proto.FSChunk || a.Offset < 0 {
 		return nil, errors.New("bad write range")
+	}
+	if agentFile(p) {
+		return nil, errAgentFile
 	}
 	part := p + partSuffix
 	if a.Offset == 0 {
@@ -244,6 +250,9 @@ func fsRename(ctx context.Context, raw json.RawMessage) (any, error) {
 	if protected(from) {
 		return nil, errors.New("this folder cannot be renamed from the console")
 	}
+	if agentFile(from) || agentFile(to) {
+		return nil, errAgentFile
+	}
 	if _, err := os.Lstat(to); err == nil && !strings.EqualFold(from, to) {
 		return nil, errors.New("the target already exists")
 	}
@@ -261,6 +270,9 @@ func fsDelete(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	if protected(p) {
 		return nil, errors.New("this folder cannot be deleted from the console")
+	}
+	if agentFile(p) {
+		return nil, errAgentFile
 	}
 	st, err := os.Lstat(p)
 	if err != nil {
@@ -280,6 +292,30 @@ func protected(p string) bool {
 	}
 	for _, s := range systemFolders() {
 		if s != "" && strings.EqualFold(filepath.Clean(s), p) {
+			return true
+		}
+	}
+	return false
+}
+
+// errAgentFile refuses the agent's own key and settings in the file
+// manager: with them a device could be impersonated elsewhere (key), sent
+// to another server (settings) or broken.
+var errAgentFile = errors.New("the agent's own key and settings cannot be opened or changed from the console")
+
+// agentFile reports whether p is the agent's data folder or one of its key
+// and settings files, by identity (also under another spelling, a short
+// 8.3 name or a hard link).
+func agentFile(p string) bool {
+	if helperDir == "" {
+		return false
+	}
+	fi, err := os.Stat(p) // #nosec G703 -- only compared, never opened
+	if err != nil {
+		return false
+	}
+	for _, q := range []string{helperDir, filepath.Join(helperDir, configFile), filepath.Join(helperDir, keyFile), filepath.Join(helperDir, pendingFile)} {
+		if qi, err := os.Stat(q); err == nil && os.SameFile(fi, qi) { // #nosec G703 -- the agent's own files
 			return true
 		}
 	}

@@ -1834,5 +1834,14 @@
   "needs a passphrase": "precisa de uma frase-passe",
   "This target has a policy only an administrator may change.": "Este destino tem uma política que só um administrador pode alterar.",
   "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Só um administrador pode eliminar uma política com definições de ambiente de trabalho remoto ou BitLocker.",
-  "Token revoked.": "Token revogado."
+  "Token revoked.": "Token revogado.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Um nome de utilizador que falha demasiadas vezes a partir de muitos endereços não pode iniciar sessão com palavra-passe até terminar o período de contagem. Os navegadores que já iniciaram sessão com esse utilizador e o próprio servidor não são afetados.",
+  "Enter a username.": "Introduza um nome de utilizador.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Registos de agentes falhados bloqueiam um endereço apenas para a porta dos agentes, nunca para a consola. Os endereços IPv6 são bloqueados por /64.",
+  "Lift": "Levantar",
+  "No username is throttled.": "Nenhum nome de utilizador está limitado.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Isto alteraria as definições de ambiente de trabalho remoto ou BitLocker que o dispositivo recebe das suas políticas. Só um administrador o pode fazer.",
+  "Throttle lifted.": "Limitação levantada.",
+  "Throttled usernames": "Nomes de utilizador limitados",
+  "agent port": "porta dos agentes"
 }

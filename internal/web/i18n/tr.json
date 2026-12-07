@@ -1834,5 +1834,14 @@
   "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP kopyası şifreli değil: yukarıda bir parola ifadesi belirleyin. O zamana kadar her kopya sunucunun anahtarlarını açık olarak içerir.",
   "needs a passphrase": "parola ifadesi gerektirir",
   "This target has a policy only an administrator may change.": "Bu hedefin yalnızca bir yöneticinin değiştirebileceği bir ilkesi var.",
-  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici silebilir."
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici silebilir.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Birçok adresten çok sık başarısız olan bir kullanıcı adı, sayım süresi bitene kadar parolayla oturum açamaz. Daha önce bu kullanıcıyla oturum açmış tarayıcılar ve sunucunun kendisi etkilenmez.",
+  "Enter a username.": "Bir kullanıcı adı girin.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Başarısız ajan kayıtları bir adresi yalnızca ajan bağlantı noktası için engeller, konsol için asla. IPv6 adresleri /64 başına engellenir.",
+  "Lift": "Kaldır",
+  "No username is throttled.": "Sınırlanan kullanıcı adı yok.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Bu, cihazın ilkelerinden aldığı uzak masaüstü veya BitLocker ayarlarını değiştirir. Bunu yalnızca bir yönetici yapabilir.",
+  "Throttle lifted.": "Sınırlama kaldırıldı.",
+  "Throttled usernames": "Sınırlanan kullanıcı adları",
+  "agent port": "ajan bağlantı noktası"
 }

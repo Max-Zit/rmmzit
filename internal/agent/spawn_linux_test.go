@@ -50,3 +50,14 @@ func TestPickX(t *testing.T) {
 		t.Fatal("guessed among several X servers")
 	}
 }
+
+// A program a user copied or named Xorg is not an X server: the test
+// binary itself runs from a temporary folder and is owned by the user.
+func TestRealXBinaryRefusesOthers(t *testing.T) {
+	if realXBinary("/proc/self") {
+		t.Fatal("the test binary counted as an X server")
+	}
+	if realXBinary("/proc/does-not-exist") {
+		t.Fatal("a missing process counted as an X server")
+	}
+}

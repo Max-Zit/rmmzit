@@ -25,10 +25,22 @@
   {{if .Data.Blocks}}
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Address"}}</th><th>{{.T "Until"}}</th><th class="num">{{.T "Blocks today"}}</th><th class="hide-sm">{{.T "Reason"}}</th><th></th></tr></thead>
-    <tbody>{{range .Data.Blocks}}<tr><td><code>{{.IP}}</code></td><td>{{$.Time .Until}}</td><td class="num">{{.Strikes}}</td><td class="hide-sm muted">{{.Reason}}</td>
+    <tbody>{{range .Data.Blocks}}<tr><td><code>{{.Addr}}</code>{{if .Agent}} <span class="badge">{{$.T "agent port"}}</span>{{end}}</td><td>{{$.Time .Until}}</td><td class="num">{{.Strikes}}</td><td class="hide-sm muted">{{.Reason}}</td>
       <td class="actions"><form method="post" action="/settings/security/unblock"><input type="hidden" name="ip" value="{{.IP}}"><button class="ghost sm">{{$.T "Unblock"}}</button></form></td></tr>{{end}}</tbody>
   </table></div>
   {{else}}<p class="muted">{{.T "No address is blocked."}}</p>{{end}}
+  <p class="small muted">{{.T "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64."}}</p>
+</section>
+<section class="panel">
+  <h2>{{.T "Throttled usernames"}}</h2>
+  {{if .Data.Users}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{.T "Username"}}</th><th></th></tr></thead>
+    <tbody>{{range .Data.Users}}<tr><td><code>{{.}}</code></td>
+      <td class="actions"><form method="post" action="/settings/security/unthrottle"><input type="hidden" name="username" value="{{.}}"><button class="ghost sm">{{$.T "Lift"}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">{{.T "No username is throttled."}}</p>{{end}}
+  <p class="small muted">{{.T "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected."}}</p>
 </section>
 </div>
 </div>

@@ -1834,5 +1834,14 @@
   "This user has no API tokens.": "此用户没有 API 令牌。",
   "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "为此用户设置新密码或重置双重登录也会终止其所有令牌。",
   "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP 副本需要密码短语：备份只以加密形式离开此服务器。",
-  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP 副本未加密：请在上方设置密码短语。在此之前，每份副本都以明文包含服务器的密钥。"
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP 副本未加密：请在上方设置密码短语。在此之前，每份副本都以明文包含服务器的密钥。",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "从许多地址频繁登录失败的用户名，在计数周期结束前不能用密码登录。之前以该用户登录过的浏览器和服务器本身不受影响。",
+  "Enter a username.": "请输入用户名。",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "代理注册失败只会在代理端口上封锁该地址，不会影响控制台。IPv6 地址按 /64 封锁。",
+  "Lift": "解除",
+  "No username is throttled.": "没有受限的用户名。",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "这会改变设备从策略获得的远程桌面或 BitLocker 设置。只有管理员可以这样做。",
+  "Throttle lifted.": "已解除限制。",
+  "Throttled usernames": "受限的用户名",
+  "agent port": "代理端口"
 }

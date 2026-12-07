@@ -72,3 +72,20 @@ func (s *Server) AutoInstallForTest(ctx context.Context) bool { return s.autoIns
 func (s *Server) AccessStillForTest(ctx context.Context, hash string, deviceID int64, needWrite bool) bool {
 	return s.accessStill(ctx, hash, deviceID, func(u *store.User) bool { return !needWrite || u.CanWrite() })
 }
+
+// EnrollFailForTest counts a failed enrollment from ip (agent port).
+func (s *Server) EnrollFailForTest(ctx context.Context, ip string) {
+	s.guard.failIn(ctx, scopeAgent, ip, "", "enrollment token")
+}
+
+// EnrollBlockedForTest reports an agent-port block of ip.
+func (s *Server) EnrollBlockedForTest(ctx context.Context, ip string) bool {
+	return !s.guard.blockedIn(ctx, scopeAgent, ip).IsZero()
+}
+
+// GuardSizeForTest is the number of address and username counters.
+func (s *Server) GuardSizeForTest() (ips, users int) {
+	s.guard.mu.Lock()
+	defer s.guard.mu.Unlock()
+	return len(s.guard.ips), len(s.guard.users)
+}

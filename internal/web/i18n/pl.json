@@ -1834,5 +1834,14 @@
   "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "Kopia SFTP wymaga hasła szyfrującego: kopie zapasowe opuszczają ten serwer tylko zaszyfrowane.",
   "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "Kopia SFTP nie jest zaszyfrowana: ustaw powyżej hasło szyfrujące. Do tego czasu każda kopia zawiera klucze serwera w postaci jawnej.",
   "needs a passphrase": "wymaga hasła szyfrującego",
-  "This target has a policy only an administrator may change.": "Ten cel ma zasadę, którą może zmienić tylko administrator."
+  "This target has a policy only an administrator may change.": "Ten cel ma zasadę, którą może zmienić tylko administrator.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Nazwa użytkownika, która zbyt często zawodzi z wielu adresów, nie może logować się hasłem do końca okresu liczenia. Nie dotyczy to przeglądarek, które wcześniej logowały się jako ten użytkownik, ani samego serwera.",
+  "Enter a username.": "Wpisz nazwę użytkownika.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Nieudane rejestracje agentów blokują adres tylko dla portu agentów, nigdy dla konsoli. Adresy IPv6 są blokowane w ramach /64.",
+  "Lift": "Zdejmij",
+  "No username is throttled.": "Żadna nazwa użytkownika nie jest ograniczona.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "To zmieniłoby ustawienia pulpitu zdalnego lub BitLockera, które urządzenie otrzymuje z zasad. Może to zrobić tylko administrator.",
+  "Throttle lifted.": "Ograniczenie zdjęte.",
+  "Throttled usernames": "Ograniczone nazwy użytkowników",
+  "agent port": "port agentów"
 }

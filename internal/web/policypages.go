@@ -843,3 +843,88 @@ func (s *Server) assignedPolicy(ctx context.Context, kind string, id int64) *sto
 	}
 	return nil
 }
+
+// errAdminParts refuses a technician's tag change or move that would
+// change the administrator-only parts (remote desktop consent, BitLocker)
+// a device gets from its policies.
+var errAdminParts = uiErr("This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.")
+
+// adminPartsKept reports whether change leaves the administrator-only
+// policy parts of every device as they are (administrators: always). A
+// tag or another site brings other policies, so a technician could
+// otherwise drop or swap those parts without touching a policy.
+func (s *Server) adminPartsKept(ctx context.Context, u *store.User, ids []int64, change func(pr *policyResolver, id int64)) (bool, error) {
+	if u.IsAdmin() {
+		return true, nil
+	}
+	pr, err := s.loadPolicies(ctx) // fresh: the decision must not use a cached view
+	if err != nil {
+		return false, err
+	}
+	parts := func(id int64) [2]int64 {
+		var out [2]int64
+		for i, set := range []func(*PolicySettings) bool{
+			func(p *PolicySettings) bool { return p.BitLocker != nil },
+			func(p *PolicySettings) bool { return p.Remote != nil },
+		} {
+			if l := pr.part(id, set); l != nil {
+				out[i] = l.Policy.ID
+			}
+		}
+		return out
+	}
+	for _, id := range ids {
+		before := parts(id)
+		tags, scope := pr.tags[id], pr.scopes[id]
+		change(pr, id)
+		after := parts(id)
+		pr.tags[id], pr.scopes[id] = tags, scope
+		if before != after {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// withTag and withoutTag change the tags of a device in a resolver (kept
+// in name order, as the store lists them).
+func withTag(t *store.Tag) func(pr *policyResolver, id int64) {
+	return func(pr *policyResolver, id int64) {
+		out := make([]store.Tag, 0, len(pr.tags[id])+1)
+		added := false
+		for _, x := range pr.tags[id] {
+			if x.ID == t.ID {
+				return
+			}
+			if !added && strings.ToLower(t.Name) < strings.ToLower(x.Name) {
+				out, added = append(out, *t), true
+			}
+			out = append(out, x)
+		}
+		if !added {
+			out = append(out, *t)
+		}
+		pr.tags[id] = out
+	}
+}
+
+func withoutTag(t *store.Tag) func(pr *policyResolver, id int64) {
+	return func(pr *policyResolver, id int64) {
+		var out []store.Tag
+		for _, x := range pr.tags[id] {
+			if x.ID != t.ID {
+				out = append(out, x)
+			}
+		}
+		pr.tags[id] = out
+	}
+}
+
+func inSite(x *store.Site) func(pr *policyResolver, id int64) {
+	return func(pr *policyResolver, id int64) {
+		if sc, ok := pr.scopes[id]; ok {
+			sc.SiteID, sc.CustomerID = x.ID, x.CustomerID
+			pr.scopes[id] = sc
+		}
+	}
+}

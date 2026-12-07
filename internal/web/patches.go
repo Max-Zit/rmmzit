@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
@@ -98,8 +99,11 @@ func (s *Server) savePatchReport(ctx context.Context, d *store.Device, r *proto.
 	if err != nil {
 		return err
 	}
-	// Write the outcome of a finished installation to the audit log once.
-	if in := r.Install; in != nil && !in.Finished.IsZero() && (prev == nil || prev.Install == nil || !prev.Install.Finished.Equal(in.Finished)) {
+	// Write the outcome of a finished installation to the audit log once (a
+	// new finish time), and at most patchAuditsPerHour times an hour per
+	// device: a hostile agent could otherwise fill the log with made-up runs.
+	if in := r.Install; in != nil && !in.Finished.IsZero() && (prev == nil || prev.Install == nil ||
+		!prev.Install.Finished.Equal(in.Finished)) && s.patchAuditAllowed(d.ID) {
 		ok, failed := 0, 0
 		for _, x := range in.Results {
 			if x.Result == 2 || x.Result == 3 {
@@ -110,7 +114,7 @@ func (s *Server) savePatchReport(ctx context.Context, d *store.Device, r *proto.
 		}
 		detail := "updates on " + d.Hostname + ": " + strconv.Itoa(ok) + " installed, " + strconv.Itoa(failed) + " failed"
 		if in.Error != "" {
-			detail += "; error: " + in.Error
+			detail += "; error: " + trimText(in.Error, 2000)
 		}
 		if in.RebootRequired {
 			detail += "; restart required"
@@ -303,4 +307,40 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 		}
 	}
+}
+
+const patchAuditsPerHour = 12
+
+// patchAuditAllowed counts an installation outcome of a device against its
+// hourly allowance (real runs take minutes each).
+func (s *Server) patchAuditAllowed(deviceID int64) bool {
+	s.patchAudits.Lock()
+	defer s.patchAudits.Unlock()
+	if s.patchAudits.m == nil {
+		s.patchAudits.m = map[int64][]time.Time{}
+	}
+	now := s.now()
+	for id, v := range s.patchAudits.m {
+		if v = prune(v, now.Add(-time.Hour)); len(v) == 0 {
+			delete(s.patchAudits.m, id)
+		} else {
+			s.patchAudits.m[id] = v
+		}
+	}
+	if len(s.patchAudits.m[deviceID]) >= patchAuditsPerHour {
+		return false
+	}
+	s.patchAudits.m[deviceID] = append(s.patchAudits.m[deviceID], now)
+	return true
+}
+
+// trimText cuts s to at most n bytes on a rune boundary, with an ellipsis.
+func trimText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }

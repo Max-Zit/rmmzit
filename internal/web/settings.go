@@ -100,6 +100,7 @@ func (s *Server) handleNetworkSave(w http.ResponseWriter, r *http.Request) {
 type securityData struct {
 	X      SecuritySettings
 	Blocks []store.Block
+	Users  []string // throttled usernames
 }
 
 func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +113,7 @@ func (s *Server) showSecurity(w http.ResponseWriter, r *http.Request, status int
 		s.serverError(w, r, err)
 		return
 	}
-	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: &securityData{X: x, Blocks: blocks}}
+	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: &securityData{X: x, Blocks: blocks, Users: s.guard.throttledUsers(r.Context())}}
 	if errMsg != "" {
 		p.Error = translate(s.lang(r, userFrom(r)), errMsg)
 	}
@@ -138,7 +139,7 @@ func (s *Server) handleSecuritySave(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUnblock(w http.ResponseWriter, r *http.Request) {
 	ip := strings.TrimSpace(r.FormValue("ip"))
-	if _, ok := netacl.AddrOf(ip); !ok && ip != "all" {
+	if !validBlockKey(ip) {
 		s.showSecurity(w, r, http.StatusBadRequest, s.security(r.Context()), "Not an IP address.")
 		return
 	}
@@ -148,6 +149,18 @@ func (s *Server) handleUnblock(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "login.unblock", "ip:"+ip, "sign-in block lifted")
 	s.redirect(w, r, "/settings/security", "Block lifted.")
+}
+
+// handleUnthrottle lifts the username throttle of a user.
+func (s *Server) handleUnthrottle(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.FormValue("username"))
+	if name == "" || len(name) > 256 {
+		s.showSecurity(w, r, http.StatusBadRequest, s.security(r.Context()), "Enter a username.")
+		return
+	}
+	s.guard.clearUser(name)
+	s.audit(r, "login.unthrottle", "user:"+name, "username throttle lifted")
+	s.redirect(w, r, "/settings/security", "Throttle lifted.")
 }
 
 type auditData struct {
@@ -184,4 +197,18 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		d.Next = list[len(list)-1].ID
 	}
 	s.render(w, r, http.StatusOK, "audit", &Page{Title: "Audit log", Nav: "audit", Data: d})
+}
+
+// validBlockKey: "all", an address or an IPv6 /64, optionally of the agent
+// port ("agent:" in front).
+func validBlockKey(k string) bool {
+	if k == "all" {
+		return true
+	}
+	k = strings.TrimPrefix(k, store.AgentScope)
+	if _, ok := netacl.AddrOf(k); ok {
+		return true
+	}
+	p, err := netip.ParsePrefix(k)
+	return err == nil && p.Addr().Is6() && p.Bits() == 64
 }

@@ -29,7 +29,7 @@
 <p>En Windows (agentes 0.12 y posteriores, Windows 10 1809 / Server 2019 y posteriores) el terminal es Windows PowerShell ejecutándose como SYSTEM en una pseudoconsola. Al salir de la página terminan el shell y todos los programas que inició.</p>
 
 <h2 id="files">Archivos</h2>
-<p><b>Archivos</b> explora las unidades del equipo sin conectarse a la pantalla. Suba archivos (hasta 4 GB), descargue archivos, descargue una carpeta o una selección como ZIP, cree carpetas, cambie nombres y elimine. El agente realiza cada operación de archivos como SYSTEM (Windows) o root (Linux); cada operación se anota en la auditoría con su nombre.</p>
+<p><b>Archivos</b> explora las unidades del equipo sin conectarse a la pantalla. Suba archivos (hasta 4 GB), descargue archivos, descargue una carpeta o una selección como ZIP, cree carpetas, cambie nombres y elimine. El agente realiza cada operación de archivos como SYSTEM (Windows) o root (Linux); cada operación se anota en la auditoría con su nombre. La clave propia del agente y sus archivos de configuración no se pueden leer ni cambiar allí.</p>
 
 <h2 id="processes">Procesos y servicios</h2>
 <p><b>Procesos</b> muestra los programas en ejecución con su memoria, hilos y sesión y finaliza un proceso. <b>Servicios</b> muestra los servicios (servicios de Windows o unidades systemd) y los inicia, detiene o reinicia. El agente de RMMZit se protege a sí mismo: no se puede detener ni finalizar desde la consola.</p>

@@ -70,3 +70,89 @@ func TestPolicyAdminPartsGuard(t *testing.T) {
 		t.Fatal("assignments not audited")
 	}
 }
+
+// Tags and moves bring other policies: a technician may not use them to
+// drop or swap the administrator-only parts a device gets (remote desktop
+// consent, BitLocker). Plain tags and moves that keep those parts work.
+func TestPolicyAdminPartsTagsAndMoves(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ws := e.device(t, "ws-tagguard", "Microsoft Windows 11 Pro")
+	ws2 := e.device(t, "ws-tagguard2", "Microsoft Windows 11 Pro")
+	ctx := t.Context()
+	cid := itoa(ws.CustomerID)
+	dev := func(id int64) string { return "/devices/" + itoa(id) }
+
+	// Administrator: consent through the tag "secure" on ws, and through
+	// the site of ws2.
+	r := admin.post("/policies/new", "name", "Consent", "customer", cid, "remote_set", "1", "remote_consent", "1")
+	consent := strings.TrimPrefix(r.loc, "/policies/")
+	admin.post(dev(ws.ID)+"/tags", "name", "secure")
+	secure, err := e.st.TagByName(ctx, "secure")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin.post("/policies/"+consent+"/assign", "target", "tag:"+itoa(secure.ID))
+	admin.post("/policies/"+consent+"/assign", "target", "site:"+itoa(ws2.SiteID))
+	branch, _ := e.st.CreateSite(ctx, ws.CustomerID, "Branch", "", "")
+
+	tech := e.signedInFor(t, admin, "tagtech", ws.CustomerID, "192.168.1.45")
+	hasTag := func(id int64, name string) bool {
+		t.Helper()
+		tags, err := e.st.DeviceTags(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range tags[id] {
+			if x.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	siteOf := func(id int64) int64 {
+		t.Helper()
+		d, err := e.st.Device(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.SiteID
+	}
+
+	// Taking the tag off ws would drop consent.
+	tech.post(dev(ws.ID) + "/tags/" + itoa(secure.ID) + "/remove")
+	if !hasTag(ws.ID, "secure") {
+		t.Fatal("technician removed a tag that carries remote desktop consent")
+	}
+	tech.post("/devices/bulk", "ids", itoa(ws.ID), "action", "tag-remove", "tagname", "secure")
+	if !hasTag(ws.ID, "secure") {
+		t.Fatal("technician removed the tag from the device list")
+	}
+	// Moving ws2 out of its site would drop consent, alone or in the list.
+	tech.post(dev(ws2.ID)+"/move", "site", itoa(branch))
+	tech.post("/devices/bulk", "ids", itoa(ws2.ID), "action", "move", "site", itoa(branch))
+	if siteOf(ws2.ID) != ws2.SiteID {
+		t.Fatal("technician moved a device out of the site that gives it consent")
+	}
+	// Plain tags and moves that keep the parts are fine.
+	if tech.post(dev(ws.ID)+"/tags", "name", "plain"); !hasTag(ws.ID, "plain") {
+		t.Fatal("technician could not add a plain tag")
+	}
+	plain, _ := e.st.TagByName(ctx, "plain")
+	if tech.post(dev(ws.ID) + "/tags/" + itoa(plain.ID) + "/remove"); hasTag(ws.ID, "plain") {
+		t.Fatal("technician could not remove a plain tag")
+	}
+	other := e.device(t, "ws-free", "Microsoft Windows 11 Pro")
+	if tech.post(dev(other.ID)+"/move", "site", itoa(branch)); siteOf(other.ID) != branch {
+		t.Fatal("technician could not move a device without protected parts")
+	}
+
+	// Administrators can.
+	admin.post(dev(ws2.ID)+"/move", "site", itoa(branch))
+	if siteOf(ws2.ID) != branch {
+		t.Fatal("administrator could not move the device")
+	}
+	if admin.post(dev(ws.ID) + "/tags/" + itoa(secure.ID) + "/remove"); hasTag(ws.ID, "secure") {
+		t.Fatal("administrator could not remove the tag")
+	}
+}

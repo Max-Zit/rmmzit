@@ -109,18 +109,33 @@ func parseXServer(argv []string) (xServer, bool) {
 	return s, true
 }
 
-// realXBinary: the process really runs an X server program (its name in
-// the command line can be anything a user chooses).
+// realXBinary: the process really runs an installed X server program (its
+// name in the command line, and even the file name of a copy, can be
+// anything a user chooses): a known name in a system folder, owned by root
+// and writable by nobody else.
 func realXBinary(procDir string) bool {
 	exe, err := os.Readlink(filepath.Join(procDir, "exe"))
 	if err != nil {
 		return false
 	}
-	switch filepath.Base(strings.TrimSuffix(exe, " (deleted)")) {
+	exe = strings.TrimSuffix(exe, " (deleted)") // updated while running
+	switch filepath.Base(exe) {
 	case "Xorg", "X", "Xvfb", "Xorg.bin":
-		return true
+	default:
+		return false
 	}
-	return false
+	switch filepath.Dir(exe) {
+	case "/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/lib/xorg", "/usr/lib", "/usr/libexec", "/usr/lib/xorg-server":
+	default:
+		return false
+	}
+	// The running file itself (also when it was replaced on disk since).
+	fi, err := os.Stat(filepath.Join(procDir, "exe"))
+	if err != nil {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0 && fi.Mode().Perm()&0o022 == 0
 }
 
 // findX picks the X server of the active session: one run by root or by

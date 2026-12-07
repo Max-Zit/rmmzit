@@ -1834,5 +1834,14 @@
   "This user has no API tokens.": "このユーザーには API トークンがありません。",
   "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "このユーザーの新しいパスワードの設定または 2 要素サインインのリセットにより、そのトークンもすべて無効になります。",
   "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "SFTP コピーにはパスフレーズが必要です。バックアップは暗号化された状態でのみこのサーバーから送られます。",
-  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP コピーは暗号化されていません。上でパスフレーズを設定してください。それまで各コピーにはサーバーの鍵が平文で含まれます。"
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "SFTP コピーは暗号化されていません。上でパスフレーズを設定してください。それまで各コピーにはサーバーの鍵が平文で含まれます。",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "多くのアドレスから失敗が続いたユーザー名は、集計期間が終わるまでパスワードでサインインできません。以前そのユーザーでサインインしたブラウザーとサーバー自身は影響を受けません。",
+  "Enter a username.": "ユーザー名を入力してください。",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "エージェント登録の失敗はアドレスをエージェントポートでのみブロックし、コンソールはブロックしません。IPv6 アドレスは /64 単位でブロックされます。",
+  "Lift": "解除",
+  "No username is throttled.": "制限中のユーザー名はありません。",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "デバイスがポリシーから受け取るリモートデスクトップまたは BitLocker の設定が変わります。管理者のみが実行できます。",
+  "Throttle lifted.": "制限を解除しました。",
+  "Throttled usernames": "制限中のユーザー名",
+  "agent port": "エージェントポート"
 }

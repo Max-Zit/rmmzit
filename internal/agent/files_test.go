@@ -130,3 +130,44 @@ func TestProtectedPaths(t *testing.T) {
 		}
 	}
 }
+
+// The file manager cannot read, overwrite, rename or delete the agent's
+// key and settings, nor its data folder, under any spelling.
+func TestFileManagerSparesAgentFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{keyFile, configFile} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := helperDir
+	helperDir = dir
+	t.Cleanup(func() { helperDir = old })
+	key := filepath.Join(dir, keyFile)
+	alias := filepath.Join(dir, ".", keyFile)
+	if runtime.GOOS == "windows" {
+		alias = strings.ToUpper(key[:1]) + strings.ToUpper(key[1:]) // another spelling, same file
+	}
+	if _, err := call(t, proto.KindFSRead, proto.FSRead{Path: alias, Length: 10}); err != errAgentFile {
+		t.Fatalf("key read: %v", err)
+	}
+	if _, err := call(t, proto.KindFSWrite, proto.FSWrite{Path: filepath.Join(dir, configFile), Data: []byte("x"), Overwrite: true, Final: true}); err != errAgentFile {
+		t.Fatalf("settings overwritten: %v", err)
+	}
+	other := filepath.Join(t.TempDir(), "k")
+	if _, err := call(t, proto.KindFSRename, proto.FSRename{From: key, To: other}); err != errAgentFile {
+		t.Fatalf("key renamed: %v", err)
+	}
+	if _, err := call(t, proto.KindFSDelete, proto.FSPath{Path: dir, Recursive: true}); err != errAgentFile {
+		t.Fatalf("data folder deleted: %v", err)
+	}
+	if b, _ := os.ReadFile(key); string(b) != "secret" {
+		t.Fatal("key changed")
+	}
+	// Other files in the folder stay reachable (the log, for example).
+	log := filepath.Join(dir, LogFile)
+	_ = os.WriteFile(log, []byte("log line"), 0o600)
+	if _, err := call(t, proto.KindFSRead, proto.FSRead{Path: log, Length: 10}); err != nil {
+		t.Fatalf("log not readable: %v", err)
+	}
+}

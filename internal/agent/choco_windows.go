@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,19 +20,45 @@ import (
 
 func init() { register(proto.KindChoco, runChoco) }
 
-func chocoExe() string {
+func chocoRoot() string {
 	root := os.Getenv("ChocolateyInstall")
 	if root == "" {
 		root = filepath.Join(os.Getenv("ProgramData"), "chocolatey")
 	}
-	return filepath.Join(root, "bin", "choco.exe")
+	return root
+}
+
+func chocoExe() string { return filepath.Join(chocoRoot(), "bin", "choco.exe") }
+
+// chocoTrusted refuses a Chocolatey client a user could have planted or
+// may change: users can create folders in ProgramData, and the agent runs
+// choco.exe as SYSTEM. The real client's installer gives the folder to
+// SYSTEM and Administrators.
+func chocoTrusted() error {
+	root := chocoRoot()
+	for _, p := range []string{root, filepath.Join(root, "bin"), chocoExe()} {
+		if err := pathTrusted(p); err != nil {
+			return fmt.Errorf("the Chocolatey client is not used: %w. Reinstall Chocolatey as an administrator, or remove write rights for other users", err)
+		}
+	}
+	return nil
 }
 
 // ensureChoco installs the Chocolatey client if it is missing.
 func ensureChoco(ctx context.Context) (string, error) {
 	exe := chocoExe()
 	if _, err := os.Stat(exe); err == nil { // #nosec G703 -- path under ProgramData
+		if err := chocoTrusted(); err != nil {
+			return "", err
+		}
 		return exe, nil
+	}
+	if !dirTrusted(chocoRoot()) {
+		// A folder someone else made before the client was installed:
+		// move it aside, so the installer creates a fresh one.
+		if err := trustDir(chocoRoot()); err != nil {
+			return "", err
+		}
 	}
 	w, err := wingetExe()
 	if err != nil {
@@ -44,6 +71,9 @@ func ensureChoco(ctx context.Context) (string, error) {
 	}
 	if _, err := os.Stat(exe); err != nil { // #nosec G703 -- path under ProgramData
 		return "", errors.New("the Chocolatey client could not be installed: " + trim(res.Output, 300))
+	}
+	if err := chocoTrusted(); err != nil {
+		return "", err
 	}
 	return exe, nil
 }
@@ -86,6 +116,8 @@ func runChoco(ctx context.Context, raw json.RawMessage) (any, error) {
 		if exe, err = ensureChoco(cctx); err != nil {
 			return nil, err
 		}
+	} else if err := chocoTrusted(); err != nil {
+		return nil, err
 	}
 	res, err := wingetRun(cctx, exe, argv)
 	if err != nil {

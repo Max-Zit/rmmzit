@@ -29,7 +29,7 @@
 <p>On Windows (agents 0.12 and newer, Windows 10 1809 / Server 2019 and later) the terminal is Windows PowerShell running as SYSTEM on a pseudo console. Leaving the page ends the shell and every program it started.</p>
 
 <h2 id="files">Files</h2>
-<p><b>Files</b> browses the drives of the computer without connecting to the screen. Upload files (up to 4 GB), download files, download a folder or a selection as ZIP, create folders, rename and delete. The agent does every file operation as SYSTEM (Windows) or root (Linux); every operation is written to the audit log with your name.</p>
+<p><b>Files</b> browses the drives of the computer without connecting to the screen. Upload files (up to 4 GB), download files, download a folder or a selection as ZIP, create folders, rename and delete. The agent does every file operation as SYSTEM (Windows) or root (Linux); every operation is written to the audit log with your name. The agent's own key and settings files cannot be read or changed there.</p>
 
 <h2 id="processes">Processes and services</h2>
 <p><b>Processes</b> lists running programs with their memory, threads and session and ends a process. <b>Services</b> lists services (Windows services or systemd units) and starts, stops or restarts them. The RMMZit agent protects itself: it cannot be stopped or ended from the console.</p>

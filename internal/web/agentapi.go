@@ -66,6 +66,13 @@ type agentConn struct {
 
 	mu      sync.Mutex
 	pending map[string]chan proto.Result
+
+	// Read loop only (no lock): the message budget and the last metrics
+	// sample.
+	tokens     float64
+	refilled   time.Time
+	warned     time.Time
+	lastSample time.Time
 }
 
 // ErrOffline is returned for commands to a device without a channel.
@@ -236,7 +243,7 @@ func peerKey(r *http.Request) ed25519.PublicKey {
 
 func (s *Server) handleAgentEnroll(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
-	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() {
+	if until := s.guard.blockedIn(r.Context(), scopeAgent, ip); !until.IsZero() {
 		agentError(w, http.StatusTooManyRequests, "too many failed enrollments from this address")
 		return
 	}
@@ -257,7 +264,7 @@ func (s *Server) handleAgentEnroll(w http.ResponseWriter, r *http.Request) {
 	d, err := s.store.EnrollDevice(r.Context(), req.Token, pub, req.Hostname, req.Name, req.OS, req.AgentVersion, ip)
 	switch {
 	case errors.Is(err, store.ErrTokenInvalid):
-		s.guard.fail(r.Context(), ip, "", "enrollment token")
+		s.guard.failIn(r.Context(), scopeAgent, ip, "", "enrollment token")
 		s.log.Warn("agent enrollment refused", "ip", ip, "hostname", req.Hostname)
 		agentError(w, http.StatusForbidden, "the enrollment token is invalid, expired or used up")
 		return
@@ -325,6 +332,13 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal(data, &env); err != nil {
 			_ = ws.Close(websocket.StatusUnsupportedData, "bad message")
 			return
+		}
+		if now := s.now(); !c.allow(now, env.Type) {
+			if now.Sub(c.warned) > time.Minute {
+				c.warned = now
+				s.log.Warn("agent sends too many messages; dropping some", "device", d.ID, "hostname", d.Hostname, "type", env.Type)
+			}
+			continue
 		}
 		if err := s.agentMessage(ctx, c, d, ip, env); err != nil {
 			s.log.Warn("agent message failed", "device", d.ID, "type", env.Type, "err", err)
@@ -415,7 +429,10 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		if err := s.store.AgentHeartbeat(ctx, d.ID, *hb); err != nil {
 			return err
 		}
-		if hb.Metrics != nil {
+		// At most one metrics sample every 30 seconds (heartbeats come every
+		// minute; more only from a broken or hostile agent).
+		if now := s.now(); hb.Metrics != nil && now.Sub(c.lastSample) >= 30*time.Second {
+			c.lastSample = now
 			return s.store.SaveMetrics(ctx, d.ID, hb.Metrics)
 		}
 		return nil
@@ -438,4 +455,36 @@ func (s *Server) commandPub() []byte {
 		return nil
 	}
 	return s.CommandKey.Public().(ed25519.PublicKey)
+}
+
+// Message budget of one agent channel (a token bucket): a compromised or
+// broken agent must not flood the database. Light messages cost 1, the
+// large ones (inventory, Windows Update report, up to 8 MB) 10. A healthy
+// agent sends a heartbeat a minute and the odd report; results of the
+// server's own commands are not counted.
+const (
+	agentBurst  = 100.0
+	agentRefill = 2.0 // tokens per second
+)
+
+// allow takes the cost of a message from the budget of the channel.
+func (c *agentConn) allow(now time.Time, typ string) bool {
+	if typ == proto.TypeResult {
+		return true
+	}
+	cost := 1.0
+	if typ == proto.TypeInventory || typ == proto.TypePatchReport {
+		cost = 10
+	}
+	if c.refilled.IsZero() {
+		c.tokens = agentBurst
+	} else if d := now.Sub(c.refilled).Seconds(); d > 0 {
+		c.tokens = min(agentBurst, c.tokens+d*agentRefill)
+	}
+	c.refilled = now
+	if c.tokens < cost {
+		return false
+	}
+	c.tokens -= cost
+	return true
 }

@@ -83,6 +83,13 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, to, "")
 		return
 	}
+	if ok, err := s.adminPartsKept(r.Context(), u, []int64{d.ID}, inSite(x)); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !ok {
+		s.redirectErr(w, r, to, errAdminParts)
+		return
+	}
 	if err := s.store.MoveDevice(r.Context(), d.ID, x.ID); err != nil {
 		s.serverError(w, r, err)
 		return

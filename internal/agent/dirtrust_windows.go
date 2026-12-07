@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -90,4 +91,82 @@ func setDirSecurity(dir string, dacl *windows.ACL) error {
 		info |= windows.OWNER_SECURITY_INFORMATION
 	}
 	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, info, owner, nil, dacl, nil)
+}
+
+// Rights that let someone change a file or folder (or what a folder
+// holds): data, append/sub-folder, extended attributes, attributes,
+// delete child, delete, permissions, owner and the generic ones.
+const changeRights = 0x2 | 0x4 | 0x10 | 0x100 | 0x40 | windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER |
+	windows.GENERIC_WRITE | windows.GENERIC_ALL
+
+// pathTrusted reports why an existing file or folder must not be run or
+// read as SYSTEM: a junction or link, an owner other than SYSTEM or
+// Administrators, or a permission that lets anyone else change it. A
+// plain (unelevated) run, such as a test, skips the owner and permission
+// checks.
+func pathTrusted(path string) error {
+	fi, err := os.Lstat(path) // #nosec G703 -- fixed tool paths under ProgramData
+	if err != nil {
+		return err
+	}
+	if isLink(fi) {
+		return fmt.Errorf("%s is a link or junction", path)
+	}
+	if !privileged() {
+		return nil
+	}
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return err
+	}
+	if !adminSID(owner) {
+		return fmt.Errorf("%s is not owned by SYSTEM or Administrators", path)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	if dacl == nil {
+		return fmt.Errorf("%s has no permissions set (everyone may change it)", path)
+	}
+	for i := uint16(0); i < dacl.AceCount; i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, uint32(i), &ace); err != nil {
+			return err
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
+			continue // deny entries only take rights away; inherit-only ones do not apply here
+		}
+		if uint32(ace.Mask)&changeRights == 0 {
+			continue
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) // #nosec G103 -- the SID follows the ACE header
+		if !adminSID(sid) {
+			return fmt.Errorf("%s may be changed by %s", path, sidName(sid))
+		}
+	}
+	return nil
+}
+
+// adminSID: SYSTEM, Administrators or TrustedInstaller.
+func adminSID(s *windows.SID) bool {
+	if s.IsWellKnown(windows.WinLocalSystemSid) || s.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+		return true
+	}
+	return s.String() == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464" // NT SERVICE\TrustedInstaller
+}
+
+func sidName(s *windows.SID) string {
+	if acc, dom, _, err := s.LookupAccount(""); err == nil {
+		if dom != "" {
+			return dom + `\` + acc
+		}
+		return acc
+	}
+	return s.String()
 }

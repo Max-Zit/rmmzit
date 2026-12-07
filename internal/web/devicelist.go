@@ -282,6 +282,17 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 			s.redirectErr(w, r, back, uiErr("Type the name of a tag (1 to 40 characters, no commas)."))
 			return
 		}
+		change := withoutTag(t)
+		if action == "tag-add" {
+			change = withTag(t)
+		}
+		if ok, err := s.adminPartsKept(ctx, u, ids, change); err != nil {
+			s.serverError(w, r, err)
+			return
+		} else if !ok {
+			s.redirectErr(w, r, back, errAdminParts)
+			return
+		}
 		if err := s.store.SetDeviceTag(ctx, t.ID, ids, action == "tag-add"); err != nil {
 			s.serverError(w, r, err)
 			return
@@ -296,6 +307,17 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 		x := s.targetSite(ctx, u, r.FormValue("site"))
 		if x == nil {
 			s.redirect(w, r, back, "Choose a site.")
+			return
+		}
+		ids := make([]int64, len(devs))
+		for i, d := range devs {
+			ids[i] = d.ID
+		}
+		if ok, err := s.adminPartsKept(ctx, u, ids, inSite(x)); err != nil {
+			s.serverError(w, r, err)
+			return
+		} else if !ok {
+			s.redirectErr(w, r, back, errAdminParts)
 			return
 		}
 		n := s.bulkMove(r, devs, x)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -85,17 +87,49 @@ func (s *Store) Blocks(ctx context.Context) ([]Block, error) {
 	return out, rows.Err()
 }
 
-// Unblock lifts the block of ip, or of all addresses for "all".
+// Unblock lifts the block of ip, or of all addresses for "all". An address
+// lifts every block it falls under: its own, its IPv6 /64 and the ones of
+// the agent port (stored as "agent:<address>").
 func (s *Store) Unblock(ctx context.Context, ip string) (int64, error) {
 	var tag interface{ RowsAffected() int64 }
 	var err error
 	if ip == "all" {
 		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks`)
 	} else {
-		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks WHERE ip=$1`, ip)
+		tag, err = s.db.Exec(ctx, `DELETE FROM login_blocks WHERE ip = ANY($1)`, blockKeys(ip))
 	}
 	if err != nil {
 		return 0, err
 	}
 	return tag.RowsAffected(), nil
+}
+
+// blockKeys are the stored keys an unblock request names.
+func blockKeys(ip string) []string {
+	base := strings.TrimPrefix(ip, AgentScope)
+	keys := []string{base}
+	if a, err := netip.ParseAddr(base); err == nil && a.Unmap().Is6() {
+		p, _ := a.Unmap().Prefix(64)
+		keys = append(keys, p.String())
+	}
+	for _, k := range keys[:len(keys):len(keys)] {
+		keys = append(keys, AgentScope+k)
+	}
+	return keys
+}
+
+// AgentScope prefixes blocks of failed enrollments on the agent port.
+const AgentScope = "agent:"
+
+// Agent reports a block of the agent port (failed enrollments).
+func (b Block) Agent() bool { return strings.HasPrefix(b.IP, AgentScope) }
+
+// Addr is the address or IPv6 /64 of the block, without the scope.
+func (b Block) Addr() string { return strings.TrimPrefix(b.IP, AgentScope) }
+
+// PurgeBlocks deletes blocks that ended more than a day ago (the strikes
+// that double a block reach back one day).
+func (s *Store) PurgeBlocks(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM login_blocks WHERE until < $1 AND updated_at < $1`, s.now().Add(-24*time.Hour))
+	return err
 }

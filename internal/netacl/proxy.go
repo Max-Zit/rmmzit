@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"strconv"
@@ -280,42 +281,48 @@ func (l *ProxyListener) Close() error {
 // ---- X-Forwarded-For
 
 // ForwardedFor is the client address of a request that came through
-// trusted proxies: the right-most address of X-Forwarded-For that is not
-// a trusted proxy, or else X-Real-IP. ok is false (the proxy's own address
-// stays) when the headers name no valid address, when every address is a
-// trusted proxy (the left-most one is whatever the client sent), and for
-// loopback, unspecified and link-local addresses, which a client could
-// send to look like the server itself. A broken entry makes the whole
-// header untrusted.
-func ForwardedFor(t *Trusted, xff []string, realIP string) (netip.Addr, bool) {
-	var hops []netip.Addr
+// trusted proxies. X-Forwarded-For is read from the right (the end the
+// proxies append to): trusted proxies are skipped and the first other
+// address is the client; what lies left of it is whatever the client sent
+// and is not read. Without X-Forwarded-For, X-Real-IP names the client.
+//
+// ok is false and err nil when the proxy's own address stays: no header,
+// or every hop is a trusted proxy. err is set when the headers cannot be
+// believed: a broken entry before the client is found, or a client
+// address no remote client can have (loopback, unspecified, link-local,
+// multicast: a proxy passing such a header through would make the
+// request look like the server itself). The request is then refused,
+// never served as the proxy.
+func ForwardedFor(t *Trusted, xff []string, realIP string) (netip.Addr, bool, error) {
+	var hops []string
 	for _, h := range xff {
 		for _, part := range strings.Split(h, ",") {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			a, ok := AddrOf(part)
-			if !ok {
-				return netip.Addr{}, false
-			}
-			hops = append(hops, a)
-		}
-	}
-	if len(hops) > 0 {
-		for i := len(hops) - 1; i >= 0; i-- {
-			if !t.Has(hops[i]) {
-				return clientAddr(hops[i])
+			if part = strings.TrimSpace(part); part != "" {
+				hops = append(hops, part)
 			}
 		}
-		return netip.Addr{}, false
 	}
-	if realIP = strings.TrimSpace(realIP); realIP != "" {
-		if a, ok := AddrOf(realIP); ok {
-			return clientAddr(a)
+	if len(hops) == 0 {
+		realIP = strings.TrimSpace(realIP)
+		if realIP == "" {
+			return netip.Addr{}, false, nil
 		}
+		hops = []string{realIP}
 	}
-	return netip.Addr{}, false
+	for i := len(hops) - 1; i >= 0; i-- {
+		a, ok := AddrOf(hops[i])
+		if !ok {
+			return netip.Addr{}, false, errors.New("broken X-Forwarded-For or X-Real-IP entry")
+		}
+		if t.Has(a) {
+			continue
+		}
+		if c, ok := clientAddr(a); ok {
+			return c, true, nil
+		}
+		return netip.Addr{}, false, fmt.Errorf("forwarded client address %s is not a remote address", a)
+	}
+	return netip.Addr{}, false, nil
 }
 
 // clientAddr refuses addresses no remote client can have.

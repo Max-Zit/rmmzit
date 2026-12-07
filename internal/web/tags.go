@@ -34,6 +34,13 @@ func (s *Server) handleDeviceTagAdd(w http.ResponseWriter, r *http.Request) {
 	if created {
 		s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
 	}
+	if ok, err := s.adminPartsKept(r.Context(), u, []int64{d.ID}, withTag(t)); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !ok {
+		s.redirectErr(w, r, to, errAdminParts)
+		return
+	}
 	if err := s.store.SetDeviceTag(r.Context(), t.ID, []int64{d.ID}, true); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -56,6 +63,13 @@ func (s *Server) handleDeviceTagRemove(w http.ResponseWriter, r *http.Request) {
 	t, err := s.store.TagByID(r.Context(), tid)
 	if !ok || err != nil {
 		s.notFound(w, r)
+		return
+	}
+	if ok, err := s.adminPartsKept(r.Context(), userFrom(r), []int64{d.ID}, withoutTag(t)); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !ok {
+		s.redirectErr(w, r, "/devices/"+strconv.FormatInt(d.ID, 10), errAdminParts)
 		return
 	}
 	if err := s.store.SetDeviceTag(r.Context(), t.ID, []int64{d.ID}, false); err != nil {

@@ -1834,5 +1834,14 @@
   "This target has a policy only an administrator may change.": "Este destino tiene una directiva que solo un administrador puede cambiar.",
   "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Solo un administrador puede eliminar una directiva con ajustes de escritorio remoto o BitLocker.",
   "Token revoked.": "Token revocado.",
-  "This user has no API tokens.": "Este usuario no tiene tokens de API."
+  "This user has no API tokens.": "Este usuario no tiene tokens de API.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Un nombre de usuario que falla demasiadas veces desde muchas direcciones no puede iniciar sesión con contraseña hasta que termine el periodo de recuento. Los navegadores que ya iniciaron sesión como ese usuario y el propio servidor no se ven afectados.",
+  "Enter a username.": "Escriba un nombre de usuario.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Los registros de agentes fallidos bloquean una dirección solo para el puerto de agentes, nunca para la consola. Las direcciones IPv6 se bloquean por /64.",
+  "Lift": "Levantar",
+  "No username is throttled.": "Ningún nombre de usuario está limitado.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Esto cambiaría la configuración de escritorio remoto o BitLocker que el dispositivo recibe de sus políticas. Solo un administrador puede hacerlo.",
+  "Throttle lifted.": "Limitación levantada.",
+  "Throttled usernames": "Nombres de usuario limitados",
+  "agent port": "puerto de agentes"
 }

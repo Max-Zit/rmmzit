@@ -72,22 +72,35 @@ func TestForwardedFor(t *testing.T) {
 		{[]string{"203.0.113.9, 10.0.0.7"}, "", "203.0.113.9"}, // a second proxy is skipped
 		{[]string{"203.0.113.9", "10.0.0.7"}, "", "203.0.113.9"},
 		{[]string{"10.0.0.8, 10.0.0.7"}, "", ""}, // all proxies: the client sent the left-most, keep the proxy
+		// Whatever the client put left of the address the proxy appended is
+		// never read: junk there must not hide the client (it used to make
+		// the request count as the proxy, lifting the allow-list and the
+		// lockout behind a loopback proxy).
+		{[]string{"x, 203.0.113.9"}, "", "203.0.113.9"},
+		{[]string{"x", "203.0.113.9, 10.0.0.7"}, "", "203.0.113.9"},
+		{[]string{"127.0.0.1, 203.0.113.9"}, "", "203.0.113.9"},
 		// A client claiming to be the server itself (a proxy that passes its
-		// X-Forwarded-For through) is not believed.
-		{[]string{"127.0.0.1"}, "203.0.113.10", ""},
-		{[]string{"::1"}, "", ""},
-		{[]string{"0.0.0.0"}, "", ""},
-		{[]string{"169.254.1.1"}, "", ""},
-		{[]string{"::ffff:127.0.0.1"}, "", ""},
-		{nil, "127.0.0.1", ""},
+		// X-Forwarded-For through) is refused, never served as the proxy.
+		{[]string{"127.0.0.1"}, "203.0.113.10", "refused"},
+		{[]string{"::1"}, "", "refused"},
+		{[]string{"0.0.0.0"}, "", "refused"},
+		{[]string{"169.254.1.1"}, "", "refused"},
+		{[]string{"::ffff:127.0.0.1"}, "", "refused"},
+		{nil, "127.0.0.1", "refused"},
+		{nil, "10.0.0.9", ""}, // the proxy itself
+		{nil, "junk", "refused"},
 		{[]string{"[2001:db8::7]:443"}, "", "2001:db8::7"},
 		{nil, "203.0.113.10", "203.0.113.10"},
-		{[]string{"203.0.113.9, junk"}, "203.0.113.10", ""},
+		{[]string{"203.0.113.9, junk"}, "203.0.113.10", "refused"},
+		{[]string{"junk, 10.0.0.7"}, "", "refused"},
 		{nil, "", ""},
 	} {
-		a, ok := ForwardedFor(tr, c.xff, c.real)
+		a, ok, err := ForwardedFor(tr, c.xff, c.real)
 		got := ""
-		if ok {
+		switch {
+		case err != nil:
+			got = "refused"
+		case ok:
 			got = a.String()
 		}
 		if got != c.want {
@@ -180,8 +193,8 @@ func FuzzForwardedFor(f *testing.F) {
 	f.Add("[2001:db8::7]:443,10.0.0.7", "x")
 	tr := NewTrusted([]netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")})
 	f.Fuzz(func(t *testing.T, xff, real string) {
-		a, ok := ForwardedFor(tr, []string{xff}, real)
-		if ok && !a.IsValid() {
+		a, ok, err := ForwardedFor(tr, []string{xff}, real)
+		if ok && (err != nil || !a.IsValid() || a.IsLoopback() || tr.Has(a)) {
 			t.Fatalf("invalid address from %q %q", xff, real)
 		}
 	})

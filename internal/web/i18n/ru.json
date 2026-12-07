@@ -1834,5 +1834,14 @@
   "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "Копия по SFTP не зашифрована: задайте парольную фразу выше. До тех пор каждая копия содержит ключи сервера в открытом виде.",
   "needs a passphrase": "нужна парольная фраза",
   "This target has a policy only an administrator may change.": "У этой цели есть политика, которую может изменить только администратор.",
-  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Политику с настройками удалённого рабочего стола или BitLocker может удалить только администратор."
+  "Only an administrator may delete a policy with remote desktop or BitLocker settings.": "Политику с настройками удалённого рабочего стола или BitLocker может удалить только администратор.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Имя пользователя, с которым слишком часто ошибаются с многих адресов, не может входить по паролю до конца периода подсчёта. Браузеры, уже входившие под этим пользователем, и сам сервер не затронуты.",
+  "Enter a username.": "Введите имя пользователя.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Неудачные регистрации агентов блокируют адрес только для порта агентов, но не для консоли. Адреса IPv6 блокируются по /64.",
+  "Lift": "Снять",
+  "No username is throttled.": "Ограниченных имён пользователей нет.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Это изменит настройки удалённого рабочего стола или BitLocker, которые устройство получает из политик. Это может сделать только администратор.",
+  "Throttle lifted.": "Ограничение снято.",
+  "Throttled usernames": "Ограниченные имена пользователей",
+  "agent port": "порт агентов"
 }

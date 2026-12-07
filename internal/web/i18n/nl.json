@@ -1834,5 +1834,14 @@
   "This user has no API tokens.": "Deze gebruiker heeft geen API-tokens.",
   "Setting a new password or resetting two-factor sign-in of this user also ends all their tokens.": "Een nieuw wachtwoord of het opnieuw instellen van de tweestapsaanmelding van deze gebruiker beëindigt ook al zijn tokens.",
   "The SFTP copy needs a passphrase: backups leave this server only encrypted.": "De SFTP-kopie heeft een wachtwoordzin nodig: back-ups verlaten deze server alleen versleuteld.",
-  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "De SFTP-kopie is niet versleuteld: stel hierboven een wachtwoordzin in. Tot dan bevat elke kopie de sleutels van de server onversleuteld."
+  "The SFTP copy is not encrypted: set a passphrase above. Until then each copy holds the server's keys in plain form.": "De SFTP-kopie is niet versleuteld: stel hierboven een wachtwoordzin in. Tot dan bevat elke kopie de sleutels van de server onversleuteld.",
+  "A username that fails too often from many addresses cannot sign in with a password until the counting period ends. Browsers that signed in as that user before, and the server itself, are not affected.": "Een gebruikersnaam die vanaf veel adressen te vaak mislukt, kan pas na afloop van de telperiode met een wachtwoord inloggen. Browsers die eerder als die gebruiker inlogden en de server zelf merken hier niets van.",
+  "Enter a username.": "Voer een gebruikersnaam in.",
+  "Failed agent enrollments block an address only for the agent port, never for the console. IPv6 addresses are blocked per /64.": "Mislukte agentregistraties blokkeren een adres alleen voor de agentpoort, nooit voor de console. IPv6-adressen worden per /64 geblokkeerd.",
+  "Lift": "Opheffen",
+  "No username is throttled.": "Geen enkele gebruikersnaam is beperkt.",
+  "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Dit zou de instellingen voor extern bureaublad of BitLocker wijzigen die het apparaat uit zijn beleid krijgt. Alleen een beheerder kan dat.",
+  "Throttle lifted.": "Beperking opgeheven.",
+  "Throttled usernames": "Beperkte gebruikersnamen",
+  "agent port": "agentpoort"
 }

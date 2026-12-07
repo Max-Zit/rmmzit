@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -45,9 +46,26 @@ func (d *Device) Online(now time.Time, window time.Duration) bool {
 func clip(s string, n int) string {
 	s = strings.ToValidUTF8(strings.TrimSpace(s), "?")
 	if len(s) > n {
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n-- // never cut a character in two
+		}
 		s = s[:n]
 	}
 	return s
+}
+
+// cleanHostname: a hostname as an agent reports it, without control and
+// format characters (bidi overrides, zero-width marks) that could make
+// one device look like another, at most 255 bytes.
+func cleanHostname(h string) string {
+	var b strings.Builder
+	for _, r := range strings.ToValidUTF8(h, "") {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return clip(b.String(), 255)
 }
 
 // EnrollDevice consumes one use of an enrollment token and registers the
@@ -72,7 +90,7 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO devices(site_id, agent_id, hostname, name, os, key_id, public_key, token_id, agent_version, remote_ip, enrolled_at)
 		VALUES($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-		siteID, clip(hostname, 255), CleanDeviceName(name), clip(osName, 200), proto.KeyID(pub), pub, tokenID, clip(agentVersion, 40), ip, s.now()).Scan(&id)
+		siteID, cleanHostname(hostname), CleanDeviceName(name), clip(osName, 200), proto.KeyID(pub), pub, tokenID, clip(agentVersion, 40), ip, s.now()).Scan(&id)
 	if isUnique(err) {
 		return nil, ErrConflict
 	}
@@ -170,7 +188,7 @@ func (s *Store) AgentSeen(ctx context.Context, id int64, h *proto.Hello, ip stri
 	}
 	_, err := s.db.Exec(ctx, `UPDATE devices SET last_seen_at=$2, connected=true, remote_ip=$3, hostname=CASE WHEN $4<>'' THEN $4 ELSE hostname END,
 		os=CASE WHEN $5<>'' THEN $5 ELSE os END, os_version=$6, os_build=$7, agent_version=$8, last_user=$9, boot_time=COALESCE($10, boot_time) WHERE id=$1`,
-		id, s.now(), ip, clip(h.Hostname, 255), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)
+		id, s.now(), ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)
 	return err
 }
 
