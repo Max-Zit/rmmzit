@@ -79,7 +79,7 @@ func CollectMetrics(ctx context.Context) *proto.Metrics {
 	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms))); r != 0 { // #nosec G103 -- Win32 struct
 		out.MemTotal, out.MemUsed = ms.TotalPhys, ms.TotalPhys-ms.AvailPhys
 	}
-	if ds, err := drives(); err == nil {
+	if ds, err := fixedDrives(); err == nil {
 		for _, d := range ds {
 			if d.Type == "fixed" && d.Size > 0 {
 				out.Disks = append(out.Disks, proto.Disk{Drive: d.Path[:2], Label: d.Label, Size: d.Size, Free: d.Free})
@@ -145,10 +145,11 @@ $r.pending_reboot=[bool]$p
 $r | ConvertTo-Json -Depth 4 -Compress`
 
 func securityState(ctx context.Context) *proto.SecurityState {
-	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	cctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodeCommand(securityScript)) // #nosec G204 -- fixed system binary and embedded script
 	cmd.SysProcAttr = hiddenProc
+	cmd.WaitDelay = 5 * time.Second // return after the limit even if a child keeps the output open
 	out, err := cmd.Output()
 	if err != nil {
 		return nil

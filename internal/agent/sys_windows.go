@@ -162,7 +162,15 @@ func systemFolders() []string {
 }
 
 // drives lists the drive letters with type, label and space.
-func drives() ([]proto.FSDrive, error) {
+func drives() ([]proto.FSDrive, error) { return driveList(false) }
+
+// fixedDrives lists only the local disks, for the metrics: the type is
+// known without touching the drive, so an optical, removable or network
+// drive that does not answer (a hung DVD drive blocks for good, #28) is
+// never asked for its size.
+func fixedDrives() ([]proto.FSDrive, error) { return driveList(true) }
+
+func driveList(fixedOnly bool) ([]proto.FSDrive, error) {
 	mask, err := windows.GetLogicalDrives()
 	if err != nil {
 		return nil, err
@@ -179,6 +187,9 @@ func drives() ([]proto.FSDrive, error) {
 		d := proto.FSDrive{Path: root, Type: types[windows.GetDriveType(r16)]}
 		if d.Type == "" {
 			d.Type = "other"
+		}
+		if fixedOnly && d.Type != "fixed" {
+			continue
 		}
 		var label [261]uint16
 		if windows.GetVolumeInformation(r16, &label[0], uint32(len(label)), nil, nil, nil, nil, 0) == nil {

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -156,6 +157,9 @@ type Agent struct {
 	// patch is the Windows Update state; runCtx outlives a connection.
 	patch  *patchState
 	runCtx context.Context
+	// measuring is set while a heartbeat measurement runs (it may outlive
+	// a connection when a call hangs; no second one is started then).
+	measuring atomic.Bool
 }
 
 // SysInfo is the cheap status sent with hello and heartbeats.
@@ -315,7 +319,7 @@ func (a *Agent) session(ctx context.Context) error {
 	heartbeat := time.NewTicker(60 * time.Second)
 	defer heartbeat.Stop()
 	// The first heartbeat with metrics soon after connecting.
-	firstBeat := time.After(10 * time.Second)
+	firstBeat := time.After(FirstBeatAfter)
 	inventoryEvery := 12 * time.Hour
 	nextInventory := a.lastInventory.Add(inventoryEvery) // zero: right after connecting
 	invTimer := time.NewTimer(5 * time.Second)
@@ -340,6 +344,27 @@ func (a *Agent) session(ctx context.Context) error {
 			defer ccancel()
 			invDone <- a.Collect(cctx)
 		}()
+	}
+	// Heartbeats never wait for the measurements in this loop: a call that
+	// hangs (a dead drive, #28) would stop every message and the reconnect.
+	// The measurement runs aside; when it takes longer than 15 s a heartbeat
+	// goes out without metrics, and while it still runs the next ones too.
+	beatDone := make(chan beatResult, 1)
+	var slowBeat <-chan time.Time
+	lastSI := si
+	startBeat := func() error {
+		if !a.measuring.CompareAndSwap(false, true) {
+			return a.sendBeat(sctx, ws, lastSI, nil)
+		}
+		slowBeat = time.After(SlowBeatAfter)
+		go func() {
+			defer a.measuring.Store(false)
+			start := time.Now()
+			si := a.Info()
+			m := a.safeMetrics(sctx)
+			beatDone <- beatResult{si: si, m: m, took: time.Since(start)}
+		}()
+		return nil
 	}
 	for {
 		select {
@@ -370,12 +395,27 @@ func (a *Agent) session(ctx context.Context) error {
 				}
 			}
 		case <-heartbeat.C:
-			if err := a.heartbeat(sctx, ws); err != nil {
+			if err := startBeat(); err != nil {
 				return err
 			}
 		case <-firstBeat:
 			firstBeat = nil
-			if err := a.heartbeat(sctx, ws); err != nil {
+			if err := startBeat(); err != nil {
+				return err
+			}
+		case b := <-beatDone:
+			slowBeat = nil
+			lastSI = b.si
+			if b.took > 10*time.Second {
+				a.Log.Warn("collecting the metrics was slow", "took", b.took.Round(time.Second).String())
+			}
+			if err := a.sendBeat(sctx, ws, b.si, b.m); err != nil {
+				return err
+			}
+		case <-slowBeat:
+			slowBeat = nil
+			a.Log.Warn("collecting the metrics takes longer than 15 s; heartbeat sent without them")
+			if err := a.sendBeat(sctx, ws, lastSI, nil); err != nil {
 				return err
 			}
 		case <-invTimer.C:
@@ -423,9 +463,23 @@ func (a *Agent) safeMetrics(ctx context.Context) (m *proto.Metrics) {
 // BasicOS is a fallback OS description.
 func BasicOS() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
-func (a *Agent) heartbeat(ctx context.Context, ws *websocket.Conn) error {
-	si := a.Info()
-	m := a.safeMetrics(ctx)
+// beatResult is one finished heartbeat measurement.
+type beatResult struct {
+	si   SysInfo
+	m    *proto.Metrics
+	took time.Duration
+}
+
+// sendBeat sends a heartbeat (m nil: without metrics).
+func (a *Agent) sendBeat(ctx context.Context, ws *websocket.Conn, si SysInfo, m *proto.Metrics) error {
 	a.publishStatus(true)
 	return sendMsg(ctx, ws, proto.TypeHeartbeat, proto.Heartbeat{BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Metrics: m})
 }
+
+// Heartbeat timing: the first heartbeat this long after connecting, and a
+// heartbeat without metrics when measuring takes longer than SlowBeatAfter
+// (variables for tests).
+var (
+	FirstBeatAfter = 10 * time.Second
+	SlowBeatAfter  = 15 * time.Second
+)
