@@ -18,6 +18,7 @@
 
 <h3 id="proxies">Pouzdani proxy serveri</h3>
 <p>Ako konzola radi iza reverse proxy-ja (Traefik, HAProxy, nginx), svaki zahtev izgleda kao da dolazi od proxy-ja. Upišite adresu proxy-ja pod <b>Pouzdani proxy serveri</b>: samo sa tih adresa RMMZit uzima adresu klijenta iz PROXY protokola (v1 ili v2, na portu konzole i agenata) ili iz <code>X-Forwarded-For</code> / <code>X-Real-IP</code> (konzola; adresa najdalje desno koja nije pouzdani proxy). Dozvoljene mreže, zaštita prijave, sesije i dnevnik aktivnosti tada vide klijenta, a ne proxy. Sa svih ostalih adresa to se zanemaruje. Upišite samo same proxy servere, nikada celu mrežu klijenata. Proxy mora da se povezuje na konzolu preko HTTPS-a (ili da propusti TLS uz PROXY protokol) i da zadrži zaglavlje <code>Host</code>. Zahtev od pouzdanog proxyja čija je prosleđena adresa neispravna ili označava sam server biva odbijen.</p>
+<p>Iza nginx-a koji postavlja samo <code>proxy_set_header X-Real-IP $remote_addr</code> uključite opciju da se adresa klijenta prvo uzima iz <code>X-Real-IP</code>: nginx propušta klijentov <code>X-Forwarded-For</code> ako ni to zaglavlje ne postavlja. Za proxy servere koji postavljaju samo <code>X-Forwarded-For</code> (HAProxy, Caddy, Traefik) ostavite je isključenu, jer oni propuštaju klijentov <code>X-Real-IP</code>.</p>
 <h2 id="certificate">Sertifikat (HTTPS)</h2>
 <p>U <a href="/settings/certificate">Podešavanja → Sertifikat</a> birate sertifikat koji pregledači vide kad otvore konzolu. Agenti koriste svoj port i sertifikat, pa ih promena nikad ne prekida.</p>
 <ul>
@@ -52,6 +53,7 @@
 <h2 id="backup">Rezervna kopija konzole</h2>
 <p><a href="/settings/backup">Podešavanja → Console backup</a> pravi rezervnu kopiju konzole svakog dana u izabrano vreme, ili odmah dugmetom <b>Back up now</b>. Kopija sadrži bazu, tajni ključ sačuvanih lozinki, sertifikate i ključeve kojima agenti veruju i biblioteku softvera. Najnovije kopije (onoliko koliko izaberete) ostaju u folderu <code>backups</code> direktorijuma podataka i mogu se preuzeti sa stranice.</p>
 <p>Sa <b>lozinkom</b> (passphrase) fajlovi su šifrovani (AES-256-GCM); čuvajte lozinku negde drugde, jer bez nje kopija ne može da se vrati. Kopija svake rezervne kopije može da ide u <b>SFTP folder</b> na drugom serveru (lozinka ili privatni ključ). Prvi test veze prikazuje ključ hosta servera kome treba verovati; kopije idu samo na server sa tim ključem. Kada kopija ili njeno kopiranje ne uspe, primaoci mejlova za uzbune dobijaju mejl. SFTP kopija traži lozinku za šifrovanje, pa backup napušta server samo šifrovan.</p>
+<p>Preuzimanje rezervne kopije, kao i promena ili uklanjanje njene lozinke za šifrovanje, traži vašu lozinku (nalozi iz Active Directory / LDAP ili jedinstvene prijave: kod iz aplikacije za potvrdu identiteta); preuzimanja se beleže u dnevnik revizije.</p>
 <p><b>Vraćanje</b> se radi dok je server zaustavljen: na appliance-u u meniju za podešavanje (<b>Restore a backup</b>), sa Linux paketima:</p>
 <pre>sudo systemctl stop rmmzit-server
 sudo -u rmmzit sh -c 'set -a; . /etc/rmmzit/server.env; rmmzit-server -data-dir /var/lib/rmmzit -restore /path/rmmzit-backup-….czb'

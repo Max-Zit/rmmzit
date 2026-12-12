@@ -35,6 +35,7 @@
   <li>Kimlik sağlayıcının çok faktörlü ilkesi geçerlidir; isteğe bağlı olarak RMMZit kendi ikinci faktörünü de ister.</li>
 </ul>
 <div class="callout tip"><p>LDAP veya çoklu oturum açma açıkken yerel hesaplar çalışmaya devam eder; böylece bir yönetici her zaman giriş yapabilir. Acil durumlar için bir yerel yönetici tutun.</p></div>
+<p>Açık bir oturum içindeki denetimler — API belirteci oluşturma, yeni kurtarma kodları, parola değiştirme, BitLocker anahtarını gösterme, konsol yedeği indirme — oturum açma gibi sayılır: beş yanlış yanıt oturumu sonlandırır ve adres engelliyken ya da kullanıcı yavaşlatılmışken hiç denenemez. Dizin hesapları parola yerine kimlik doğrulama uygulamasından bir kodla onaylar (RMMZit ikinci faktörü olmayan çoklu oturum açma: son 15 dakika içinde oturum açma). OpenID Connect'te sağlayıcının doğrulanmamış olarak işaretlediği bir e-posta adresi kullanıcı adı olarak kabul edilmez.</p>
 
 <h2 id="audit">Denetim günlüğü</h2>
 <p><a href="/audit">Denetim günlüğü</a>, her değişikliği ve her uzak işlemi kullanıcı, hedef (müşteri, konum, cihaz veya kullanıcı, bağlantıyla) ve adresle listeler. Kayıtlar karma zinciriyle bağlıdır; konsol zinciri her görüntülemede denetler ve bir kayıt değiştirilmiş veya silinmişse bildirir.</p>

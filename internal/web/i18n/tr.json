@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "7 gündür güncelleme aramayan cihazlar",
   "Search failed": "Arama başarısız",
   "Not searched for 7 days": "7 gündür aranmadı",
-  "Show these devices in the device list": "Bu cihazları cihaz listesinde göster"
+  "Show these devices in the device list": "Bu cihazları cihaz listesinde göster",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "İndirme parolanızı (dizin hesapları için kimlik doğrulama uygulamasından bir kod) gerektirir ve denetim günlüğüne kaydedilir.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Bir anahtarı göstermek parolanızı (dizin hesapları için kimlik doğrulama uygulamasından bir kod) gerektirir ve denetim günlüğüne kaydedilir. Anahtarlar sunucuda şifreli saklanır; eski anahtarlar cihaz kaldırılana kadar kalır.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Siz olduğunuzu doğrulamak için oturumu kapatıp yeniden açın, ardından bunu 15 dakika içinde tekrarlayın.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "proxy_set_header X-Real-IP $remote_addr kullanan nginx için açın (nginx, o da ayarlanmadıkça istemcinin kendi X-Forwarded-For başlığını geçirir). HAProxy veya Caddy gibi yalnızca X-Forwarded-For ayarlayan proxy'ler için kapalı bırakın: istemcinin X-Real-IP başlığını geçirirler.",
+  "The identity provider has not verified the email address that would be your user name.": "Kimlik sağlayıcı, kullanıcı adınız olacak e-posta adresini doğrulamadı.",
+  "The password or code is wrong.": "Parola veya kod yanlış.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "Proxy'ler X-Real-IP başlığını kendileri ayarlar: istemcinin adresini X-Forwarded-For'dan önce X-Real-IP'den al",
+  "Too many failed attempts. Try again later.": "Çok fazla başarısız deneme. Daha sonra yeniden deneyin.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Active Directory / LDAP ile oturum açtınız: kapatmak oturumunuzu kapatır. Yerel bir yönetici hesabıyla kapatın.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Çoklu oturum açma ile oturum açtınız: kapatmak oturumunuzu kapatır. Yerel bir yönetici hesabıyla kapatın.",
+  "Your password or a code from the app": "Parolanız veya uygulamadan bir kod",
+  "only to change or remove the passphrase": "yalnızca parolayı değiştirmek veya kaldırmak için"
 }

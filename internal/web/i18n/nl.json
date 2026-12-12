@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "apparaten waarop al 7 dagen niet naar updates is gezocht",
   "Search failed": "Zoeken mislukt",
   "Not searched for 7 days": "7 dagen niet gezocht",
-  "Show these devices in the device list": "Deze apparaten in de apparatenlijst tonen"
+  "Show these devices in the device list": "Deze apparaten in de apparatenlijst tonen",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "Een download vraagt uw wachtwoord (accounts uit een directory: een code uit de authenticator-app) en wordt vastgelegd in het auditlogboek.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Een sleutel tonen vraagt uw wachtwoord (accounts uit een directory: een code uit de authenticator-app) en wordt vastgelegd in het auditlogboek. Sleutels worden versleuteld op de server opgeslagen; oude sleutels blijven tot het apparaat wordt verwijderd.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Meld u af en opnieuw aan om te bevestigen dat u het bent, en herhaal dit daarna binnen 15 minuten.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "Zet dit aan voor nginx met proxy_set_header X-Real-IP $remote_addr (nginx geeft de eigen X-Forwarded-For van de client door, tenzij die ook wordt ingesteld). Laat het uit voor proxy's die alleen X-Forwarded-For instellen, zoals HAProxy of Caddy: die geven de X-Real-IP van een client door.",
+  "The identity provider has not verified the email address that would be your user name.": "De identiteitsprovider heeft het e-mailadres dat uw gebruikersnaam zou zijn niet geverifieerd.",
+  "The password or code is wrong.": "Het wachtwoord of de code is onjuist.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "De proxy's stellen X-Real-IP zelf in: neem het adres van de client uit X-Real-IP vóór X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "Te veel mislukte pogingen. Probeer het later opnieuw.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "U bent aangemeld via Active Directory / LDAP: uitschakelen zou u afmelden. Schakel het uit met een lokaal beheerdersaccount.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "U bent aangemeld met single sign-on: uitschakelen zou u afmelden. Schakel het uit met een lokaal beheerdersaccount.",
+  "Your password or a code from the app": "Uw wachtwoord of een code uit de app",
+  "only to change or remove the passphrase": "alleen om de wachtzin te wijzigen of te verwijderen"
 }

@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "dispositivi senza ricerca degli aggiornamenti da 7 giorni",
   "Search failed": "Ricerca non riuscita",
   "Not searched for 7 days": "Nessuna ricerca da 7 giorni",
-  "Show these devices in the device list": "Mostra questi dispositivi nell'elenco dei dispositivi"
+  "Show these devices in the device list": "Mostra questi dispositivi nell'elenco dei dispositivi",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "Un download richiede la password (account di una directory: un codice dell'app di autenticazione) e viene registrato nel registro di controllo.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Mostrare una chiave richiede la password (account di una directory: un codice dell'app di autenticazione) e viene registrato nel registro di controllo. Le chiavi sono archiviate cifrate sul server; le chiavi vecchie restano finché il dispositivo non viene rimosso.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Esci e accedi di nuovo per confermare che sei tu, poi ripeti l'operazione entro 15 minuti.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "Attivalo per nginx con proxy_set_header X-Real-IP $remote_addr (nginx lascia passare l'X-Forwarded-For del client se non viene impostato anch'esso). Lascialo disattivato per i proxy che impostano solo X-Forwarded-For, come HAProxy o Caddy: lasciano passare l'X-Real-IP del client.",
+  "The identity provider has not verified the email address that would be your user name.": "Il provider di identità non ha verificato l'indirizzo email che sarebbe il tuo nome utente.",
+  "The password or code is wrong.": "La password o il codice non è corretto.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "I proxy impostano X-Real-IP da soli: prendere l'indirizzo del client da X-Real-IP prima di X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "Troppi tentativi non riusciti. Riprova più tardi.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Hai effettuato l'accesso tramite Active Directory / LDAP: disattivarlo ti disconnetterebbe. Disattivalo con un account amministratore locale.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Hai effettuato l'accesso con il single sign-on: disattivarlo ti disconnetterebbe. Disattivalo con un account amministratore locale.",
+  "Your password or a code from the app": "La tua password o un codice dell'app",
+  "only to change or remove the passphrase": "solo per cambiare o rimuovere la passphrase"
 }

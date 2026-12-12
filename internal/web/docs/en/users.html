@@ -35,6 +35,7 @@
   <li>The identity provider's own multi-factor policy applies; optionally RMMZit asks for its own second factor too.</li>
 </ul>
 <div class="callout tip"><p>Local accounts keep working when LDAP or single sign-on is on, so an administrator can always sign in. Keep one local administrator for emergencies.</p></div>
+<p>Checks inside a signed-in session — creating an API token, new recovery codes, a password change, showing a BitLocker key, a console backup download — count like sign-ins: five wrong answers end the session, and while the address is blocked or the user is throttled they cannot be tried at all. Directory accounts confirm with a code from the authenticator app instead of a password (single sign-on without RMMZit's second factor: a sign-in within the last 15 minutes). With OpenID Connect, an email address that the provider marks as not verified is not accepted as a user name.</p>
 
 <h2 id="audit">Audit log</h2>
 <p><a href="/audit">Audit log</a> lists every change and every remote action with the user, the target (customer, site, device or user, with a link) and the address. The entries are hash-chained; the console checks the chain on every view and reports if an entry was changed or deleted.</p>

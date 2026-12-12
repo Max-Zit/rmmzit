@@ -35,6 +35,7 @@
   <li>Važi politika višestruke provere dobavljača identiteta; po želji RMMZit traži i svoj drugi korak.</li>
 </ul>
 <div class="callout tip"><p>Lokalni nalozi rade i kad su LDAP ili jedinstvena prijava uključeni, pa administrator uvek može da se prijavi. Zadržite jednog lokalnog administratora za hitne slučajeve.</p></div>
+<p>Provere unutar prijavljene sesije — pravljenje API tokena, novi kodovi za oporavak, promena lozinke, prikaz BitLocker ključa, preuzimanje rezervne kopije konzole — računaju se kao prijave: pet pogrešnih odgovora završava sesiju, a dok je adresa blokirana ili je korisnik usporen, ne mogu se ni pokušati. Nalozi iz direktorijuma potvrđuju kodom iz aplikacije za potvrdu identiteta umesto lozinkom (jedinstvena prijava bez RMMZit drugog faktora: prijava u poslednjih 15 minuta). Kod OpenID Connect-a adresa e-pošte koju dobavljač označi kao nepotvrđenu ne prihvata se kao korisničko ime.</p>
 
 <h2 id="audit">Dnevnik izmena</h2>
 <p><a href="/audit">Dnevnik izmena</a> pokazuje svaku izmenu i svaku udaljenu radnju sa korisnikom, ciljem (klijent, lokacija, uređaj ili korisnik, sa vezom) i adresom. Unosi su ulančani heševima; konzola proverava lanac pri svakom prikazu i javlja ako je neki unos promenjen ili obrisan.</p>

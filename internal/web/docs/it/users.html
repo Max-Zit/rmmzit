@@ -35,6 +35,7 @@
   <li>Vale il criterio multifattore del provider di identità; facoltativamente RMMZit chiede anche il proprio secondo fattore.</li>
 </ul>
 <div class="callout tip"><p>Gli account locali continuano a funzionare quando LDAP o Single Sign-On sono attivi, quindi un amministratore può sempre accedere. Tieni un amministratore locale per le emergenze.</p></div>
+<p>I controlli dentro una sessione aperta — creare un token API, nuovi codici di recupero, un cambio password, mostrare una chiave BitLocker, scaricare un backup della console — contano come accessi: cinque risposte sbagliate chiudono la sessione e, finché l'indirizzo è bloccato o l'utente è limitato, non si possono nemmeno tentare. Gli account di directory confermano con un codice dell'app di autenticazione invece della password (single sign-on senza il secondo fattore di RMMZit: un accesso negli ultimi 15 minuti). Con OpenID Connect, un indirizzo email che il provider indica come non verificato non è accettato come nome utente.</p>
 
 <h2 id="audit">Log di audit</h2>
 <p><a href="/audit">Log di audit</a> elenca ogni modifica e ogni azione remota con l'utente, la destinazione (cliente, sede, dispositivo o utente, con link) e l'indirizzo. Le voci sono concatenate con hash; la console verifica la catena a ogni visualizzazione e segnala se una voce è stata modificata o eliminata.</p>

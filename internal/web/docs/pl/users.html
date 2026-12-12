@@ -35,6 +35,7 @@
   <li>Obowiązują zasady MFA dostawcy tożsamości; opcjonalnie RMMZit pyta też o własny drugi składnik.</li>
 </ul>
 <div class="callout tip"><p>Konta lokalne nadal działają, gdy LDAP lub logowanie jednokrotne jest włączone, więc administrator zawsze może się zalogować. Zachowaj jednego lokalnego administratora na wypadek awarii.</p></div>
+<p>Sprawdzenia wewnątrz zalogowanej sesji — utworzenie tokenu API, nowe kody odzyskiwania, zmiana hasła, wyświetlenie klucza BitLocker, pobranie kopii zapasowej konsoli — liczą się jak logowania: pięć błędnych odpowiedzi kończy sesję, a gdy adres jest zablokowany lub użytkownik ograniczony, nie można ich w ogóle próbować. Konta z katalogu potwierdzają kodem z aplikacji uwierzytelniającej zamiast hasła (logowanie jednokrotne bez drugiego składnika RMMZit: logowanie w ciągu ostatnich 15 minut). W OpenID Connect adres e-mail, który dostawca oznacza jako niezweryfikowany, nie jest akceptowany jako nazwa użytkownika.</p>
 
 <h2 id="audit">Dziennik audytu</h2>
 <p><a href="/audit">Dziennik audytu</a> pokazuje każdą zmianę i każdą akcję zdalną z użytkownikiem, celem (klient, lokalizacja, urządzenie lub użytkownik, z linkiem) i adresem. Wpisy są połączone łańcuchem skrótów; konsola sprawdza łańcuch przy każdym wyświetleniu i zgłasza, jeśli wpis zmieniono lub usunięto.</p>

@@ -35,6 +35,7 @@
   <li>Het MFA-beleid van de identiteitsprovider geldt; optioneel vraagt RMMZit ook om zijn eigen tweede factor.</li>
 </ul>
 <div class="callout tip"><p>Lokale accounts blijven werken als LDAP of eenmalige aanmelding aan staat, zodat een beheerder zich altijd kan aanmelden. Houd één lokale beheerder voor noodgevallen.</p></div>
+<p>Controles binnen een aangemelde sessie — een API-token maken, nieuwe herstelcodes, een wachtwoordwijziging, een BitLocker-sleutel tonen, een back-up van de console downloaden — tellen als aanmeldingen: vijf foute antwoorden beëindigen de sessie, en zolang het adres geblokkeerd is of de gebruiker afgeremd wordt, kunnen ze helemaal niet geprobeerd worden. Directory-accounts bevestigen met een code uit de authenticator-app in plaats van een wachtwoord (single sign-on zonder de tweede factor van RMMZit: een aanmelding in de laatste 15 minuten). Bij OpenID Connect wordt een e-mailadres dat de provider als niet geverifieerd markeert niet als gebruikersnaam aanvaard.</p>
 
 <h2 id="audit">Auditlogboek</h2>
 <p><a href="/audit">Auditlogboek</a> toont elke wijziging en elke actie op afstand met de gebruiker, het doel (klant, locatie, apparaat of gebruiker, met link) en het adres. De items zijn met hashes aan elkaar gekoppeld; de console controleert de keten bij elke weergave en meldt als een item is gewijzigd of verwijderd.</p>

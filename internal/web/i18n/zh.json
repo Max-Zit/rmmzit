@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "7 天未搜索更新的设备",
   "Search failed": "搜索失败",
   "Not searched for 7 days": "7 天未搜索",
-  "Show these devices in the device list": "在设备列表中显示这些设备"
+  "Show these devices in the device list": "在设备列表中显示这些设备",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "下载需要您的密码(目录账户：身份验证器应用中的代码)，并记录在审计日志中。",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "显示密钥需要您的密码(目录账户：身份验证器应用中的代码)，并记录在审计日志中。密钥在服务器上加密存储；旧密钥会保留到设备被移除为止。",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "请注销并重新登录以确认是您本人，然后在 15 分钟内重试此操作。",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "对使用 proxy_set_header X-Real-IP $remote_addr 的 nginx 打开此项(除非同时设置 X-Forwarded-For，否则 nginx 会原样传递客户端自己的 X-Forwarded-For)。对只设置 X-Forwarded-For 的代理(如 HAProxy 或 Caddy)保持关闭：它们会原样传递客户端的 X-Real-IP。",
+  "The identity provider has not verified the email address that would be your user name.": "身份提供方尚未验证将作为您用户名的电子邮件地址。",
+  "The password or code is wrong.": "密码或代码错误。",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "代理自行设置 X-Real-IP：先从 X-Real-IP 获取客户端地址，再看 X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "失败次数过多。请稍后再试。",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过 Active Directory / LDAP 登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过单点登录登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
+  "Your password or a code from the app": "您的密码或应用中的代码",
+  "only to change or remove the passphrase": "仅在更改或删除密码短语时需要"
 }

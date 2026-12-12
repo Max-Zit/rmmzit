@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "7 日間更新プログラムを検索していないデバイス",
   "Search failed": "検索に失敗",
   "Not searched for 7 days": "7 日間検索なし",
-  "Show these devices in the device list": "これらのデバイスをデバイス一覧に表示"
+  "Show these devices in the device list": "これらのデバイスをデバイス一覧に表示",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "ダウンロードにはパスワード(ディレクトリのアカウントは認証アプリのコード)が必要で、監査ログに記録されます。",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "キーの表示にはパスワード(ディレクトリのアカウントは認証アプリのコード)が必要で、監査ログに記録されます。キーはサーバーに暗号化して保存され、古いキーはデバイスを削除するまで残ります。",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "本人確認のため一度サインアウトして再度サインインし、15 分以内にもう一度実行してください。",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "proxy_set_header X-Real-IP $remote_addr を設定した nginx ではオンにします(X-Forwarded-For も設定しない限り、nginx はクライアント自身の X-Forwarded-For をそのまま渡します)。HAProxy や Caddy のように X-Forwarded-For だけを設定するプロキシではオフのままにします。これらはクライアントの X-Real-IP をそのまま渡します。",
+  "The identity provider has not verified the email address that would be your user name.": "ユーザー名になるメール アドレスが ID プロバイダーで確認されていません。",
+  "The password or code is wrong.": "パスワードまたはコードが正しくありません。",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "プロキシが X-Real-IP を自分で設定する: クライアントのアドレスを X-Forwarded-For より先に X-Real-IP から取得する",
+  "Too many failed attempts. Try again later.": "失敗した試行が多すぎます。後でもう一度お試しください。",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Active Directory / LDAP でサインインしています。オフにするとサインアウトされます。ローカル管理者アカウントでオフにしてください。",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "シングル サインオンでサインインしています。オフにするとサインアウトされます。ローカル管理者アカウントでオフにしてください。",
+  "Your password or a code from the app": "パスワードまたはアプリのコード",
+  "only to change or remove the passphrase": "パスフレーズを変更または削除する場合のみ"
 }

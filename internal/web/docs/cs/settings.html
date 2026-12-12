@@ -18,6 +18,7 @@
 
 <h3 id="proxies">Důvěryhodné proxy</h3>
 <p>Pokud konzole běží za reverzní proxy (Traefik, HAProxy, nginx), každý požadavek vypadá, jako by přišel od proxy. Zapište adresu proxy do <b>Důvěryhodné proxy</b>: jen z těchto adres převezme RMMZit adresu klienta z protokolu PROXY (v1 nebo v2, na portu konzole a agentů) nebo z <code>X-Forwarded-For</code> / <code>X-Real-IP</code> (konzole; adresa nejvíce vpravo, která není důvěryhodná proxy). Povolené sítě, ochrana přihlášení, relace a protokol auditu pak vidí klienta, ne proxy. Ze všech ostatních adres se to ignoruje. Zapište jen samotné proxy, nikdy celou síť klientů. Proxy se musí ke konzoli připojovat přes HTTPS (nebo propustit TLS s protokolem PROXY) a zachovat hlavičku <code>Host</code>. Požadavek od důvěryhodného proxy, jehož předaná adresa je chybná nebo označuje samotný server, je odmítnut.</p>
+<p>Za nginx, který nastavuje jen <code>proxy_set_header X-Real-IP $remote_addr</code>, zapněte volbu brát adresu klienta nejprve z <code>X-Real-IP</code>: nginx předává vlastní <code>X-Forwarded-For</code> klienta, pokud tuto hlavičku také nenastavuje. U proxy, které nastavují jen <code>X-Forwarded-For</code> (HAProxy, Caddy, Traefik), ji nechte vypnutou, protože předávají <code>X-Real-IP</code> klienta dál.</p>
 <h2 id="certificate">Certifikát (HTTPS)</h2>
 <p>V <a href="/settings/certificate">Nastavení → Certifikát</a> zvolte certifikát, který prohlížeče vidí při otevření konzole. Agenti používají vlastní port a certifikát, takže je změna nikdy neodpojí.</p>
 <ul>
@@ -52,6 +53,7 @@
 <h2 id="backup">Záloha konzole</h2>
 <p><a href="/settings/backup">Nastavení → Záloha konzole</a> zálohuje konzoli každý den ve zvolenou hodinu, nebo hned tlačítkem <b>Zálohovat nyní</b>. Záloha obsahuje databázi, tajný klíč uložených hesel, certifikáty a klíče, kterým agenti důvěřují, a knihovnu softwaru. Nejnovější zálohy (kolik zvolíte) zůstávají ve složce <code>backups</code> datového adresáře a lze je stáhnout ze stránky.</p>
 <p>S <b>heslem</b> jsou soubory šifrované (AES-256-GCM); heslo uchovávejte jinde, protože bez něj zálohu nelze obnovit. Kopie každé zálohy může jít do <b>složky SFTP</b> na jiném serveru (heslo nebo soukromý klíč). První test spojení ukáže klíč hostitele serveru, kterému máte důvěřovat; kopie jdou jen na server s tímto klíčem. Když záloha nebo její kopie selže, příjemci e-mailů s upozorněními dostanou e-mail. Kopie přes SFTP vyžaduje heslo pro šifrování, takže záloha opouští server jen zašifrovaná.</p>
+<p>Stažení zálohy a změna nebo odebrání jejího hesla pro šifrování vyžaduje vaše heslo (účty z Active Directory / LDAP nebo jednotného přihlášení: kód z ověřovací aplikace); stažení se zaznamenávají do protokolu auditu.</p>
 <p><b>Obnovení</b> se spouští při zastaveném serveru: na appliance v nabídce nastavení (<b>Restore a backup</b>), s balíčky pro Linux:</p>
 <pre>sudo systemctl stop rmmzit-server
 sudo -u rmmzit sh -c 'set -a; . /etc/rmmzit/server.env; rmmzit-server -data-dir /var/lib/rmmzit -restore /path/rmmzit-backup-….czb'

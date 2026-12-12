@@ -35,6 +35,7 @@
   <li>Se aplica la directiva multifactor del proveedor de identidad; opcionalmente RMMZit pide además su propio segundo factor.</li>
 </ul>
 <div class="callout tip"><p>Las cuentas locales siguen funcionando cuando LDAP o el inicio de sesión único están activos, así que un administrador siempre puede iniciar sesión. Conserve un administrador local para emergencias.</p></div>
+<p>Las comprobaciones dentro de una sesión iniciada —crear un token de API, nuevos códigos de recuperación, un cambio de contraseña, mostrar una clave de BitLocker, descargar una copia de seguridad de la consola— cuentan como inicios de sesión: cinco respuestas incorrectas terminan la sesión y, mientras la dirección esté bloqueada o el usuario limitado, no se pueden intentar. Las cuentas de directorio confirman con un código de la aplicación de autenticación en lugar de una contraseña (inicio de sesión único sin el segundo factor de RMMZit: un inicio de sesión en los últimos 15 minutos). Con OpenID Connect, una dirección de correo que el proveedor marca como no verificada no se acepta como nombre de usuario.</p>
 
 <h2 id="audit">Registro de auditoría</h2>
 <p><a href="/audit">Registro de auditoría</a> muestra cada cambio y cada acción remota con el usuario, el destino (cliente, sede, dispositivo o usuario, con enlace) y la dirección. Las entradas están encadenadas con hash; la consola comprueba la cadena en cada vista e informa si se modificó o eliminó una entrada.</p>

@@ -35,6 +35,7 @@
   <li>La politique multifacteur du fournisseur d'identité s'applique ; en option, RMMZit demande aussi son propre second facteur.</li>
 </ul>
 <div class="callout tip"><p>Les comptes locaux continuent de fonctionner quand LDAP ou l'authentification unique est actif, un administrateur peut donc toujours se connecter. Gardez un administrateur local pour les urgences.</p></div>
+<p>Les vérifications dans une session ouverte — créer un jeton d'API, de nouveaux codes de récupération, un changement de mot de passe, afficher une clé BitLocker, télécharger une sauvegarde de la console — comptent comme des connexions : cinq mauvaises réponses mettent fin à la session et, tant que l'adresse est bloquée ou l'utilisateur limité, elles ne peuvent pas être tentées. Les comptes d'annuaire confirment avec un code de l'application d'authentification au lieu d'un mot de passe (authentification unique sans le second facteur de RMMZit : une connexion dans les 15 dernières minutes). Avec OpenID Connect, une adresse e-mail que le fournisseur marque comme non vérifiée n'est pas acceptée comme nom d'utilisateur.</p>
 
 <h2 id="audit">Journal d'audit</h2>
 <p><a href="/audit">Journal d'audit</a> liste chaque modification et chaque action à distance avec l'utilisateur, la cible (client, site, appareil ou utilisateur, avec un lien) et l'adresse. Les entrées sont chaînées par hachage ; la console vérifie la chaîne à chaque affichage et signale si une entrée a été modifiée ou supprimée.</p>

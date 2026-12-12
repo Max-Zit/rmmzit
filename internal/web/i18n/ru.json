@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "устройства без поиска обновлений 7 дней",
   "Search failed": "Ошибка поиска",
   "Not searched for 7 days": "Без поиска 7 дней",
-  "Show these devices in the device list": "Показать эти устройства в списке устройств"
+  "Show these devices in the device list": "Показать эти устройства в списке устройств",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "Для скачивания нужен ваш пароль (учётным записям каталога — код из приложения-аутентификатора); оно записывается в журнал аудита.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Для показа ключа нужен ваш пароль (учётным записям каталога — код из приложения-аутентификатора); показ записывается в журнал аудита. Ключи хранятся на сервере в зашифрованном виде; старые ключи остаются до удаления устройства.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Выйдите и войдите снова, чтобы подтвердить, что это вы, затем повторите действие в течение 15 минут.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "Включите для nginx с proxy_set_header X-Real-IP $remote_addr (nginx пропускает собственный X-Forwarded-For клиента, если не задать и его). Оставьте выключенным для прокси, которые задают только X-Forwarded-For, например HAProxy или Caddy: они пропускают X-Real-IP клиента.",
+  "The identity provider has not verified the email address that would be your user name.": "Поставщик удостоверений не подтвердил адрес электронной почты, который стал бы вашим именем пользователя.",
+  "The password or code is wrong.": "Неверный пароль или код.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "Прокси сами задают X-Real-IP: брать адрес клиента из X-Real-IP раньше, чем из X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "Слишком много неудачных попыток. Повторите позже.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Вы вошли через Active Directory / LDAP: выключение завершит ваш сеанс. Выключите это под локальной учётной записью администратора.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Вы вошли через единый вход: выключение завершит ваш сеанс. Выключите его под локальной учётной записью администратора.",
+  "Your password or a code from the app": "Ваш пароль или код из приложения",
+  "only to change or remove the passphrase": "только для изменения или удаления парольной фразы"
 }

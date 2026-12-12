@@ -3,6 +3,7 @@
 
 <h2 id="tokens">Jetons</h2>
 <p>Créez un jeton dans <a href="/account#tokens">Mon compte → Jetons d'API</a> : un nom, un rôle qui ne dépasse pas le vôtre (lecture seule, technicien ou administrateur) et sa durée de validité. Le jeton n'est affiché qu'une fois ; conservez-le comme un mot de passe. Il agit en votre nom, avec vos clients. Envoyez-le dans chaque requête sous la forme <code>Authorization: Bearer czt_…</code> à l'adresse de la console (port 8443), qui n'accepte que les connexions des réseaux autorisés. Les cookies de session du navigateur ne fonctionnent pas sur l'API. Supprimer le jeton sur la page du compte met fin à son accès immédiatement. La création d'un jeton demande un code de votre application d'authentification. Un administrateur voit les jetons d'un utilisateur sur sa page et peut les révoquer ; un nouveau mot de passe défini par un administrateur et la réinitialisation de la connexion à deux facteurs mettent fin à tous les jetons de l'utilisateur.</p>
+<p>Les comptes Active Directory / LDAP ou d'authentification unique ne peuvent créer un jeton que dans les 15 minutes suivant la connexion. Tant que cette méthode de connexion est désactivée dans les paramètres, leurs sessions et jetons ne fonctionnent pas ; ils fonctionnent de nouveau quand elle est réactivée. Révoquez les jetons des personnes qui partent sous <a href="/users">Utilisateurs</a>.</p>
 
 <h2 id="calls">Appels</h2>
 <table>

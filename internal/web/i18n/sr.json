@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "uređaji koji 7 dana nisu tražili ažuriranja",
   "Search failed": "Pretraga nije uspela",
   "Not searched for 7 days": "Bez pretrage 7 dana",
-  "Show these devices in the device list": "Prikaži ove uređaje na listi uređaja"
+  "Show these devices in the device list": "Prikaži ove uređaje na listi uređaja",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "Preuzimanje traži vašu lozinku (nalozi iz direktorijuma: kod iz aplikacije za potvrdu identiteta) i beleži se u dnevnik revizije.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Prikaz ključa traži vašu lozinku (nalozi iz direktorijuma: kod iz aplikacije za potvrdu identiteta) i beleži se u dnevnik revizije. Ključevi se na serveru čuvaju šifrovani; stari ključevi ostaju dok se uređaj ne ukloni.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Odjavite se i ponovo prijavite da potvrdite da ste to vi, pa ovo ponovite u roku od 15 minuta.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "Uključite za nginx sa proxy_set_header X-Real-IP $remote_addr (nginx propušta klijentov X-Forwarded-For ako ni njega ne postavite). Ostavite isključeno za proxy servere koji postavljaju samo X-Forwarded-For, kao što su HAProxy ili Caddy: oni propuštaju klijentov X-Real-IP.",
+  "The identity provider has not verified the email address that would be your user name.": "Dobavljač identiteta nije potvrdio adresu e-pošte koja bi bila vaše korisničko ime.",
+  "The password or code is wrong.": "Lozinka ili kod nisu tačni.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "Proxy serveri sami postavljaju X-Real-IP: adresu klijenta uzimaj iz X-Real-IP pre X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "Previše neuspelih pokušaja. Pokušajte kasnije.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Prijavljeni ste preko Active Directory / LDAP: isključivanje bi vas odjavilo. Isključite ga lokalnim administratorskim nalogom.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Prijavljeni ste jedinstvenom prijavom: isključivanje bi vas odjavilo. Isključite je lokalnim administratorskim nalogom.",
+  "Your password or a code from the app": "Vaša lozinka ili kod iz aplikacije",
+  "only to change or remove the passphrase": "samo za promenu ili uklanjanje lozinke za šifrovanje"
 }

@@ -35,6 +35,7 @@
   <li>Die MFA-Richtlinie des Identitätsanbieters gilt; optional fragt RMMZit zusätzlich nach seinem eigenen zweiten Faktor.</li>
 </ul>
 <div class="callout tip"><p>Lokale Konten funktionieren weiter, wenn LDAP oder Einmalanmeldung aktiv ist, sodass sich ein Administrator immer anmelden kann. Behalten Sie einen lokalen Administrator für Notfälle.</p></div>
+<p>Prüfungen innerhalb einer angemeldeten Sitzung — ein API-Token erstellen, neue Wiederherstellungscodes, eine Passwortänderung, einen BitLocker-Schlüssel anzeigen, eine Konsolensicherung herunterladen — zählen wie Anmeldungen: Fünf falsche Antworten beenden die Sitzung, und solange die Adresse gesperrt oder der Benutzer gedrosselt ist, können sie gar nicht versucht werden. Verzeichniskonten bestätigen mit einem Code aus der Authenticator-App statt mit einem Passwort (Single Sign-on ohne den zweiten Faktor von RMMZit: eine Anmeldung in den letzten 15 Minuten). Bei OpenID Connect wird eine E-Mail-Adresse, die der Anbieter als nicht bestätigt kennzeichnet, nicht als Benutzername akzeptiert.</p>
 
 <h2 id="audit">Prüfprotokoll</h2>
 <p><a href="/audit">Prüfprotokoll</a> listet jede Änderung und jede Fernaktion mit dem Benutzer, dem Ziel (Kunde, Standort, Gerät oder Benutzer, mit Link) und der Adresse. Die Einträge sind per Hash verkettet; die Konsole prüft die Kette bei jeder Anzeige und meldet, wenn ein Eintrag geändert oder gelöscht wurde.</p>

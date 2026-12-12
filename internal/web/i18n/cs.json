@@ -1849,5 +1849,17 @@
   "devices not searched for 7 days": "zařízení bez hledání aktualizací 7 dní",
   "Search failed": "Hledání selhalo",
   "Not searched for 7 days": "Bez hledání 7 dní",
-  "Show these devices in the device list": "Zobrazit tato zařízení v seznamu zařízení"
+  "Show these devices in the device list": "Zobrazit tato zařízení v seznamu zařízení",
+  "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log.": "Stažení vyžaduje vaše heslo (účty z adresáře: kód z ověřovací aplikace) a zaznamená se do protokolu auditu.",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed.": "Zobrazení klíče vyžaduje vaše heslo (účty z adresáře: kód z ověřovací aplikace) a zaznamená se do protokolu auditu. Klíče jsou na serveru uloženy šifrovaně; staré klíče zůstávají, dokud není zařízení odebráno.",
+  "Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.": "Odhlaste se a znovu přihlaste, abyste potvrdili svou totožnost, a pak akci zopakujte do 15 minut.",
+  "Switch it on for nginx with proxy_set_header X-Real-IP $remote_addr (nginx passes the client's own X-Forwarded-For through unless it is set too). Leave it off for proxies that only set X-Forwarded-For, such as HAProxy or Caddy: they pass a client's X-Real-IP through.": "Zapněte to pro nginx s proxy_set_header X-Real-IP $remote_addr (nginx předává vlastní X-Forwarded-For klienta, pokud ho také nenastavíte). Pro proxy, které nastavují jen X-Forwarded-For, například HAProxy nebo Caddy, to nechte vypnuté: předávají X-Real-IP klienta dál.",
+  "The identity provider has not verified the email address that would be your user name.": "Poskytovatel identity neověřil e-mailovou adresu, která by byla vaším uživatelským jménem.",
+  "The password or code is wrong.": "Heslo nebo kód je nesprávný.",
+  "The proxies set X-Real-IP themselves: take the client's address from X-Real-IP before X-Forwarded-For": "Proxy samy nastavují X-Real-IP: brát adresu klienta z X-Real-IP před X-Forwarded-For",
+  "Too many failed attempts. Try again later.": "Příliš mnoho neúspěšných pokusů. Zkuste to později.",
+  "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Přihlásili jste se přes Active Directory / LDAP: vypnutí by vás odhlásilo. Vypněte to pomocí místního účtu správce.",
+  "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Přihlásili jste se jednotným přihlášením: vypnutí by vás odhlásilo. Vypněte ho pomocí místního účtu správce.",
+  "Your password or a code from the app": "Vaše heslo nebo kód z aplikace",
+  "only to change or remove the passphrase": "jen pro změnu nebo odebrání hesla pro šifrování"
 }

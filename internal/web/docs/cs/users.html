@@ -35,6 +35,7 @@
   <li>Platí zásady vícefaktorového ověření poskytovatele identity; volitelně RMMZit vyžaduje i svůj druhý faktor.</li>
 </ul>
 <div class="callout tip"><p>Místní účty fungují i při zapnutém LDAP nebo jednotném přihlášení, takže se správce může vždy přihlásit. Ponechte si jednoho místního správce pro nouzové situace.</p></div>
+<p>Kontroly uvnitř přihlášené relace — vytvoření tokenu API, nové kódy pro obnovení, změna hesla, zobrazení klíče BitLocker, stažení zálohy konzole — se počítají jako přihlášení: pět chybných odpovědí relaci ukončí a dokud je adresa zablokovaná nebo je uživatel omezen, nelze je vůbec zkoušet. Účty z adresáře potvrzují kódem z ověřovací aplikace místo hesla (jednotné přihlášení bez druhého faktoru RMMZit: přihlášení během posledních 15 minut). U OpenID Connect se e-mailová adresa, kterou poskytovatel označí jako neověřenou, nepřijme jako uživatelské jméno.</p>
 
 <h2 id="audit">Auditní protokol</h2>
 <p><a href="/audit">Auditní protokol</a> ukazuje každou změnu a každou vzdálenou akci s uživatelem, cílem (zákazník, pobočka, zařízení nebo uživatel, s odkazem) a adresou. Záznamy jsou zřetězené haši; konzole kontroluje řetězec při každém zobrazení a oznámí, pokud byl záznam změněn nebo smazán.</p>
