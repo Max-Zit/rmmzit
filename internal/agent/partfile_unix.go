@@ -66,3 +66,7 @@ func removePath(p string, recursive bool) error {
 	}
 	return os.Remove(p)
 }
+
+func makeDir(p string) error { return os.Mkdir(p, 0o755) } // #nosec G301 -- normal folder permissions on the managed machine
+
+func renamePath(from, to string) error { return os.Rename(from, to) }

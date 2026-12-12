@@ -84,3 +84,49 @@ func TestUploadReplacesPartJunction(t *testing.T) {
 		t.Fatal("the junction's target was touched")
 	}
 }
+
+// Rename and new folder through a user's junction are refused too; through
+// a junction or mount point of SYSTEM/Administrators (a volume mounted in a
+// folder, C:\ClusterStorage\Volume1) everything works.
+func TestFileManagerJunctionOwner(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "volume")
+	_ = os.MkdirAll(target, 0o700)
+	_ = os.WriteFile(filepath.Join(target, "a.txt"), []byte("a"), 0o600)
+	mnt := filepath.Join(base, "mnt")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", mnt, target).CombinedOutput(); err != nil {
+		t.Skipf("no junction here: %v %s", err, out)
+	}
+	old := reparseTrusted
+	t.Cleanup(func() { reparseTrusted = old })
+
+	reparseTrusted = func(string) bool { return false }
+	if _, err := call(t, proto.KindFSRename, proto.FSRename{From: filepath.Join(mnt, "a.txt"), To: filepath.Join(mnt, "b.txt")}); !errors.Is(err, errThroughLink) {
+		t.Fatalf("rename through a user's junction: %v", err)
+	}
+	if _, err := call(t, proto.KindFSMkdir, proto.FSPath{Path: filepath.Join(mnt, "new")}); !errors.Is(err, errThroughLink) {
+		t.Fatalf("new folder through a user's junction: %v", err)
+	}
+
+	reparseTrusted = func(p string) bool { return p == mnt }
+	if _, err := call(t, proto.KindFSRename, proto.FSRename{From: filepath.Join(mnt, "a.txt"), To: filepath.Join(mnt, "b.txt")}); err != nil {
+		t.Fatalf("rename under a trusted mount point: %v", err)
+	}
+	if _, err := call(t, proto.KindFSMkdir, proto.FSPath{Path: filepath.Join(mnt, "new")}); err != nil {
+		t.Fatalf("new folder under a trusted mount point: %v", err)
+	}
+	if _, err := call(t, proto.KindFSWrite, proto.FSWrite{Path: filepath.Join(mnt, "up.bin"), Data: []byte("x"), Final: true}); err != nil {
+		t.Fatalf("upload under a trusted mount point: %v", err)
+	}
+	if _, err := call(t, proto.KindFSDelete, proto.FSPath{Path: filepath.Join(mnt, "b.txt")}); err != nil {
+		t.Fatalf("delete under a trusted mount point: %v", err)
+	}
+	for _, f := range []string{"new", "up.bin"} {
+		if _, err := os.Stat(filepath.Join(target, f)); err != nil {
+			t.Fatalf("%s missing behind the mount point: %v", f, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(target, "b.txt")); err == nil {
+		t.Fatal("b.txt not deleted")
+	}
+}

@@ -235,7 +235,7 @@ func fsMkdir(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nil, friendly(os.Mkdir(p, 0o755)) // #nosec G301 -- normal folder permissions on the managed machine
+	return nil, friendly(makeDir(p))
 }
 
 func fsRename(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -260,7 +260,7 @@ func fsRename(ctx context.Context, raw json.RawMessage) (any, error) {
 	if _, err := os.Lstat(to); err == nil && !strings.EqualFold(from, to) {
 		return nil, errors.New("the target already exists")
 	}
-	return nil, friendly(os.Rename(from, to))
+	return nil, friendly(renamePath(from, to))
 }
 
 func fsDelete(ctx context.Context, raw json.RawMessage) (any, error) {

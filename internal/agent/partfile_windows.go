@@ -13,26 +13,118 @@ import (
 )
 
 // Uploads and deletes in the file manager work in folders a user may own,
-// while the agent runs as SYSTEM. Every step goes through an os.Root opened
-// at the drive's root: it walks the path one folder at a time and refuses
-// junctions and links on the way. A user can thus not redirect the agent by
-// turning one of their own folders into a junction (for example to
-// \RPC Control, where an object-manager link can point at any file). The
-// price: a path that goes through a junction (a profile folder moved with a
-// junction, say) cannot be uploaded to or deleted from; its real path can.
+// while the agent runs as SYSTEM. Every step goes through an os.Root: it
+// walks the path one folder at a time and refuses junctions and links on
+// the way. A user can thus not redirect the agent by turning one of their
+// own folders into a junction (for example to \RPC Control, where an
+// object-manager link can point at any file). The root starts at the
+// drive, or at the deepest folder on the way that is a junction or mount
+// point made by SYSTEM or Administrators (a volume mounted in a folder,
+// C:\ClusterStorage\Volume1): those a user cannot make. A path through a
+// junction a user made cannot be changed from the console; its real path
+// can.
 
 var errThroughLink = errors.New("the path goes through a junction or link; use the folder it points to")
 
-// inVolume opens the drive's root of p and returns p relative to it.
-func inVolume(p string) (*os.Root, string, error) {
-	if len(p) <= 3 || p[1] != ':' || p[2] != '\\' {
-		return nil, "", errors.New("not a path on a drive")
+// reparseTrusted reports whether the junction or mount point itself (not
+// what it points to) belongs to SYSTEM or Administrators. A variable for
+// tests (a test cannot make an administrator's junction).
+var reparseTrusted = func(path string) bool {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false
 	}
-	r, err := os.OpenRoot(p[:3])
+	h, err := windows.CreateFile(p, windows.READ_CONTROL, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(h)
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	owner, _, err := sd.Owner()
+	return err == nil && (owner.IsWellKnown(windows.WinLocalSystemSid) || owner.IsWellKnown(windows.WinBuiltinAdministratorsSid))
+}
+
+// rootFor returns where the os.Root for p starts: the drive, or the
+// deepest trusted junction or mount point among p's parent folders.
+func rootFor(p string) (string, error) {
+	if len(p) <= 3 || p[1] != ':' || p[2] != '\\' {
+		return "", errors.New("not a path on a drive")
+	}
+	base := p[:3]
+	cur := base
+	for _, part := range strings.Split(filepath.Dir(p)[3:], `\`) {
+		if part == "" {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		attrs, err := windows.GetFileAttributes(windows.StringToUTF16Ptr(cur))
+		if err != nil {
+			break // not there (yet): the root reports it
+		}
+		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+			continue
+		}
+		if !reparseTrusted(cur) {
+			break // a user's junction: the root refuses it
+		}
+		base = cur
+	}
+	return base, nil
+}
+
+// inVolume opens the root for p and returns p relative to it.
+func inVolume(p string) (*os.Root, string, error) {
+	base, err := rootFor(p)
 	if err != nil {
 		return nil, "", err
 	}
-	return r, p[3:], nil
+	r, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, "", rootErr(err)
+	}
+	return r, strings.TrimPrefix(p[len(base):], `\`), nil
+}
+
+// inSameRoot opens the root for a and returns a and b relative to it; b
+// must lie under the same root (a rename within one volume).
+func inSameRoot(a, b string) (*os.Root, string, string, error) {
+	base, err := rootFor(a)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if len(b) <= len(base) || !strings.EqualFold(b[:len(base)], base) || (len(base) > 3 && b[len(base)] != '\\') {
+		return nil, "", "", errors.New("not on the same drive")
+	}
+	r, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, "", "", rootErr(err)
+	}
+	return r, strings.TrimPrefix(a[len(base):], `\`), strings.TrimPrefix(b[len(base):], `\`), nil
+}
+
+// makeDir creates a folder for the file manager (not through a link).
+func makeDir(p string) error {
+	r, rel, err := inVolume(p)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	return rootErr(r.Mkdir(rel, 0o755))
+}
+
+// renamePath renames a file or folder for the file manager (not through a
+// link; a link as the last element is renamed itself).
+func renamePath(from, to string) error {
+	r, a, b, err := inSameRoot(from, to)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	return rootErr(r.Rename(a, b))
 }
 
 // rootErr names the refusal of a junction or link on the way.
@@ -120,17 +212,7 @@ func openRead(p string) (*os.File, error) {
 }
 
 // finishPart moves the complete upload to its name.
-func finishPart(part, p string) error {
-	if !strings.EqualFold(filepath.VolumeName(part), filepath.VolumeName(p)) {
-		return errors.New("not on the same drive")
-	}
-	r, rel, err := inVolume(part)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	return rootErr(r.Rename(rel, p[3:]))
-}
+func finishPart(part, p string) error { return renamePath(part, p) }
 
 // dropPart removes the part file (not what a link there points to).
 func dropPart(part string) {
