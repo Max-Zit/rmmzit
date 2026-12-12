@@ -33,6 +33,13 @@ func (s *Store) SaveVulnSource(ctx context.Context, key string, v any) error {
 	return err
 }
 
+// DeleteVulnSources drops the cached vulnerability data whose keys start
+// with prefix (a cache whose keys changed).
+func (s *Store) DeleteVulnSources(ctx context.Context, prefix string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM vuln_sources WHERE starts_with(key, $1)`, prefix)
+	return err
+}
+
 // VulnDetails returns the cached details of vulnerabilities fetched after
 // since, by ID.
 func (s *Store) VulnDetails(ctx context.Context, ids []string, since time.Time) (map[string]json.RawMessage, error) {

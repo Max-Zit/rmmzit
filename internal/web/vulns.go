@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -154,6 +156,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 	}
 
 	// Debian and Ubuntu packages in OSV.
+	keep := map[int64]bool{} // devices whose lookups failed
 	type pkgAt struct{ eco, name, version string }
 	devPkgs := map[int64][]pkgAt{}
 	want := map[pkgAt]bool{}
@@ -167,9 +170,16 @@ func (s *Server) scanVulns(ctx context.Context) error {
 			if sw.Source != "" && sw.SourceVersion != "" {
 				p.name, p.version = sw.Source, sw.SourceVersion
 			}
+			if p.name == "" || len(p.name) > maxOSVField || len(p.version) > maxOSVField {
+				continue // no real package: not asked
+			}
 			devPkgs[id] = append(devPkgs[id], p)
 			want[p] = true
 		}
+	}
+	// The cache of 0.21 and older used keys that could collide.
+	if err := s.store.DeleteVulnSources(ctx, "osv:"); err != nil {
+		problems = append(problems, "OSV: "+err.Error())
 	}
 	if len(want) > 0 {
 		var qs []osvQuery
@@ -197,7 +207,12 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		for dev, pkgs := range devPkgs {
 			done := map[string]bool{}
 			for _, p := range pkgs {
-				for _, id := range ids[osvQuery{Eco: p.eco, Name: p.name, Version: p.version}] {
+				list, ok := ids[osvQuery{Eco: p.eco, Name: p.name, Version: p.version}]
+				if !ok {
+					keep[dev] = true // not looked up: its findings stay as they were
+					continue
+				}
+				for _, id := range list {
 					if done[id+p.name] {
 						continue
 					}
@@ -215,6 +230,9 @@ func (s *Server) scanVulns(ctx context.Context) error {
 	}
 
 	for id := range invs {
+		if keep[id] {
+			continue
+		}
 		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id]); err != nil {
 			return err
 		}
@@ -480,78 +498,106 @@ func (s *Server) osvURL() string {
 	return defaultOSV
 }
 
+// maxOSVField is the longest package name or version asked at OSV; longer
+// ones are no real Debian or Ubuntu package.
+const maxOSVField = 256
+
+// osvKey is the cache key of a package version: a hash of the three
+// fields, so names and versions with ':' (Debian epochs) cannot collide
+// with another package, and any length fits the key.
+func osvKey(q osvQuery) string {
+	raw, _ := json.Marshal([]string{q.Eco, q.Name, q.Version})
+	sum := sha256.Sum256(raw)
+	return "osv2:" + hex.EncodeToString(sum[:])
+}
+
 // osvLookup returns the vulnerability IDs of package versions, from the
-// cache or OSV (in batches).
+// cache or OSV (in batches). A package missing from the result could not
+// be looked up (the error says why); it is not clean.
 func (s *Server) osvLookup(ctx context.Context, qs []osvQuery) (map[osvQuery][]string, error) {
 	out := map[osvQuery][]string{}
 	var ask []osvQuery
 	for _, q := range qs {
 		var ids []string
-		at, err := s.store.VulnSource(ctx, "osv:"+q.Eco+":"+q.Name+":"+q.Version, &ids)
-		if err != nil {
-			return out, err
-		}
-		if !at.IsZero() && s.now().Sub(at) < vulnCacheFresh {
+		at, err := s.store.VulnSource(ctx, osvKey(q), &ids)
+		if err == nil && !at.IsZero() && s.now().Sub(at) < vulnCacheFresh {
 			out[q] = ids
 			continue
 		}
 		ask = append(ask, q)
 	}
+	var saveErr error
 	for len(ask) > 0 {
 		n := min(len(ask), 500)
 		batch := ask[:n]
 		ask = ask[n:]
-		type pkg struct {
-			Name      string `json:"name"`
-			Ecosystem string `json:"ecosystem"`
-		}
-		type query struct {
-			Package pkg    `json:"package"`
-			Version string `json:"version"`
-		}
-		body := struct {
-			Queries []query `json:"queries"`
-		}{}
-		for _, q := range batch {
-			body.Queries = append(body.Queries, query{Package: pkg{Name: q.Name, Ecosystem: q.Eco}, Version: q.Version})
-		}
-		raw, _ := json.Marshal(body)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.osvURL()+"/v1/querybatch", bytes.NewReader(raw))
+		res, err := s.osvBatch(ctx, batch)
 		if err != nil {
-			return out, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", "RMMZit/"+s.Version)
-		resp, err := osvClient.Do(req) // #nosec G704 -- the OSV address (or a test server)
-		if err != nil {
-			return out, err
-		}
-		var res struct {
-			Results []struct {
-				Vulns []struct {
-					ID string `json:"id"`
-				} `json:"vulns"`
-			} `json:"results"`
-		}
-		err = json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&res)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return out, fmt.Errorf("OSV answered %s", resp.Status)
-		}
-		if err != nil {
+			// OSV is not reachable or answers nonsense: the rest waits for
+			// the next scan.
 			return out, err
 		}
 		for i, q := range batch {
-			ids := []string{}
-			if i < len(res.Results) {
-				for _, v := range res.Results[i].Vulns {
-					ids = append(ids, v.ID)
-				}
+			out[q] = res[i]
+			if err := s.store.SaveVulnSource(ctx, osvKey(q), res[i]); err != nil && saveErr == nil {
+				saveErr = err // found anyway; only not cached
 			}
-			out[q] = ids
-			if err := s.store.SaveVulnSource(ctx, "osv:"+q.Eco+":"+q.Name+":"+q.Version, ids); err != nil {
-				return out, err
-			}
+		}
+	}
+	return out, saveErr
+}
+
+// osvBatch asks OSV for the vulnerability IDs of package versions, in the
+// order of qs.
+func (s *Server) osvBatch(ctx context.Context, qs []osvQuery) ([][]string, error) {
+	type pkg struct {
+		Name      string `json:"name"`
+		Ecosystem string `json:"ecosystem"`
+	}
+	type query struct {
+		Package pkg    `json:"package"`
+		Version string `json:"version"`
+	}
+	body := struct {
+		Queries []query `json:"queries"`
+	}{}
+	for _, q := range qs {
+		body.Queries = append(body.Queries, query{Package: pkg{Name: q.Name, Ecosystem: q.Eco}, Version: q.Version})
+	}
+	raw, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.osvURL()+"/v1/querybatch", bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "RMMZit/"+s.Version)
+	resp, err := osvClient.Do(req) // #nosec G704 -- the OSV address (or a test server)
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Results []struct {
+			Vulns []struct {
+				ID string `json:"id"`
+			} `json:"vulns"`
+		} `json:"results"`
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&res)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("OSV answered %s", resp.Status)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Results) != len(qs) {
+		return nil, fmt.Errorf("OSV answered %d of %d queries", len(res.Results), len(qs))
+	}
+	out := make([][]string, len(qs))
+	for i, r := range res.Results {
+		out[i] = []string{}
+		for _, v := range r.Vulns {
+			out[i] = append(out[i], v.ID)
 		}
 	}
 	return out, nil

@@ -115,3 +115,86 @@ func TestVulnScan(t *testing.T) {
 		t.Fatal("NVD asked again within a day")
 	}
 }
+
+// A package reported under a name with ':' (or a huge name) cannot change
+// the cached OSV answer of a real package, and a device whose lookups
+// failed keeps its findings.
+func TestVulnScanOSVCacheKeys(t *testing.T) {
+	e := newEnv(t)
+	var failing atomic.Bool
+	db := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/osv/v1/querybatch":
+			if failing.Load() {
+				http.Error(w, "down", http.StatusServiceUnavailable)
+				return
+			}
+			var q struct {
+				Queries []struct {
+					Package struct{ Name string } `json:"package"`
+					Version string                `json:"version"`
+				} `json:"queries"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			var res []string
+			for _, x := range q.Queries {
+				if x.Package.Name == "openssh" && x.Version == "1:8.9p1-3" {
+					res = append(res, `{"vulns":[{"id":"DEBIAN-CVE-2099-0300"}]}`)
+				} else {
+					res = append(res, `{}`)
+				}
+			}
+			_, _ = w.Write([]byte(`{"results":[` + strings.Join(res, ",") + `]}`))
+		case "/osv/v1/vulns/DEBIAN-CVE-2099-0300":
+			_, _ = w.Write([]byte(`{"id":"DEBIAN-CVE-2099-0300","details":"SSH flaw","affected":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer db.Close()
+	e.srv.NVDURL, e.srv.OSVURL, e.srv.NVDWait = db.URL+"/nvd", db.URL+"/osv", time.Millisecond
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	deb := e.device(t, "deb-key", "Debian GNU/Linux 12 (bookworm)")
+	fake := e.device(t, "deb-fake", "Debian GNU/Linux 12 (bookworm)")
+	os := proto.OSInfo{Name: "Debian GNU/Linux 12 (bookworm)", Version: "12"}
+	if err := e.st.SaveInventory(ctx, deb.ID, &proto.Inventory{OS: os, Software: []proto.Software{{Name: "openssh", Version: "1:8.9p1-3"}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Same old "osv:Debian:12:openssh:1:8.9p1-3" key, and a name too long
+	// for the cache index.
+	if err := e.st.SaveInventory(ctx, fake.ID, &proto.Inventory{OS: os, Software: []proto.Software{
+		{Name: "openssh:1", Version: "8.9p1-3"}, {Name: strings.Repeat("x", 3000), Version: "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	page := "/devices/" + itoa(deb.ID) + "/vulnerabilities"
+	scan := func() {
+		t.Helper()
+		admin.post("/vulnerabilities/scan")
+		time.Sleep(300 * time.Millisecond)
+		waitFor(t, "scan", func() bool { return !strings.Contains(admin.get("/vulnerabilities").body, "scanning now") })
+	}
+	admin.post("/vulnerabilities/settings", "enabled", "1")
+	waitFor(t, "scan", func() bool { return strings.Contains(admin.get(page).body, "DEBIAN-CVE-2099-0300") })
+	for range 3 { // from the cache now: still found every time
+		scan()
+		if !strings.Contains(admin.get(page).body, "DEBIAN-CVE-2099-0300") {
+			t.Fatal("the finding of the real package was lost")
+		}
+	}
+	if b := admin.get("/vulnerabilities").body; strings.Contains(b, "OSV:") {
+		t.Fatalf("scan failed: %s", b)
+	}
+
+	// OSV down while the device reports a new package: its findings stay.
+	failing.Store(true)
+	if err := e.st.SaveInventory(ctx, deb.ID, &proto.Inventory{OS: os, Software: []proto.Software{
+		{Name: "openssh", Version: "1:8.9p1-3"}, {Name: "curl", Version: "7.88.1-10"}}}); err != nil {
+		t.Fatal(err)
+	}
+	scan()
+	waitFor(t, "error", func() bool { return strings.Contains(admin.get("/vulnerabilities").body, "OSV answered") })
+	if !strings.Contains(admin.get(page).body, "DEBIAN-CVE-2099-0300") {
+		t.Fatal("a failed lookup cleared the device's findings")
+	}
+}
