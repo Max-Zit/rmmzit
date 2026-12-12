@@ -210,12 +210,12 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 		err = cerr
 	}
 	if err != nil {
-		_ = os.Remove(part)
+		dropPart(part)
 		return nil, friendly(err)
 	}
 	if a.Final {
-		if err := os.Rename(part, p); err != nil {
-			_ = os.Remove(part)
+		if err := finishPart(part, p); err != nil {
+			dropPart(part)
 			return nil, friendly(err)
 		}
 	}
@@ -274,14 +274,7 @@ func fsDelete(ctx context.Context, raw json.RawMessage) (any, error) {
 	if agentFile(p) {
 		return nil, errAgentFile
 	}
-	st, err := os.Lstat(p)
-	if err != nil {
-		return nil, friendly(err)
-	}
-	if st.IsDir() && a.Recursive {
-		return nil, friendly(os.RemoveAll(p))
-	}
-	return nil, friendly(os.Remove(p))
+	return nil, friendly(removePath(p, a.Recursive))
 }
 
 // protected are paths whose removal would break the machine: drive roots

@@ -39,3 +39,22 @@ func openPart(part string) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// finishPart moves the complete upload to its name.
+func finishPart(part, p string) error { return os.Rename(part, p) }
+
+// dropPart removes the part file (a link itself, not what it points to).
+func dropPart(part string) { _ = os.Remove(part) }
+
+// removePath deletes a file or folder for the file manager; a link is
+// removed itself, never what it points to.
+func removePath(p string, recursive bool) error {
+	st, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if st.IsDir() && recursive {
+		return os.RemoveAll(p)
+	}
+	return os.Remove(p)
+}
