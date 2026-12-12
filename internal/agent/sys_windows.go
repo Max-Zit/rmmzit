@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -191,17 +192,67 @@ func driveList(fixedOnly bool) ([]proto.FSDrive, error) {
 		if fixedOnly && d.Type != "fixed" {
 			continue
 		}
-		var label [261]uint16
-		if windows.GetVolumeInformation(r16, &label[0], uint32(len(label)), nil, nil, nil, nil, 0) == nil {
-			d.Label = windows.UTF16ToString(label[:])
-		}
-		var free, total uint64
-		if windows.GetDiskFreeSpaceEx(r16, nil, &total, &free) == nil {
-			d.Size, d.Free = total, free
+		if d.Type == "fixed" {
+			d.Label, d.Size, d.Free = queryVolume(root)
+		} else {
+			// The file manager lists every drive, but a DVD or network
+			// drive that does not answer must not block the listing.
+			d.Label, d.Size, d.Free, _ = limitedVolume(root, volumeLimit)
 		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// queryVolume reads a drive's label and size (tests replace it).
+var queryVolume = func(root string) (label string, size, free uint64) {
+	r16, err := windows.UTF16PtrFromString(root)
+	if err != nil {
+		return "", 0, 0
+	}
+	var buf [261]uint16
+	if windows.GetVolumeInformation(r16, &buf[0], uint32(len(buf)), nil, nil, nil, nil, 0) == nil {
+		label = windows.UTF16ToString(buf[:])
+	}
+	var total, avail uint64
+	if windows.GetDiskFreeSpaceEx(r16, nil, &total, &avail) == nil {
+		size, free = total, avail
+	}
+	return label, size, free
+}
+
+const volumeLimit = 3 * time.Second
+
+// volumeBusy holds the drives whose query has not returned yet: a drive
+// that hangs is not asked again until it answers, so stuck queries do not
+// pile up.
+var volumeBusy sync.Map
+
+// limitedVolume is queryVolume with a time limit; ok is false when the
+// drive did not answer in time (or still hangs from an earlier listing).
+func limitedVolume(root string, limit time.Duration) (label string, size, free uint64, ok bool) {
+	type result struct {
+		label      string
+		size, free uint64
+	}
+	if _, busy := volumeBusy.LoadOrStore(root, true); busy {
+		return "", 0, 0, false
+	}
+	ch, q := make(chan result, 1), queryVolume
+	go func() {
+		defer volumeBusy.Delete(root)
+		var r result
+		r.label, r.size, r.free = q(root)
+		ch <- r
+	}()
+	t := time.NewTimer(limit)
+	defer t.Stop()
+	select {
+	case r := <-ch:
+		return r.label, r.size, r.free, true
+	case <-t.C:
+		return "", 0, 0, false
+	}
 }
 
 // isLink reports reparse points (junctions, symbolic links), which
