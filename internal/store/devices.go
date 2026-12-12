@@ -85,8 +85,11 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 	err = tx.QueryRow(ctx, `UPDATE enrollment_tokens SET uses=uses+1
 		WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at > $2 AND uses < max_uses RETURNING site_id, id`,
 		auth.HashToken("enroll", token), s.now()).Scan(&siteID, &tokenID)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrTokenInvalid
+	}
+	if err != nil {
+		return nil, err // a database error is no wrong token
 	}
 	var id int64
 	err = tx.QueryRow(ctx, `INSERT INTO devices(site_id, agent_id, hostname, name, os, key_id, public_key, token_id, agent_version, remote_ip, enrolled_at)
