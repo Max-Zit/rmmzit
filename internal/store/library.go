@@ -241,6 +241,7 @@ type JobRun struct {
 	Body            string
 	Timeout         int
 	CreatedBy       string
+	Scheduled       bool // started by a schedule
 }
 
 // ClaimJobRuns marks the next pending job of each given device as running
@@ -256,7 +257,7 @@ func (s *Store) ClaimJobRuns(ctx context.Context, devices []int64, limit int) ([
 		c AS (SELECT job_id, device_id FROM n ORDER BY job_id, device_id LIMIT $3)
 		UPDATE script_job_devices x SET status='running', updated_at=$2 FROM c, script_jobs j
 		WHERE x.job_id=c.job_id AND x.device_id=c.device_id AND x.status='pending' AND j.id=x.job_id
-		RETURNING x.job_id, x.device_id, j.name, j.shell, j.body, j.timeout, j.created_by`, devices, now, limit)
+		RETURNING x.job_id, x.device_id, j.name, j.shell, j.body, j.timeout, j.created_by, j.schedule_id IS NOT NULL`, devices, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +265,7 @@ func (s *Store) ClaimJobRuns(ctx context.Context, devices []int64, limit int) ([
 	var out []JobRun
 	for rows.Next() {
 		var r JobRun
-		if err := rows.Scan(&r.JobID, &r.DeviceID, &r.Name, &r.Shell, &r.Body, &r.Timeout, &r.CreatedBy); err != nil {
+		if err := rows.Scan(&r.JobID, &r.DeviceID, &r.Name, &r.Shell, &r.Body, &r.Timeout, &r.CreatedBy, &r.Scheduled); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

@@ -104,6 +104,19 @@ func (s *Server) runJob(jr store.JobRun) {
 		s.tasks.add(task.ID, cancelTask)
 		defer s.tasks.remove(task.ID)
 	}
+	// A schedule runs as the server; other jobs only while their creator
+	// may still manage the device.
+	if ok, err := s.creatorMayRun(ctx, jr.CreatedBy, d); !jr.Scheduled && (err != nil || !ok) {
+		status, result := "expired", errCreatorGone.Error()
+		if err != nil {
+			status, result = "failed", err.Error()
+		}
+		_ = s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, nil)
+		if task != nil {
+			_ = s.store.FinishTask(context.Background(), task.ID, status, result, nil, "")
+		}
+		return
+	}
 	status := "failed"
 	var runID *int64
 	var out taskOutcome

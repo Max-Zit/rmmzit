@@ -116,6 +116,16 @@ func (s *Store) ClaimTasks(ctx context.Context, devices []int64) ([]DeviceTask, 
 		devices, now)
 }
 
+// UserByName loads an account by its username (case does not count), e.g.
+// the one that queued a task.
+func (s *Store) UserByName(ctx context.Context, username string) (*User, error) {
+	u, err := scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE lower(username)=lower($1)`, username))
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return u, s.loadCustomers(ctx, u)
+}
+
 // FinishTask stores the outcome of a running task.
 func (s *Store) FinishTask(ctx context.Context, id int64, status, result string, resultArgs []string, link string) error {
 	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET status=$2, result=$3, result_args=$6, link=$4, finished_at=$5 WHERE id=$1 AND status='running'`,

@@ -137,6 +137,8 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	switch {
 	case errors.Is(context.Cause(ctx), errTaskCancelled):
 		status, out.Result, out.Args = "cancelled", "stopped from the console", nil
+	case errors.Is(err, errCreatorGone):
+		status, out.Result, out.Args = "expired", err.Error(), nil
 	case err != nil:
 		status, out.Result, out.Args = "failed", clip(err.Error(), 2000), nil
 	case !out.OK:
@@ -153,7 +155,33 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 	if err != nil {
 		return taskOutcome{}, err
 	}
+	if ok, err := s.creatorMayRun(ctx, t.CreatedBy, d); err != nil {
+		return taskOutcome{}, err
+	} else if !ok {
+		return taskOutcome{}, errCreatorGone
+	}
 	return taskKinds[t.Kind](s, ctx, d, t)
+}
+
+// errCreatorGone ends queued work whose creator may no longer do it.
+var errCreatorGone = uiErr("Not run: the user who started it can no longer manage this device.")
+
+// creatorMayRun reports whether the user who queued work for device d may
+// still have it run: not when the account is gone, disabled or read-only,
+// or no longer sees the device's customer. Work of the server itself
+// (automatic updates, policies) always may.
+func (s *Server) creatorMayRun(ctx context.Context, by string, d *store.Device) (bool, error) {
+	if by == "system" || strings.HasPrefix(by, "policy ") {
+		return true, nil
+	}
+	u, err := s.store.UserByName(ctx, by)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !u.Disabled && u.CanWrite() && u.SeesCustomer(d.CustomerID), nil
 }
 
 // awaitTask waits a little for a task to end and returns its state.
