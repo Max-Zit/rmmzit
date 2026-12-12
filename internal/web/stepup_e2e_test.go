@@ -141,6 +141,12 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 	if tok := tokenRE.FindString(sso.post("/account/tokens", "name", "sso", "role", "readonly", "days", "1").body); tok == "" {
 		t.Fatal("a fresh single sign-on session could not make a token")
 	}
+	// A directory account's token ends within 90 days (X-3).
+	for _, days := range []string{"0", "365"} {
+		if tokenRE.MatchString(sso.post("/account/tokens", "name", "long", "role", "readonly", "days", days).body) {
+			t.Fatalf("a single sign-on account got a token for %s days", days)
+		}
+	}
 	e.advance(16 * time.Minute)
 	admin.get("/account") // keep it active too
 	sso.get("/account")   // keep the session active

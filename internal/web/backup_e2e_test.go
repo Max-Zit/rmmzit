@@ -32,10 +32,15 @@ func TestConsoleBackup(t *testing.T) {
 	}
 	const pass = "a long backup passphrase"
 	hour := itoa(int64(e.clock().Local().Hour()))
-	if r := admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", "short", "passphrase2", "short"); !strings.Contains(admin.get(r.loc).body, "at least 12 characters") {
+	// Setting the first passphrase needs the password (X-1).
+	admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", pass, "passphrase2", pass)
+	if e.srv.BackupPassphraseSet(ctx) {
+		t.Fatal("the first passphrase was set without the password")
+	}
+	if r := admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", "short", "passphrase2", "short", "confirm", "admin password 123"); !strings.Contains(admin.get(r.loc).body, "at least 12 characters") {
 		t.Fatal("short passphrase accepted")
 	}
-	admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", pass, "passphrase2", pass)
+	admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", pass, "passphrase2", pass, "confirm", "admin password 123")
 
 	names := regexp.MustCompile(`rmmzit-backup-\d{8}-\d{6}\.rzb`)
 	backups := func() []string {

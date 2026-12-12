@@ -72,15 +72,16 @@ func TestAgentResultFlood(t *testing.T) {
 		t.Fatalf("%d of 120 large results decoded (limit %d)", decoded, limit)
 	}
 
-	// Asked for: refunded, so a long download passes in full even right
-	// after the flood.
+	// Asked for: passes even with the budget used up by the flood (the
+	// start of the message names a pending call) and is refunded, so a
+	// long download passes in full right after it.
 	chunk := result("chunk", 1<<20)
 	raw, _ = json.Marshal(chunk)
-	c.tokens = agentBurst
+	c.tokens, c.refilled = 0, now
 	for i := range 300 {
 		ch := make(chan proto.Result, 1)
 		c.pending["chunk"] = ch
-		if !c.admit(now, len(raw)) {
+		if !c.admit(now, len(raw)) && !c.awaited(raw) {
 			t.Fatalf("chunk %d dropped", i)
 		}
 		if err := srv.agentMessage(ctx, c, nil, "", chunk); err != nil {
@@ -88,8 +89,13 @@ func TestAgentResultFlood(t *testing.T) {
 		}
 		<-ch
 	}
-	// The same ID again once its call is done: charged.
+	// Once its call is done, the ID passes an empty budget no more.
 	delete(c.pending, "chunk")
+	if c.tokens, c.refilled = 0, now; c.admit(now, len(raw)) || c.awaited(raw) {
+		t.Fatal("a result nobody waits for passed an empty budget")
+	}
+	// The same ID again with budget left: charged, not refunded.
+	c.tokens = agentBurst
 	before := c.tokens
 	c.admit(now, len(raw))
 	_ = srv.agentMessage(ctx, c, nil, "", chunk)

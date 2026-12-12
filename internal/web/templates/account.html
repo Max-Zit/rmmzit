@@ -56,7 +56,7 @@
   <form method="post" action="/account/tokens" class="row mt">
     <input name="name" required maxlength="100" placeholder="{{.T "Name, for example the tool that uses it"}}" aria-label="{{.T "Name"}}">
     <select name="role" aria-label="{{.T "Role"}}">{{if .User.IsAdmin}}<option value="admin">{{.RoleName "admin"}}</option>{{end}}{{if .User.CanWrite}}<option value="technician">{{.RoleName "technician"}}</option>{{end}}<option value="readonly" selected>{{.RoleName "readonly"}}</option></select>
-    <select name="days" aria-label="{{.T "Valid for"}}"><option value="30">{{.T "30 days"}}</option><option value="90">{{.T "90 days"}}</option><option value="365" selected>{{.T "1 year"}}</option><option value="0">{{.T "no end"}}</option></select>
+    <select name="days" aria-label="{{.T "Valid for"}}"><option value="30">{{.T "30 days"}}</option><option value="90" {{if ne .User.Source "local"}}selected{{end}}>{{.T "90 days"}}</option>{{if eq .User.Source "local"}}<option value="365" selected>{{.T "1 year"}}</option><option value="0">{{.T "no end"}}</option>{{end}}</select>
     {{if .Data.TOTP}}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{end}}
     <button class="secondary">{{template "icon" "plus"}}{{.T "Create a token"}}</button>
   </form>

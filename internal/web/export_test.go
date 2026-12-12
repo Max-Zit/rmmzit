@@ -89,3 +89,8 @@ func (s *Server) GuardSizeForTest() (ips, users int) {
 	defer s.guard.mu.Unlock()
 	return len(s.guard.ips), len(s.guard.users)
 }
+
+// BackupPassphraseSet reports whether the console backup has a passphrase (tests).
+func (s *Server) BackupPassphraseSet(ctx context.Context) bool {
+	return s.backupSettings(ctx).Passphrase != ""
+}

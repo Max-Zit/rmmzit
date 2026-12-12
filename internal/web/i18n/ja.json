@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Active Directory / LDAP でサインインしています。オフにするとサインアウトされます。ローカル管理者アカウントでオフにしてください。",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "シングル サインオンでサインインしています。オフにするとサインアウトされます。ローカル管理者アカウントでオフにしてください。",
   "Your password or a code from the app": "パスワードまたはアプリのコード",
-  "only to change or remove the passphrase": "パスフレーズを変更または削除する場合のみ",
-  "Not run: the user who started it can no longer manage this device.": "実行されませんでした: 開始したユーザーはこのデバイスを管理できなくなりました。"
+  "only to set, change or remove the passphrase or to change the SFTP copy": "パスフレーズの設定・変更・削除、または SFTP コピーの変更の場合のみ",
+  "Not run: the user who started it can no longer manage this device.": "実行されませんでした: 開始したユーザーはこのデバイスを管理できなくなりました。",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "Active Directory / LDAP またはシングル サインオンのアカウントのトークンの有効期間は 1～90 日です"
 }

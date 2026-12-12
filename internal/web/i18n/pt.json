@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Iniciou sessão através do Active Directory / LDAP: desativá-lo terminaria a sua sessão. Desative-o com uma conta de administrador local.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Iniciou sessão com início de sessão único: desativá-lo terminaria a sua sessão. Desative-o com uma conta de administrador local.",
   "Your password or a code from the app": "A sua palavra-passe ou um código da aplicação",
-  "only to change or remove the passphrase": "apenas para alterar ou remover a frase-passe",
-  "Not run: the user who started it can no longer manage this device.": "Não executado: o utilizador que o iniciou já não pode gerir este dispositivo."
+  "only to set, change or remove the passphrase or to change the SFTP copy": "apenas para definir, alterar ou remover a frase-passe ou para alterar a cópia SFTP",
+  "Not run: the user who started it can no longer manage this device.": "Não executado: o utilizador que o iniciou já não pode gerir este dispositivo.",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "os tokens de contas do Active Directory / LDAP ou de início de sessão único são válidos de 1 a 90 dias"
 }

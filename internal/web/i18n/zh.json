@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过 Active Directory / LDAP 登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过单点登录登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
   "Your password or a code from the app": "您的密码或应用中的代码",
-  "only to change or remove the passphrase": "仅在更改或删除密码短语时需要",
-  "Not run: the user who started it can no longer manage this device.": "未运行：启动它的用户已无法再管理此设备。"
+  "only to set, change or remove the passphrase or to change the SFTP copy": "仅在设置、更改或删除密码短语或更改 SFTP 副本时需要",
+  "Not run: the user who started it can no longer manage this device.": "未运行：启动它的用户已无法再管理此设备。",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "Active Directory / LDAP 或单点登录账户的令牌有效期为 1 到 90 天"
 }

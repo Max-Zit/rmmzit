@@ -53,7 +53,7 @@
 <h2 id="backup">控制台备份</h2>
 <p><a href="/settings/backup">设置 → 控制台备份</a> 每天在选定的时间备份控制台，也可点击 <b>立即备份</b> 马上备份。备份包含数据库、已保存密码的密钥、代理信任的证书和密钥以及软件库。最新的备份（数量由您选择）保留在数据目录的 <code>backups</code> 文件夹中，可从页面下载。</p>
 <p>设置<b>密码短语</b>后文件会被加密（AES-256-GCM）；请将密码短语另行保存，因为没有它就无法恢复备份。每个备份的副本可以发送到另一台服务器上的 <b>SFTP 文件夹</b>（密码或私钥）。首次测试连接时会显示需要信任的服务器主机密钥；副本只会发送到具有该密钥的服务器。备份或其复制失败时，告警邮件的收件人会收到邮件。 SFTP 副本需要密码短语，因此备份只以加密形式离开服务器。</p>
-<p>下载备份以及更改或删除其密码短语时需要您的密码(Active Directory / LDAP 或单点登录账户：身份验证器应用中的代码)；下载会记录在审计日志中。</p>
+<p>下载备份以及更改或删除其密码短语时需要您的密码(Active Directory / LDAP 或单点登录账户：身份验证器应用中的代码)；下载会记录在审计日志中。 首次设置密码短语以及更改 SFTP 副本的目标位置时也同样需要。</p>
 <p><b>恢复</b>需在服务器停止时进行：在设备上通过设置菜单（<b>Restore a backup</b>），使用 Linux 软件包时：</p>
 <pre>sudo systemctl stop rmmzit-server
 sudo -u rmmzit sh -c 'set -a; . /etc/rmmzit/server.env; rmmzit-server -data-dir /var/lib/rmmzit -restore /path/rmmzit-backup-….czb'

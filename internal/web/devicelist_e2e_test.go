@@ -101,6 +101,14 @@ func TestDeviceListBulkScope(t *testing.T) {
 	if tags, _ := e.st.TagsOf(ctx, theirs.ID); len(tags) != 1 {
 		t.Fatal("the other customer's tag changed")
 	}
+	// Adding a tag that is only on the other customer's devices is refused
+	// like a bad name (X-5): its existence and spelling stay hidden.
+	if b := msg(tech.post("/devices/bulk", "ids", itoa(mine.ID), "action", "tag-add", "tagname", "SECRET PROJECT")); strings.Contains(b, "Saved.") {
+		t.Fatal("a hidden tag was added")
+	}
+	if tags, _ := e.st.TagsOf(ctx, mine.ID); len(tags) != 0 {
+		t.Fatalf("my device got %v", tags)
+	}
 
 	form := url.Values{"action": {"tag-add"}, "tagname": {"capped"}}
 	for i := range 2000 {

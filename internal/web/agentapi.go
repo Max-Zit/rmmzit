@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -335,7 +336,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		// Charged by size before decoding: a large message costs work even
 		// when it is dropped (a result the server waits for is refunded).
 		now := s.now()
-		if !c.admit(now, len(data)) {
+		if !c.admit(now, len(data)) && !c.awaited(data) {
 			c.dropped(s, d, now, "")
 			continue
 		}
@@ -526,7 +527,11 @@ func typeCost(typ string) float64 {
 // (false: drop it).
 func (c *agentConn) admit(now time.Time, n int) bool {
 	c.charged = sizeCost(n)
-	return c.take(now, c.charged)
+	if !c.take(now, c.charged) {
+		c.charged = 0 // nothing to refund
+		return false
+	}
+	return true
 }
 
 // refund gives the cost of a message back.
@@ -553,4 +558,26 @@ func (c *agentConn) take(now time.Time, cost float64) bool {
 	}
 	c.tokens -= cost
 	return true
+}
+
+// resultPrefix starts every result an agent sends (the field order of
+// proto.Envelope and proto.Result).
+var resultPrefix = []byte(`{"t":"result","d":{"id":"`)
+
+// awaited reports, without decoding the message, whether it is a result the
+// server waits for: such a result passes even when the budget is used up
+// (a download right after a flood of results nobody asked for). Looking at
+// the start of the message costs nothing, so made-up IDs gain nothing.
+func (c *agentConn) awaited(data []byte) bool {
+	rest, ok := bytes.CutPrefix(data, resultPrefix)
+	if !ok {
+		return false
+	}
+	id, _, ok := bytes.Cut(rest[:min(len(rest), 100)], []byte{'"'})
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pending[string(id)] != nil
 }

@@ -288,3 +288,18 @@ func (s *Store) TagByNameFor(ctx context.Context, u *User, name string) (*Tag, e
 		strings.Join(strings.Fields(name), " "), u.ID).Scan(&t.ID, &t.Name)
 	return t, notFound(err)
 }
+
+// TagHidden reports whether a tag of this name is on other customers'
+// devices only, for a user of some customers: adding it would show that
+// it exists (and its spelling) to that user.
+func (s *Store) TagHidden(ctx context.Context, u *User, name string) (bool, error) {
+	if seesAllCustomers(u) {
+		return false, nil
+	}
+	var hidden bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tags t JOIN device_tags dt ON dt.tag_id=t.id WHERE lower(t.name)=lower($1))
+		AND NOT EXISTS (SELECT 1 FROM tags t JOIN device_tags dt ON dt.tag_id=t.id JOIN devices d ON d.id=dt.device_id JOIN sites x ON x.id=d.site_id
+			WHERE lower(t.name)=lower($1) AND x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))`,
+		strings.Join(strings.Fields(name), " "), u.ID).Scan(&hidden)
+	return hidden, err
+}

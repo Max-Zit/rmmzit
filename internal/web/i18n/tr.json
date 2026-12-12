@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Active Directory / LDAP ile oturum açtınız: kapatmak oturumunuzu kapatır. Yerel bir yönetici hesabıyla kapatın.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Çoklu oturum açma ile oturum açtınız: kapatmak oturumunuzu kapatır. Yerel bir yönetici hesabıyla kapatın.",
   "Your password or a code from the app": "Parolanız veya uygulamadan bir kod",
-  "only to change or remove the passphrase": "yalnızca parolayı değiştirmek veya kaldırmak için",
-  "Not run: the user who started it can no longer manage this device.": "Çalıştırılmadı: bunu başlatan kullanıcı artık bu cihazı yönetemiyor."
+  "only to set, change or remove the passphrase or to change the SFTP copy": "yalnızca parolayı ayarlamak, değiştirmek veya kaldırmak ya da SFTP kopyasını değiştirmek için",
+  "Not run: the user who started it can no longer manage this device.": "Çalıştırılmadı: bunu başlatan kullanıcı artık bu cihazı yönetemiyor.",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "Active Directory / LDAP veya çoklu oturum açma hesaplarının belirteçleri 1 ile 90 gün arasında geçerlidir"
 }

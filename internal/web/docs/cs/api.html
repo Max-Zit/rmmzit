@@ -3,7 +3,7 @@
 
 <h2 id="tokens">Tokeny</h2>
 <p>Token vytvoříte v <a href="/account#tokens">Můj účet → Tokeny API</a>: název, roli, která není vyšší než vaše (jen čtení, technik nebo správce), a dobu platnosti. Token se zobrazí jen jednou; uchovávejte ho jako heslo. Jedná vaším jménem, s vašimi zákazníky. Posílejte ho v každém požadavku jako <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), která přijímá spojení jen z povolených sítí. Soubory cookie relace prohlížeče na API nefungují. Odstraněním tokenu na stránce účtu jeho přístup okamžitě skončí. Vytvoření tokenu vyžaduje kód z ověřovací aplikace. Správce vidí tokeny uživatele na jeho stránce a může je odvolat; nové heslo nastavené správcem a obnovení dvoufázového přihlášení ukončí všechny tokeny uživatele.</p>
-<p>Účty z Active Directory / LDAP nebo jednotného přihlášení mohou vytvořit token jen do 15 minut od přihlášení. Dokud je tento způsob přihlášení v nastavení vypnutý, jejich relace a tokeny nefungují; po opětovném zapnutí fungují znovu. Tokeny odcházejících lidí odvolejte v části <a href="/users">Uživatelé</a>.</p>
+<p>Účty z Active Directory / LDAP nebo jednotného přihlášení mohou vytvořit token jen do 15 minut od přihlášení. Dokud je tento způsob přihlášení v nastavení vypnutý, jejich relace a tokeny nefungují; po opětovném zapnutí fungují znovu. Tokeny odcházejících lidí odvolejte v části <a href="/users">Uživatelé</a>. Jejich tokeny platí nejvýše 90 dní.</p>
 
 <h2 id="calls">Volání</h2>
 <table>

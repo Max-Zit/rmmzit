@@ -35,7 +35,7 @@
         <label>{{if .Data.HasPass}}{{.T "New passphrase"}}{{else}}{{.T "Passphrase"}}{{end}} <small>{{.T "optional"}}</small><input type="password" name="passphrase" autocomplete="new-password" minlength="12"></label>
         <label>{{.T "Repeat"}}<input type="password" name="passphrase2" autocomplete="new-password"></label>
       </div>
-      {{if .Data.HasPass}}<label>{{.T "Your password or a code from the app"}} <small>{{.T "only to change or remove the passphrase"}}</small><input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
+      <label>{{.T "Your password or a code from the app"}} <small>{{.T "only to set, change or remove the passphrase or to change the SFTP copy"}}</small><input type="password" name="confirm" autocomplete="current-password"></label>
     </fieldset>
 
     <fieldset class="box">

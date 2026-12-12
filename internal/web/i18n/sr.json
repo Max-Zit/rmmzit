@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Prijavljeni ste preko Active Directory / LDAP: isključivanje bi vas odjavilo. Isključite ga lokalnim administratorskim nalogom.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Prijavljeni ste jedinstvenom prijavom: isključivanje bi vas odjavilo. Isključite je lokalnim administratorskim nalogom.",
   "Your password or a code from the app": "Vaša lozinka ili kod iz aplikacije",
-  "only to change or remove the passphrase": "samo za promenu ili uklanjanje lozinke za šifrovanje",
-  "Not run: the user who started it can no longer manage this device.": "Nije pokrenuto: korisnik koji je ovo pokrenuo više ne može da upravlja ovim uređajem."
+  "only to set, change or remove the passphrase or to change the SFTP copy": "samo za postavljanje, promenu ili uklanjanje lozinke za šifrovanje ili za promenu SFTP kopije",
+  "Not run: the user who started it can no longer manage this device.": "Nije pokrenuto: korisnik koji je ovo pokrenuo više ne može da upravlja ovim uređajem.",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "tokeni naloga iz Active Directory / LDAP ili jedinstvene prijave važe od 1 do 90 dana"
 }

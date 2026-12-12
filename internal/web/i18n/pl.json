@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Zalogowano przez Active Directory / LDAP: wyłączenie spowodowałoby wylogowanie. Wyłącz to z lokalnego konta administratora.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Zalogowano przez logowanie jednokrotne: wyłączenie spowodowałoby wylogowanie. Wyłącz je z lokalnego konta administratora.",
   "Your password or a code from the app": "Twoje hasło lub kod z aplikacji",
-  "only to change or remove the passphrase": "tylko do zmiany lub usunięcia hasła szyfrowania",
-  "Not run: the user who started it can no longer manage this device.": "Nie uruchomiono: użytkownik, który to zlecił, nie może już zarządzać tym urządzeniem."
+  "only to set, change or remove the passphrase or to change the SFTP copy": "tylko do ustawienia, zmiany lub usunięcia hasła szyfrowania albo do zmiany kopii SFTP",
+  "Not run: the user who started it can no longer manage this device.": "Nie uruchomiono: użytkownik, który to zlecił, nie może już zarządzać tym urządzeniem.",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "tokeny kont z Active Directory / LDAP lub logowania jednokrotnego są ważne od 1 do 90 dni"
 }

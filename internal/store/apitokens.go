@@ -26,6 +26,10 @@ type APIToken struct {
 var roleRank = map[string]int{RoleReadOnly: 1, RoleTechnician: 2, RoleAdmin: 3}
 
 // CreateAPIToken makes a token for a user; days 0 means it never expires.
+// MaxDirectoryTokenDays is the longest validity of an API token of an
+// account of Active Directory / LDAP or single sign-on.
+const MaxDirectoryTokenDays = 90
+
 func (s *Store) CreateAPIToken(ctx context.Context, u *User, name, role string, days int) (string, *APIToken, error) {
 	name = strings.TrimSpace(name)
 	switch {
@@ -37,6 +41,11 @@ func (s *Store) CreateAPIToken(ctx context.Context, u *User, name, role string, 
 		return "", nil, errors.New("a token cannot have more rights than your own role")
 	case days < 0 || days > 3650:
 		return "", nil, errors.New("the validity must be 0 (no end) to 3650 days")
+	case u.Source != "" && u.Source != "local" && (days == 0 || days > MaxDirectoryTokenDays):
+		// The directory decides who may still sign in; RMMZit learns of a
+		// person who left only at a sign-in, so their tokens end by
+		// themselves.
+		return "", nil, errors.New("tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days")
 	}
 	t := &APIToken{UserID: u.ID, Name: name, Role: role, CreatedAt: s.now()}
 	if days > 0 {

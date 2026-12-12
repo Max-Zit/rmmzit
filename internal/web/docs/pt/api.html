@@ -3,7 +3,7 @@
 
 <h2 id="tokens">Tokens</h2>
 <p>Crie um token em <a href="/account#tokens">Minha conta → Tokens de API</a>: um nome, uma função não superior à sua (somente leitura, técnico ou administrador) e por quanto tempo vale. O token é mostrado uma única vez; guarde-o como uma senha. Ele age como você, com seus clientes. Envie-o em cada requisição como <code>Authorization: Bearer czt_…</code> para o endereço do console (porta 8443), que só aceita conexões das redes permitidas. Os cookies de sessão do navegador não funcionam na API. Excluir o token na página da conta encerra o acesso dele na hora. Criar um token pede um código da sua aplicação de autenticação. Um administrador vê os tokens de um utilizador na página dele e pode revogá-los; uma nova palavra-passe definida por um administrador e a reposição do início de sessão de dois fatores terminam todos os tokens do utilizador.</p>
-<p>As contas do Active Directory / LDAP ou de início de sessão único só podem criar um token nos 15 minutos seguintes ao início de sessão. Enquanto esse método de início de sessão estiver desativado nas definições, as suas sessões e tokens não funcionam; voltam a funcionar quando for reativado. Revogue os tokens de quem sai em <a href="/users">Utilizadores</a>.</p>
+<p>As contas do Active Directory / LDAP ou de início de sessão único só podem criar um token nos 15 minutos seguintes ao início de sessão. Enquanto esse método de início de sessão estiver desativado nas definições, as suas sessões e tokens não funcionam; voltam a funcionar quando for reativado. Revogue os tokens de quem sai em <a href="/users">Utilizadores</a>. Os seus tokens são válidos no máximo 90 dias.</p>
 
 <h2 id="calls">Chamadas</h2>
 <table>

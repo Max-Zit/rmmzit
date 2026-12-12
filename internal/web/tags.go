@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -26,7 +27,7 @@ func (s *Server) handleDeviceTagAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := "/devices/" + strconv.FormatInt(d.ID, 10)
-	t, created, err := s.store.EnsureTag(r.Context(), r.FormValue("name"), u.Username)
+	t, created, err := s.ensureTagFor(r.Context(), u, r.FormValue("name"))
 	if err != nil {
 		s.redirectErr(w, r, to, uiErr("Type the name of a tag (1 to 40 characters, no commas)."))
 		return
@@ -178,4 +179,14 @@ func (s *Server) handleGroupDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "group.delete", "group:"+strconv.FormatInt(g.ID, 10), "deleted device group %q", g.Name)
 	s.redirect(w, r, "/devices", "Saved.")
+}
+
+// ensureTagFor finds or creates the tag of a name for user u; a tag that is
+// only on other customers' devices does not exist for a user of some
+// customers (an error, as for a bad name).
+func (s *Server) ensureTagFor(ctx context.Context, u *store.User, name string) (*store.Tag, bool, error) {
+	if hidden, err := s.store.TagHidden(ctx, u, name); err != nil || hidden {
+		return nil, false, errors.Join(store.ErrNotFound, err)
+	}
+	return s.store.EnsureTag(ctx, name, u.Username)
 }

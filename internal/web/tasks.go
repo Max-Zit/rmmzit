@@ -183,7 +183,9 @@ func (s *Server) creatorMayRun(ctx context.Context, by string, d *store.Device) 
 	if err != nil {
 		return false, err
 	}
-	return !u.Disabled && u.CanWrite() && u.SeesCustomer(d.CustomerID), nil
+	// A directory account whose sign-in method is switched off counts as
+	// gone, like its sessions and tokens.
+	return !u.Disabled && u.CanWrite() && u.SeesCustomer(d.CustomerID) && !s.signInOff(ctx, u), nil
 }
 
 // awaitTask waits a little for a task to end and returns its state.

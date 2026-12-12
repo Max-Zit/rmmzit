@@ -3,7 +3,7 @@
 
 <h2 id="tokens">Tokens</h2>
 <p>Maak een token onder <a href="/account#tokens">Mijn account → API-tokens</a>: een naam, een rol die niet hoger is dan de uwe (alleen lezen, technicus of beheerder) en hoe lang het geldig is. Het token wordt één keer getoond; bewaar het als een wachtwoord. Het handelt als u, met uw klanten. Stuur het in elke aanvraag als <code>Authorization: Bearer czt_…</code> naar het consoleadres (poort 8443), dat alleen verbindingen uit de toegestane netwerken aanneemt. Sessiecookies van de browser werken niet op de API. Het token verwijderen op de accountpagina beëindigt de toegang meteen. Een token maken vraagt een code uit uw authenticator-app. Een beheerder ziet de tokens van een gebruiker op diens pagina en kan ze intrekken; een nieuw wachtwoord dat een beheerder instelt en het opnieuw instellen van de tweestapsaanmelding beëindigen alle tokens van de gebruiker.</p>
-<p>Accounts uit Active Directory / LDAP of single sign-on kunnen alleen binnen 15 minuten na het aanmelden een token maken. Zolang die aanmeldmethode in de instellingen uit staat, werken hun sessies en tokens niet; ze werken weer zodra ze weer aan staat. Trek de tokens van mensen die vertrekken in onder <a href="/users">Gebruikers</a>.</p>
+<p>Accounts uit Active Directory / LDAP of single sign-on kunnen alleen binnen 15 minuten na het aanmelden een token maken. Zolang die aanmeldmethode in de instellingen uit staat, werken hun sessies en tokens niet; ze werken weer zodra ze weer aan staat. Trek de tokens van mensen die vertrekken in onder <a href="/users">Gebruikers</a>. Hun tokens zijn hoogstens 90 dagen geldig.</p>
 
 <h2 id="calls">Aanroepen</h2>
 <table>

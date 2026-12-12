@@ -301,7 +301,7 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if action == "tag-add" {
 			var created bool
-			t, created, err = s.store.EnsureTag(ctx, name, u.Username)
+			t, created, err = s.ensureTagFor(ctx, u, name)
 			if created {
 				s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
 			}

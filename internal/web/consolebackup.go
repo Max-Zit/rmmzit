@@ -325,9 +325,18 @@ func (s *Server) handleBackupSave(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, back, uiErr("Keep 1–90 backups."))
 		return
 	}
-	// Removing or changing the passphrase needs the password or a code:
-	// the next backup would leave with the keys of every stored secret.
-	if b.Passphrase != "" && (r.FormValue("passphrase_clear") == "1" || r.FormValue("passphrase") != "") {
+	// Setting, changing or removing the passphrase, and where the SFTP copy
+	// goes, need the password or a code: the next backup leaves with the
+	// keys of every stored secret.
+	sftpPort, _ := strconv.Atoi(r.FormValue("sftp_port"))
+	if sftpPort == 0 {
+		sftpPort = 22
+	}
+	sensitive := (b.Passphrase != "" && r.FormValue("passphrase_clear") == "1") || r.FormValue("passphrase") != "" ||
+		(r.FormValue("sftp_enabled") == "1" && !b.SFTP.Enabled) || strings.TrimSpace(r.FormValue("sftp_host")) != b.SFTP.Host ||
+		strings.TrimSpace(r.FormValue("sftp_user")) != b.SFTP.User || strings.TrimSpace(r.FormValue("sftp_dir")) != b.SFTP.Dir ||
+		(sftpPort != b.SFTP.Port && b.SFTP.Port != 0) || r.FormValue("sftp_password") != "" || strings.TrimSpace(r.FormValue("sftp_key")) != ""
+	if sensitive {
 		u := userFrom(r)
 		if !s.stepUp(w, r, "backup passphrase", errWrongConfirm,
 			func() (stepResult, error) { return s.checkConfirm(r, u, r.FormValue("confirm")) },

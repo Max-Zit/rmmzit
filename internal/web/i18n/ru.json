@@ -1861,6 +1861,7 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Вы вошли через Active Directory / LDAP: выключение завершит ваш сеанс. Выключите это под локальной учётной записью администратора.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Вы вошли через единый вход: выключение завершит ваш сеанс. Выключите его под локальной учётной записью администратора.",
   "Your password or a code from the app": "Ваш пароль или код из приложения",
-  "only to change or remove the passphrase": "только для изменения или удаления парольной фразы",
-  "Not run: the user who started it can no longer manage this device.": "Не выполнено: пользователь, который это запустил, больше не может управлять этим устройством."
+  "only to set, change or remove the passphrase or to change the SFTP copy": "только для установки, изменения или удаления парольной фразы или для изменения копии SFTP",
+  "Not run: the user who started it can no longer manage this device.": "Не выполнено: пользователь, который это запустил, больше не может управлять этим устройством.",
+  "tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days": "токены учётных записей Active Directory / LDAP или единого входа действуют от 1 до 90 дней"
 }
