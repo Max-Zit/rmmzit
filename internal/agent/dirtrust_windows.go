@@ -55,6 +55,24 @@ func dirTrusted(dir string) bool {
 	return err == nil && ok
 }
 
+// fileTrusted reports whether a file in a trusted folder may be read as the
+// agent's own: a real file (not a link) owned by SYSTEM or Administrators.
+// A file that does not exist counts as trusted.
+func fileTrusted(path string) bool {
+	fi, err := os.Lstat(path) // #nosec G703 -- the agent's own fixed folders (ProgramData)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	if err != nil || !fi.Mode().IsRegular() || isLink(fi) {
+		return false
+	}
+	if !privileged() {
+		return true
+	}
+	ok, err := trustedOwner(path)
+	return err == nil && ok
+}
+
 // trustDir prepares dir for the agent's secrets: a folder another user
 // created (or a junction) is moved aside, so nothing in it is ever read,
 // and a new one is made in its place.
@@ -62,6 +80,11 @@ func trustDir(dir string) error {
 	if dirTrusted(dir) {
 		return nil
 	}
+	return moveAside(dir)
+}
+
+// moveAside renames an untrusted folder out of the way.
+func moveAside(dir string) error {
 	aside := fmt.Sprintf("%s.untrusted-%s", dir, time.Now().UTC().Format("20060102-150405"))
 	if err := os.Rename(dir, aside); err != nil { // #nosec G703 -- the agent's own fixed folders (ProgramData)
 		return fmt.Errorf("%s is not owned by SYSTEM or Administrators and cannot be moved aside: %w", dir, err)

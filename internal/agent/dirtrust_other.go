@@ -7,3 +7,7 @@ package agent
 func dirTrusted(string) bool { return true }
 
 func trustDir(string) error { return nil }
+
+func fileTrusted(string) bool { return true }
+
+func moveAside(string) error { return nil }

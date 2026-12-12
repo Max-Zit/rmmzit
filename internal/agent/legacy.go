@@ -28,14 +28,13 @@ func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // currentDir is the directory that holds the enrollment: dir, or the old
 // one when only that one has it.
-func currentDir(dir string) string {
-	old := legacyDir()
+func currentDir(dir, old string) string {
 	switch {
 	case exists(filepath.Join(dir, configFile)):
 		return dir
-	case exists(filepath.Join(old, configFile)) && dirTrusted(old):
+	case exists(filepath.Join(old, configFile)) && legacyTrustedFn(old):
 		return old
-	case !exists(dir) && exists(old) && dirTrusted(old):
+	case !exists(dir) && exists(old) && legacyTrustedFn(old):
 		return old
 	}
 	return dir
@@ -51,16 +50,43 @@ func AdoptLegacyDir() string {
 			_ = os.RemoveAll(filepath.Join(d, "ControlZit")) // #nosec G703 -- a fixed folder under ProgramData
 		}
 	}
-	dir, old := newDir(), legacyDir()
-	if exists(old) && !dirTrusted(old) {
-		// Made by another user: never adopted, moved out of the way.
-		_ = trustDir(old)
+	return adoptLegacy(newDir(), legacyDir())
+}
+
+// Hooks for the tests: whether the old folder may be taken over, and how
+// an untrusted one is moved out of the way.
+var (
+	legacyTrustedFn = legacyTrusted
+	moveAsideFn     = moveAside
+)
+
+// legacyTrusted reports whether the old folder and the enrollment in it
+// may be taken over: a folder of SYSTEM or Administrators, and agent.json
+// and agent.key real files of SYSTEM or Administrators too (a user may be
+// able to add files to a folder an administrator made).
+func legacyTrusted(old string) bool {
+	return dirTrusted(old) && fileTrusted(filepath.Join(old, configFile)) && fileTrusted(filepath.Join(old, keyFile))
+}
+
+func adoptLegacy(dir, old string) string {
+	if exists(old) && !legacyTrustedFn(old) {
+		// Made by another user: never adopted, moved out of the way. When
+		// it cannot be moved (a file held open), it is left alone and the
+		// new folder is used; the next start tries again.
+		if err := moveAsideFn(old); err != nil || exists(old) {
+			return dir
+		}
 	}
 	oldEnrolled := exists(filepath.Join(old, configFile)) || exists(filepath.Join(old, keyFile))
 	switch {
 	case !exists(old):
 		return dir
 	case !exists(dir):
+		// Checked again right before it is taken over: the folder could
+		// have been swapped since the first check.
+		if !legacyTrustedFn(old) {
+			return dir
+		}
 		// Right after an upgrade the installer still writes its log into
 		// the old folder (Windows), so it cannot be moved: copy it, and take
 		// the enrollment out of the old folder; the next start removes what
@@ -83,7 +109,7 @@ func AdoptLegacyDir() string {
 		_ = os.RemoveAll(old) // left-overs (downloaded updates, logs) of the old version
 		return dir
 	}
-	return currentDir(dir)
+	return currentDir(dir, old)
 }
 
 // copyDir copies a directory tree. Files that cannot be read (in use) are

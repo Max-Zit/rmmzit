@@ -51,7 +51,7 @@ const (
 
 // DefaultDir is the agent's data directory.
 func DefaultDir() string {
-	return currentDir(newDir())
+	return currentDir(newDir(), legacyDir())
 }
 
 func newDir() string {
