@@ -232,6 +232,9 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "devices", &Page{Title: "Devices", Nav: "devices", Data: d})
 }
 
+// maxBulkDevices is how many devices one list action takes.
+const maxBulkDevices = 2000
+
 // handleDevicesBulk runs an action on the chosen devices: a library script
 // (a job), or a task on each device.
 func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
@@ -247,9 +250,12 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 		back = ref
 	}
 	var devs []*store.Device
-	for _, v := range r.Form["ids"] {
+	for i, v := range r.Form["ids"] {
+		if i >= maxBulkDevices {
+			break // IDs the user does not see count too: no endless lookups
+		}
 		id, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || len(devs) >= 2000 {
+		if err != nil {
 			continue
 		}
 		if d, err := s.store.Device(ctx, id); err == nil && u.SeesCustomer(d.CustomerID) {
@@ -300,7 +306,7 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 				s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
 			}
 		} else {
-			t, err = s.store.TagByName(ctx, name)
+			t, err = s.store.TagByNameFor(ctx, u, name) // a tag the user cannot see does not exist
 		}
 		if err != nil {
 			s.redirectErr(w, r, back, uiErr("Type the name of a tag (1 to 40 characters, no commas)."))

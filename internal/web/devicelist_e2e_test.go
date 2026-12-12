@@ -3,6 +3,8 @@ package web_test
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,5 +71,43 @@ func TestDeviceListSearchReport(t *testing.T) {
 	}
 	if b := admin.get("/reports/view?customer=" + itoa(win.CustomerID) + "&days=7").body; !strings.Contains(b, "Security and health") {
 		t.Fatal("report part")
+	}
+}
+
+// A technician of some customers cannot learn the tag names of other
+// customers through the list's tag removal, and one form takes at most
+// 2000 device IDs, seen or not.
+func TestDeviceListBulkScope(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	mine := e.device(t, "bulk-mine", "Microsoft Windows 11 Pro")
+	other, _ := e.st.CreateCustomer(ctx, "Other Ltd", "")
+	theirs := e.deviceIn(t, other, "bulk-theirs")
+	admin.post("/devices/"+itoa(theirs.ID)+"/tags", "name", "Secret Project")
+	admin.post("/devices/"+itoa(mine.ID)+"/tags", "name", "Shared")
+	tech := e.signedInFor(t, admin, "bulktech", mine.CustomerID, "192.168.1.52")
+
+	msg := func(r resp) string { return tech.get(r.loc).body }
+	if b := msg(tech.post("/devices/bulk", "ids", itoa(mine.ID), "action", "tag-remove", "tagname", "secret project")); strings.Contains(b, "Saved.") {
+		t.Fatal("a tag of another customer answered Saved.")
+	}
+	if b := msg(tech.post("/devices/bulk", "ids", itoa(mine.ID), "action", "tag-remove", "tagname", "no such tag")); strings.Contains(b, "Saved.") {
+		t.Fatal("a missing tag answered Saved.")
+	}
+	if b := msg(tech.post("/devices/bulk", "ids", itoa(mine.ID), "action", "tag-remove", "tagname", "shared")); !strings.Contains(b, "Saved.") {
+		t.Fatal("the technician could not remove their own tag")
+	}
+	if tags, _ := e.st.TagsOf(ctx, theirs.ID); len(tags) != 1 {
+		t.Fatal("the other customer's tag changed")
+	}
+
+	form := url.Values{"action": {"tag-add"}, "tagname": {"capped"}}
+	for i := range 2000 {
+		form.Add("ids", strconv.Itoa(1_000_000+i)) // devices nobody sees
+	}
+	form.Add("ids", itoa(mine.ID))
+	if b := msg(tech.do(http.MethodPost, "/devices/bulk", form, nil)); !strings.Contains(b, "Choose the devices.") {
+		t.Fatal("more than 2000 device IDs were read")
 	}
 }

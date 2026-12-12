@@ -273,3 +273,18 @@ func (s *Store) TagByName(ctx context.Context, name string) (*Tag, error) {
 	err := s.db.QueryRow(ctx, `SELECT id, name FROM tags WHERE lower(name)=lower($1)`, strings.Join(strings.Fields(name), " ")).Scan(&t.ID, &t.Name)
 	return t, notFound(err)
 }
+
+// TagByNameFor returns the tag of a name among the tags user u sees (see
+// Tags): for a user of some customers, a tag only on other customers'
+// devices does not exist.
+func (s *Store) TagByNameFor(ctx context.Context, u *User, name string) (*Tag, error) {
+	if seesAllCustomers(u) {
+		return s.TagByName(ctx, name)
+	}
+	t := &Tag{}
+	err := s.db.QueryRow(ctx, `SELECT t.id, t.name FROM tags t WHERE lower(t.name)=lower($1) AND EXISTS (
+		SELECT 1 FROM device_tags dt JOIN devices d ON d.id=dt.device_id JOIN sites x ON x.id=d.site_id
+		WHERE dt.tag_id=t.id AND x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))`,
+		strings.Join(strings.Fields(name), " "), u.ID).Scan(&t.ID, &t.Name)
+	return t, notFound(err)
+}
