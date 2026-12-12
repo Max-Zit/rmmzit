@@ -529,6 +529,10 @@ func (s *Server) handlePolicyAssign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Choose a customer, site or device of this policy.")
 		return
 	}
+	if !mayGiveAdminParts(userFrom(r), p) {
+		s.redirect(w, r, back, "Only an administrator may assign a policy with remote desktop or BitLocker settings.")
+		return
+	}
 	if !s.mayReplace(r.Context(), userFrom(r), kind, id) {
 		s.redirect(w, r, back, "This target has a policy only an administrator may change.")
 		return
@@ -664,7 +668,7 @@ func (s *Server) handleDevicePolicy(w http.ResponseWriter, r *http.Request) {
 		// The policies this user may give this device.
 		for i := range all {
 			p := &all[i]
-			if canManagePolicy(u, p) && (p.CustomerID == nil || *p.CustomerID == d.CustomerID) {
+			if canManagePolicy(u, p) && mayGiveAdminParts(u, p) && (p.CustomerID == nil || *p.CustomerID == d.CustomerID) {
 				dd.Policies = append(dd.Policies, *p)
 			}
 		}
@@ -708,6 +712,10 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 	p, err := s.store.Policy(r.Context(), id)
 	if err != nil || !s.mayAssign(r.Context(), u, p, "device", d.ID) || !s.mayReplace(r.Context(), u, "device", d.ID) {
 		s.redirect(w, r, back, "Unknown action.")
+		return
+	}
+	if !mayGiveAdminParts(u, p) {
+		s.redirect(w, r, back, "Only an administrator may assign a policy with remote desktop or BitLocker settings.")
 		return
 	}
 	if err := s.store.Assign(r.Context(), "device", d.ID, p.ID, s.issuer(r)); err != nil {
@@ -775,6 +783,15 @@ func hasAdminParts(p *store.Policy) bool {
 		return true // unreadable: treat as protected
 	}
 	return x.BitLocker != nil || x.Remote != nil
+}
+
+// mayGiveAdminParts reports whether the user may assign policy p to a
+// target: a policy with administrator-only parts (remote desktop consent,
+// BitLocker) would bring them to other devices or override the ones a less
+// specific level sets, so only administrators assign it. Policies without
+// those parts never change them.
+func mayGiveAdminParts(u *store.User, p *store.Policy) bool {
+	return u.IsAdmin() || !hasAdminParts(p)
 }
 
 // mayReplace reports whether the user may replace or remove the policy now

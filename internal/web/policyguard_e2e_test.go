@@ -156,3 +156,78 @@ func TestPolicyAdminPartsTagsAndMoves(t *testing.T) {
 		t.Fatal("administrator could not remove the tag")
 	}
 }
+
+// A technician cannot bring an administrator's policy with
+// administrator-only parts to other targets: not BitLocker to another site
+// or device, and not "consent off" to a device whose customer policy asks
+// for consent. Their own plain policies they still assign where they may.
+func TestPolicyAdminPartsAssign(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ws := e.device(t, "ws-assignguard", "Microsoft Windows 11 Pro")
+	ws2 := e.device(t, "ws-assignguard2", "Microsoft Windows 11 Pro")
+	cid := itoa(ws.CustomerID)
+	ctx := t.Context()
+	assigned := func(kind string, id int64) string {
+		t.Helper()
+		p, err := e.st.AssignedPolicy(ctx, kind, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return itoa(p)
+	}
+
+	// Administrator: BitLocker required on the site of ws; consent required
+	// for the whole customer; a policy with consent off, not assigned.
+	r := admin.post("/policies/new", "name", "BitLocker required", "customer", cid, "bitlocker_set", "1", "bitlocker_require", "1")
+	bitlocker := strings.TrimPrefix(r.loc, "/policies/")
+	admin.post("/policies/"+bitlocker+"/assign", "target", "site:"+itoa(ws.SiteID))
+	if assigned("site", ws.SiteID) != bitlocker {
+		t.Fatal("administrator could not assign the BitLocker policy")
+	}
+	customerPolicy(t, admin, ws.CustomerID, "name", "Consent", "customer", cid, "remote_set", "1", "remote_consent", "1")
+	r = admin.post("/policies/new", "name", "Consent off", "customer", cid, "remote_set", "1")
+	noConsent := strings.TrimPrefix(r.loc, "/policies/")
+
+	tech := e.signedInFor(t, admin, "assigntech", ws.CustomerID, "192.168.1.46")
+	branch, _ := e.st.CreateSite(ctx, ws.CustomerID, "Branch", "", "")
+
+	// BitLocker to another site or a device: refused.
+	r = tech.post("/policies/"+bitlocker+"/assign", "target", "site:"+itoa(branch))
+	if assigned("site", branch) != "0" {
+		t.Fatal("technician assigned the BitLocker policy to another site")
+	}
+	if !strings.Contains(tech.get(r.loc).body, "Only an administrator may assign a policy with remote desktop or BitLocker settings.") {
+		t.Fatal("no message for the refused assignment")
+	}
+	tech.post("/devices/"+itoa(ws2.ID)+"/policy", "policy", bitlocker)
+	tech.post("/policies/"+bitlocker+"/assign", "target", "device:"+itoa(ws2.ID))
+	if assigned("device", ws2.ID) != "0" {
+		t.Fatal("technician assigned the BitLocker policy to a device")
+	}
+	// Consent off over the customer's consent: refused at every level.
+	tech.post("/devices/"+itoa(ws.ID)+"/policy", "policy", noConsent)
+	tech.post("/policies/"+noConsent+"/assign", "target", "device:"+itoa(ws.ID))
+	tech.post("/policies/"+noConsent+"/assign", "target", "site:"+itoa(branch))
+	if assigned("device", ws.ID) != "0" || assigned("site", branch) != "0" {
+		t.Fatal("technician assigned a policy that turns remote desktop consent off")
+	}
+	if strings.Contains(tech.get("/devices/"+itoa(ws.ID)+"/policy").body, ">Consent off<") {
+		t.Fatal("the device page offers the technician a policy with administrator-only parts")
+	}
+
+	// Their own plain policy: to a device and a site.
+	r = tech.post("/policies/new", "name", "Plain", "customer", cid)
+	plain := strings.TrimPrefix(r.loc, "/policies/")
+	if tech.post("/devices/"+itoa(ws.ID)+"/policy", "policy", plain); assigned("device", ws.ID) != plain {
+		t.Fatal("technician could not give a device their own plain policy")
+	}
+	if tech.post("/policies/"+plain+"/assign", "target", "site:"+itoa(branch)); assigned("site", branch) != plain {
+		t.Fatal("technician could not assign their own plain policy to a site")
+	}
+
+	// Administrators still can.
+	if admin.post("/devices/"+itoa(ws2.ID)+"/policy", "policy", bitlocker); assigned("device", ws2.ID) != bitlocker {
+		t.Fatal("administrator could not assign the BitLocker policy to a device")
+	}
+}
