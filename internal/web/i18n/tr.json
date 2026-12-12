@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Bu, cihazın ilkelerinden aldığı uzak masaüstü veya BitLocker ayarlarını değiştirir. Bunu yalnızca bir yönetici yapabilir.",
   "Throttle lifted.": "Sınırlama kaldırıldı.",
   "Throttled usernames": "Sınırlanan kullanıcı adları",
-  "agent port": "ajan bağlantı noktası"
+  "agent port": "ajan bağlantı noktası",
+  "devices with missing security updates": "eksik güvenlik güncellemesi olan cihazlar",
+  "devices whose search for updates failed": "güncelleme araması başarısız olan cihazlar",
+  "devices not searched for 7 days": "7 gündür güncelleme aramayan cihazlar",
+  "Search failed": "Arama başarısız",
+  "Not searched for 7 days": "7 gündür aranmadı",
+  "Show these devices in the device list": "Bu cihazları cihaz listesinde göster"
 }

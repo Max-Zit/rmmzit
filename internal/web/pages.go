@@ -21,6 +21,7 @@ const onlineWindow = 3 * time.Minute
 type overviewData struct {
 	Counts    store.Counts
 	Customers []store.Customer
+	Patches   patchCounts // update state of the devices (#29)
 }
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +39,16 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	if len(list) > 8 {
 		list = list[:8]
 	}
-	s.render(w, r, http.StatusOK, "overview", &Page{Title: "Overview", Nav: "overview", Data: &overviewData{Counts: c, Customers: list}})
+	od := &overviewData{Counts: c, Customers: list}
+	if dps, err := s.store.PatchOverview(r.Context(), u); err == nil {
+		now := s.now()
+		for _, dp := range dps {
+			od.Patches.add(patchFactsOf(dp, now))
+		}
+	} else {
+		s.log.Warn("overview: update state", "err", err)
+	}
+	s.render(w, r, http.StatusOK, "overview", &Page{Title: "Overview", Nav: "overview", Data: od})
 }
 
 // ---- customers

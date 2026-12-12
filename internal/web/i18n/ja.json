@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "デバイスがポリシーから受け取るリモートデスクトップまたは BitLocker の設定が変わります。管理者のみが実行できます。",
   "Throttle lifted.": "制限を解除しました。",
   "Throttled usernames": "制限中のユーザー名",
-  "agent port": "エージェントポート"
+  "agent port": "エージェントポート",
+  "devices with missing security updates": "セキュリティ更新プログラムが不足しているデバイス",
+  "devices whose search for updates failed": "更新プログラムの検索に失敗したデバイス",
+  "devices not searched for 7 days": "7 日間更新プログラムを検索していないデバイス",
+  "Search failed": "検索に失敗",
+  "Not searched for 7 days": "7 日間検索なし",
+  "Show these devices in the device list": "これらのデバイスをデバイス一覧に表示"
 }

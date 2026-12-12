@@ -1,9 +1,13 @@
 {{template "app" .}}
 {{define "content"}}
 <h1>{{template "icon" "download"}}{{.T "Windows updates"}}</h1>
+{{$c := .Data.Counts}}
 <div class="grid">
-  <a class="stat" href="/updates?show=missing"><span class="si">{{template "icon" "download"}}</span><b>{{.Data.Missing}}</b><span>{{.T "devices with missing updates"}}</span></a>
-  <a class="stat" href="/updates?show=reboot"><span class="si">{{template "icon" "refresh"}}</span><b>{{.Data.Reboot}}</b><span>{{.T "devices waiting for a restart"}}</span></a>
+  <a class="stat {{if $c.Missing}}warn{{end}}" href="/updates?show=missing"><span class="si">{{template "icon" "download"}}</span><b>{{$c.Missing}}</b><span>{{.T "devices with missing updates"}}</span></a>
+  <a class="stat {{if $c.Security}}bad{{end}}" href="/updates?show=security"><span class="si">{{template "icon" "shield"}}</span><b>{{$c.Security}}</b><span>{{.T "devices with missing security updates"}}</span></a>
+  <a class="stat {{if $c.Reboot}}warn{{end}}" href="/updates?show=reboot"><span class="si">{{template "icon" "refresh"}}</span><b>{{$c.Reboot}}</b><span>{{.T "devices waiting for a restart"}}</span></a>
+  <a class="stat {{if $c.Failed}}bad{{end}}" href="/updates?show=failed"><span class="si">{{template "icon" "alert"}}</span><b>{{$c.Failed}}</b><span>{{.T "devices whose search for updates failed"}}</span></a>
+  <a class="stat {{if $c.Stale}}warn{{end}}" href="/updates?show=stale"><span class="si">{{template "icon" "clock"}}</span><b>{{$c.Stale}}</b><span>{{.T "devices not searched for 7 days"}}</span></a>
   <div class="stat"><span class="si">{{template "icon" "policy"}}</span><b class="sm">{{.T "Policies"}}</b><span>{{.T "Automatic installation"}}: {{.T "set by the policies"}}{{if .User.CanWrite}} · <a href="/policies">{{.T "change"}}</a>{{end}}</span></div>
 </div>
 <section class="panel">
@@ -12,8 +16,11 @@
     <a href="/updates?show=missing" class="{{if eq .Data.Filter "missing"}}on{{end}}">{{.T "Missing updates"}}</a>
     <a href="/updates?show=security" class="{{if eq .Data.Filter "security"}}on{{end}}">{{.T "Missing security updates"}}</a>
     <a href="/updates?show=reboot" class="{{if eq .Data.Filter "reboot"}}on{{end}}">{{.T "Restart required"}}</a>
+    <a href="/updates?show=failed" class="{{if eq .Data.Filter "failed"}}on{{end}}">{{.T "Search failed"}}</a>
+    <a href="/updates?show=stale" class="{{if eq .Data.Filter "stale"}}on{{end}}">{{.T "Not searched for 7 days"}}</a>
   </nav>
   {{if .Data.Rows}}
+  <p class="mt"><a class="btn ghost sm" href="{{.Data.CSV}}" download>{{template "icon" "download"}}{{.T "Export as CSV"}}</a> <span class="small muted">{{.T "%d devices" (len .Data.Rows)}}</span>{{if .Data.Filter}} · <a class="small" href="/devices?updates={{.Data.Filter}}">{{.T "Show these devices in the device list"}}</a>{{end}}</p>
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Device"}}</th><th class="hide-sm">{{.T "Customer"}}</th><th class="num">{{.T "Missing"}}</th><th class="num">{{.T "Security"}}</th><th>{{.T "State"}}</th><th class="hide-sm">{{.T "Searched"}}</th></tr></thead>
     <tbody>{{range .Data.Rows}}<tr>
@@ -22,8 +29,8 @@
       {{if .Report}}
       <td class="num">{{.Missing}}</td>
       <td class="num">{{if .Security}}<span class="badge warn"><i></i>{{.Security}}</span>{{else}}0{{end}}</td>
-      <td>{{if ne .Report.State "idle"}}<span class="badge"><i></i>{{$.T .Report.State}}</span>{{else if .Report.RebootRequired}}<span class="badge warn"><i></i>{{$.T "restart required"}}</span>{{else if .Report.ScanError}}<span class="badge bad"><i></i>{{$.T "search failed"}}</span>{{else if eq .Missing 0}}<span class="badge ok"><i></i>{{$.T "up to date"}}</span>{{else}}—{{end}}</td>
-      <td class="hide-sm nowrap">{{if not .Report.ScannedAt.IsZero}}{{$.Ago .Report.ScannedAt}}{{end}}</td>
+      <td>{{if ne .Report.State "idle"}}<span class="badge"><i></i>{{$.T .Report.State}}</span>{{else if .Report.RebootRequired}}<span class="badge warn"><i></i>{{$.T "restart required"}}</span>{{else if .Report.ScanError}}<span class="badge bad" title="{{.Report.ScanError}}"><i></i>{{$.T "search failed"}}</span>{{else if eq .Missing 0}}<span class="badge ok"><i></i>{{$.T "up to date"}}</span>{{else}}—{{end}}</td>
+      <td class="hide-sm nowrap">{{if not .Report.ScannedAt.IsZero}}{{if .Stale}}<span class="badge warn"><i></i>{{$.Ago .Report.ScannedAt}}</span>{{else}}{{$.Ago .Report.ScannedAt}}{{end}}{{end}}</td>
       {{else}}<td class="num">—</td><td class="num">—</td><td colspan="2" class="muted small">{{$.T "no report yet"}}</td>{{end}}
     </tr>{{end}}</tbody>
   </table></div>

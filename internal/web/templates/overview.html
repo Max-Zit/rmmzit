@@ -8,6 +8,15 @@
   <div class="stat ok"><span class="si">{{template "icon" "online"}}</span><b>{{.Data.Counts.Online}}</b><span>{{.T "Online now"}}</span></div>
   <a class="stat {{if .AlertCount}}bad{{else}}ok{{end}}" href="/alerts"><span class="si">{{template "icon" "alert"}}</span><b>{{.AlertCount}}</b><span>{{.T "Open alerts"}}</span></a>
 </div>
+{{if .Data.Counts.Devices}}<h2 class="mt">{{.T "Updates"}}</h2>
+{{$p := .Data.Patches}}
+<div class="grid">
+  <a class="stat {{if $p.Missing}}warn{{else}}ok{{end}}" href="/updates?show=missing"><span class="si">{{template "icon" "download"}}</span><b>{{$p.Missing}}</b><span>{{.T "devices with missing updates"}}</span></a>
+  <a class="stat {{if $p.Security}}bad{{else}}ok{{end}}" href="/updates?show=security"><span class="si">{{template "icon" "shield"}}</span><b>{{$p.Security}}</b><span>{{.T "devices with missing security updates"}}</span></a>
+  <a class="stat {{if $p.Reboot}}warn{{else}}ok{{end}}" href="/updates?show=reboot"><span class="si">{{template "icon" "refresh"}}</span><b>{{$p.Reboot}}</b><span>{{.T "devices waiting for a restart"}}</span></a>
+  <a class="stat {{if $p.Failed}}bad{{else}}ok{{end}}" href="/updates?show=failed"><span class="si">{{template "icon" "alert"}}</span><b>{{$p.Failed}}</b><span>{{.T "devices whose search for updates failed"}}</span></a>
+  <a class="stat {{if $p.Stale}}warn{{else}}ok{{end}}" href="/updates?show=stale"><span class="si">{{template "icon" "clock"}}</span><b>{{$p.Stale}}</b><span>{{.T "devices not searched for 7 days"}}</span></a>
+</div>{{end}}
 <section class="panel">
   <h2>{{.T "Customers"}}</h2>
   {{if .Data.Customers}}

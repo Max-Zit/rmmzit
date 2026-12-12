@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Dit zou de instellingen voor extern bureaublad of BitLocker wijzigen die het apparaat uit zijn beleid krijgt. Alleen een beheerder kan dat.",
   "Throttle lifted.": "Beperking opgeheven.",
   "Throttled usernames": "Beperkte gebruikersnamen",
-  "agent port": "agentpoort"
+  "agent port": "agentpoort",
+  "devices with missing security updates": "apparaten met ontbrekende beveiligingsupdates",
+  "devices whose search for updates failed": "apparaten waarop het zoeken naar updates is mislukt",
+  "devices not searched for 7 days": "apparaten waarop al 7 dagen niet naar updates is gezocht",
+  "Search failed": "Zoeken mislukt",
+  "Not searched for 7 days": "7 dagen niet gezocht",
+  "Show these devices in the device list": "Deze apparaten in de apparatenlijst tonen"
 }

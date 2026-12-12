@@ -337,6 +337,8 @@ body.rdwin { margin: 0; overflow: hidden; background: #000; }
 table.alerts td b { font-weight: 600; }
 .stat.bad .si { background: var(--bad-bg); color: var(--bad); }
 .stat.bad b { color: var(--bad); }
+.stat.warn .si { background: var(--warn-bg); color: var(--warn); }
+.stat.warn b { color: var(--warn); }
 .loads { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; }
 .loads > div { display: grid; gap: 4px; }
 .loads span { color: var(--muted); font-size: 12.5px; }

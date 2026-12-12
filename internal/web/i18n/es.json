@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Esto cambiaría la configuración de escritorio remoto o BitLocker que el dispositivo recibe de sus políticas. Solo un administrador puede hacerlo.",
   "Throttle lifted.": "Limitación levantada.",
   "Throttled usernames": "Nombres de usuario limitados",
-  "agent port": "puerto de agentes"
+  "agent port": "puerto de agentes",
+  "devices with missing security updates": "dispositivos con actualizaciones de seguridad pendientes",
+  "devices whose search for updates failed": "dispositivos en los que falló la búsqueda de actualizaciones",
+  "devices not searched for 7 days": "dispositivos sin búsqueda de actualizaciones desde hace 7 días",
+  "Search failed": "Búsqueda fallida",
+  "Not searched for 7 days": "Sin búsqueda desde hace 7 días",
+  "Show these devices in the device list": "Mostrar estos dispositivos en la lista de dispositivos"
 }

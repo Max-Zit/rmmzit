@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "这会改变设备从策略获得的远程桌面或 BitLocker 设置。只有管理员可以这样做。",
   "Throttle lifted.": "已解除限制。",
   "Throttled usernames": "受限的用户名",
-  "agent port": "代理端口"
+  "agent port": "代理端口",
+  "devices with missing security updates": "缺少安全更新的设备",
+  "devices whose search for updates failed": "搜索更新失败的设备",
+  "devices not searched for 7 days": "7 天未搜索更新的设备",
+  "Search failed": "搜索失败",
+  "Not searched for 7 days": "7 天未搜索",
+  "Show these devices in the device list": "在设备列表中显示这些设备"
 }

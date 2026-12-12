@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/csv"
 	"net/http"
 	"sort"
 	"strconv"
@@ -204,17 +205,15 @@ func (s *Server) handlePatchInstall(w http.ResponseWriter, r *http.Request) {
 
 type patchRow struct {
 	store.DevicePatches
-	Online   bool
-	Missing  int
-	Security int
+	Online bool
+	patchFacts
 }
 
 type patchOverviewData struct {
-	Rows     []patchRow
-	Missing  int // devices with missing updates
-	Reboot   int
-	NoReport int
-	Filter   string
+	Rows   []patchRow
+	Counts patchCounts
+	Filter string
+	CSV    string // this list as CSV
 }
 
 func (s *Server) handlePatchOverview(w http.ResponseWriter, r *http.Request) {
@@ -223,42 +222,50 @@ func (s *Server) handlePatchOverview(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	pd := &patchOverviewData{Filter: r.FormValue("show")}
+	now := s.now()
+	pd := &patchOverviewData{Filter: updateFilter(r.FormValue("show"))}
 	for _, dp := range list {
-		row := patchRow{DevicePatches: dp, Online: s.Connected(dp.ID)}
-		if rep := dp.Report; rep != nil {
-			row.Missing = len(rep.Updates)
-			for i := range rep.Updates {
-				if rep.Updates[i].Security() {
-					row.Security++
-				}
-			}
-			if row.Missing > 0 {
-				pd.Missing++
-			}
-			if rep.RebootRequired {
-				pd.Reboot++
-			}
-		} else {
-			pd.NoReport++
+		f := patchFactsOf(dp, now)
+		pd.Counts.add(f)
+		if f.matches(pd.Filter) {
+			pd.Rows = append(pd.Rows, patchRow{DevicePatches: dp, Online: s.Connected(dp.ID), patchFacts: f})
 		}
-		switch pd.Filter {
-		case "missing":
-			if row.Missing == 0 {
-				continue
-			}
-		case "security":
-			if row.Security == 0 {
-				continue
-			}
-		case "reboot":
-			if dp.Report == nil || !dp.Report.RebootRequired {
-				continue
-			}
-		}
-		pd.Rows = append(pd.Rows, row)
+	}
+	if r.FormValue("format") == "csv" {
+		s.patchCSV(w, r, pd)
+		return
+	}
+	pd.CSV = "/updates?format=csv"
+	if pd.Filter != "" {
+		pd.CSV += "&show=" + pd.Filter
 	}
 	s.render(w, r, http.StatusOK, "patchoverview", &Page{Title: "Updates", Nav: "updates", Data: pd})
+}
+
+// patchCSV writes the Updates list as shown (filter) as a CSV file.
+func (s *Server) patchCSV(w http.ResponseWriter, r *http.Request, pd *patchOverviewData) {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="rmmzit-updates-`+s.now().Format("20060102-1504")+`.csv"`)
+	c := csv.NewWriter(w)
+	_ = c.Write([]string{"id", "name", "hostname", "customer", "site", "os", "online", "missing", "security", "restart_required", "search_failed", "search_error", "last_searched", "state"})
+	for _, x := range pd.Rows {
+		missing, security, state, searched, scanErr := "", "", "", "", ""
+		if rep := x.Report; rep != nil {
+			missing, security, state = strconv.Itoa(x.Missing), strconv.Itoa(x.Security), rep.State
+			if !rep.ScannedAt.IsZero() {
+				searched = fmtTime(&rep.ScannedAt)
+			}
+			scanErr = rep.ScanError
+		}
+		row := []string{strconv.FormatInt(x.ID, 10), x.Hostname, x.RealHostname, x.Customer, x.Site, x.OS, strconv.FormatBool(x.Online),
+			missing, security, strconv.FormatBool(x.Reboot), strconv.FormatBool(x.Failed), trimText(scanErr, 500), searched, state}
+		for i := range row {
+			row[i] = csvCell(row[i])
+		}
+		_ = c.Write(row)
+	}
+	c.Flush()
+	s.audit(r, "updates.export", "updates", "exported the update state of %d devices as CSV", len(pd.Rows))
 }
 
 // ---- policy

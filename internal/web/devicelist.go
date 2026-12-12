@@ -26,6 +26,7 @@ type deviceFilters struct {
 	Field      int64
 	FieldValue string
 	Tag        int64
+	Updates    string `json:",omitempty"` // missing, security, reboot, failed, stale (see updateFilters)
 }
 
 func (f deviceFilters) Any() bool { return f != deviceFilters{} }
@@ -59,7 +60,7 @@ func parseDeviceView(r *http.Request) deviceView {
 	return deviceView{Q: q, F: deviceFilters{
 		Customer: num("customer"), Status: oneOf(r.FormValue("status"), "online", "offline"), OS: oneOf(r.FormValue("os"), "windows", "linux"),
 		Alerts: r.FormValue("alerts") == "1", Vuln: oneOf(r.FormValue("vuln"), "critical", "high"), Policy: num("policy"),
-		Field: num("field"), FieldValue: fval, Tag: num("tag"),
+		Field: num("field"), FieldValue: fval, Tag: num("tag"), Updates: updateFilter(r.FormValue("updates")),
 	}}
 }
 
@@ -153,6 +154,20 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// The update state, only when the list is filtered by it.
+	var upd map[int64]patchFacts
+	if d.F.Updates != "" {
+		dps, err := s.store.PatchOverview(ctx, u)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		now := s.now()
+		upd = make(map[int64]patchFacts, len(dps))
+		for _, dp := range dps {
+			upd[dp.ID] = patchFactsOf(dp, now)
+		}
+	}
 	var pr *policyResolver
 	if d.F.Policy != 0 {
 		pr, _ = s.loadPolicies(ctx)
@@ -178,6 +193,15 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.Policy != 0 {
 			if pr == nil || !slices.ContainsFunc(pr.chain(x.ID), func(l *policyLevel) bool { return l.Policy.ID == f.Policy }) {
+				return false
+			}
+		}
+		if f.Updates != "" {
+			pf, ok := upd[x.ID]
+			if !ok {
+				pf = patchFacts{Stale: true} // no row: never reported
+			}
+			if !pf.matches(f.Updates) {
 				return false
 			}
 		}

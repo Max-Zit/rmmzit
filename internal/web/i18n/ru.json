@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Это изменит настройки удалённого рабочего стола или BitLocker, которые устройство получает из политик. Это может сделать только администратор.",
   "Throttle lifted.": "Ограничение снято.",
   "Throttled usernames": "Ограниченные имена пользователей",
-  "agent port": "порт агентов"
+  "agent port": "порт агентов",
+  "devices with missing security updates": "устройства без обновлений безопасности",
+  "devices whose search for updates failed": "устройства, на которых поиск обновлений завершился ошибкой",
+  "devices not searched for 7 days": "устройства без поиска обновлений 7 дней",
+  "Search failed": "Ошибка поиска",
+  "Not searched for 7 days": "Без поиска 7 дней",
+  "Show these devices in the device list": "Показать эти устройства в списке устройств"
 }

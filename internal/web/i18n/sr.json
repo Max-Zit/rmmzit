@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Ovo bi promenilo podešavanja udaljene radne površine ili BitLockera koja uređaj dobija iz svojih polisa. To može samo administrator.",
   "Throttle lifted.": "Ograničenje je uklonjeno.",
   "Throttled usernames": "Ograničena korisnička imena",
-  "agent port": "port agenata"
+  "agent port": "port agenata",
+  "devices with missing security updates": "uređaji kojima fale bezbednosna ažuriranja",
+  "devices whose search for updates failed": "uređaji na kojima pretraga ažuriranja nije uspela",
+  "devices not searched for 7 days": "uređaji koji 7 dana nisu tražili ažuriranja",
+  "Search failed": "Pretraga nije uspela",
+  "Not searched for 7 days": "Bez pretrage 7 dana",
+  "Show these devices in the device list": "Prikaži ove uređaje na listi uređaja"
 }

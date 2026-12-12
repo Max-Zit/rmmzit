@@ -1843,5 +1843,11 @@
   "This would change the remote desktop or BitLocker settings the device gets from its policies. Only an administrator can do that.": "Tím by se změnilo nastavení vzdálené plochy nebo BitLockeru, které zařízení získává ze svých zásad. To může jen správce.",
   "Throttle lifted.": "Omezení zrušeno.",
   "Throttled usernames": "Omezená uživatelská jména",
-  "agent port": "port agentů"
+  "agent port": "port agentů",
+  "devices with missing security updates": "zařízení s chybějícími bezpečnostními aktualizacemi",
+  "devices whose search for updates failed": "zařízení, u kterých selhalo hledání aktualizací",
+  "devices not searched for 7 days": "zařízení bez hledání aktualizací 7 dní",
+  "Search failed": "Hledání selhalo",
+  "Not searched for 7 days": "Bez hledání 7 dní",
+  "Show these devices in the device list": "Zobrazit tato zařízení v seznamu zařízení"
 }
