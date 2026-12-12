@@ -112,3 +112,51 @@ func TestTrustedProxy(t *testing.T) {
 		t.Fatalf("the loopback proxy itself: %d", r.code)
 	}
 }
+
+// nginx with only proxy_set_header X-Real-IP passes the client's own
+// X-Forwarded-For through (R1-4): with "X-Real-IP first" the client can no
+// longer claim an allowed address or a fresh one per request; nginx with
+// both headers keeps working, and the setting is off by default.
+func TestTrustedProxyRealIPFirst(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	save := func(kv ...string) resp {
+		return admin.post("/settings/network", append([]string{"mgmt_listen", ":8443", "agent_listen", ":8444",
+			"mgmt_allowed", "192.168.0.0/16\n203.0.113.0/24", "trusted_proxies", "10.0.0.5"}, kv...)...)
+	}
+	if r := save(); r.code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", r.code, r.body)
+	}
+	proxy := e.client("10.0.0.5")
+	claim := map[string]string{"X-Forwarded-For": "192.168.1.50", "X-Real-IP": "198.51.100.1"}
+	// Off (the default): X-Forwarded-For counts, as before.
+	if r := proxy.do(http.MethodGet, "/login", nil, claim); r.code != http.StatusOK {
+		t.Fatalf("default changed: %d", r.code)
+	}
+	// Switching it on through the proxy is refused when X-Real-IP would
+	// then name an address outside the allowed networks.
+	via := e.client("10.0.0.5")
+	via.cookies = admin.cookies
+	f := url.Values{"mgmt_listen": {":8443"}, "agent_listen": {":8444"}, "mgmt_allowed": {"192.168.0.0/16"}, "trusted_proxies": {"10.0.0.5"}, "prefer_real_ip": {"1"}}
+	if r := via.do(http.MethodPost, "/settings/network", f, map[string]string{"X-Forwarded-For": "192.168.1.10", "X-Real-IP": "203.0.113.9"}); r.code != http.StatusBadRequest || !strings.Contains(r.body, "203.0.113.9") {
+		t.Fatalf("a lock-out through X-Real-IP was saved: %d", r.code)
+	}
+	if r := save("prefer_real_ip", "1"); r.code != http.StatusSeeOther {
+		t.Fatalf("save X-Real-IP first: %d %s", r.code, r.body)
+	}
+	if !strings.Contains(admin.get("/settings/network").body, `name="prefer_real_ip" value="1" checked`) {
+		t.Fatal("the setting is not shown")
+	}
+	// The client's claim of a LAN address no longer lets it in.
+	if r := proxy.do(http.MethodGet, "/login", nil, claim); r.code != http.StatusForbidden {
+		t.Fatalf("a forged X-Forwarded-For still counted: %d", r.code)
+	}
+	// nginx with both headers ($proxy_add_x_forwarded_for and X-Real-IP).
+	if r := proxy.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "192.168.1.50, 203.0.113.9", "X-Real-IP": "203.0.113.9"}); r.code != http.StatusOK {
+		t.Fatalf("nginx with both headers: %d", r.code)
+	}
+	// Without X-Real-IP, X-Forwarded-For still names the client.
+	if r := proxy.do(http.MethodGet, "/login", nil, map[string]string{"X-Forwarded-For": "203.0.113.9"}); r.code != http.StatusOK {
+		t.Fatalf("X-Forwarded-For alone: %d", r.code)
+	}
+}

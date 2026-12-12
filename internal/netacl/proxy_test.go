@@ -107,6 +107,35 @@ func TestForwardedFor(t *testing.T) {
 			t.Errorf("%v %q: got %q, want %q", c.xff, c.real, got, c.want)
 		}
 	}
+	// Proxies that set X-Real-IP themselves (nginx with only
+	// proxy_set_header X-Real-IP $remote_addr passes the client's own
+	// X-Forwarded-For through): X-Real-IP wins when it is not a proxy.
+	tr.SetPreferRealIP(true)
+	for _, c := range []struct {
+		xff  []string
+		real string
+		want string
+	}{
+		{[]string{"192.168.1.5"}, "203.0.113.10", "203.0.113.10"},              // the client's own claim is not read
+		{[]string{"198.18.0.1, 203.0.113.10"}, "203.0.113.10", "203.0.113.10"}, // nginx with both headers
+		{[]string{"203.0.113.9, 10.0.0.7"}, "10.0.0.7", "203.0.113.9"},         // behind another proxy: X-Forwarded-For
+		{[]string{"203.0.113.9"}, "", "203.0.113.9"},                           // no X-Real-IP: as before
+		{nil, "127.0.0.1", "refused"},
+		{[]string{"203.0.113.9"}, "junk", "refused"},
+		{nil, "", ""},
+	} {
+		a, ok, err := ForwardedFor(tr, c.xff, c.real)
+		got := ""
+		switch {
+		case err != nil:
+			got = "refused"
+		case ok:
+			got = a.String()
+		}
+		if got != c.want {
+			t.Errorf("prefer X-Real-IP: %v %q: got %q, want %q", c.xff, c.real, got, c.want)
+		}
+	}
 	if err := CheckTrusted([]netip.Prefix{netip.MustParsePrefix("::/0")}); err == nil {
 		t.Fatal("::/0 accepted as a trusted proxy")
 	}

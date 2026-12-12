@@ -59,7 +59,7 @@ func (s *Server) handleNetworkSave(w http.ResponseWriter, r *http.Request) {
 	n := NetworkSettings{
 		MgmtListen: strings.TrimSpace(r.FormValue("mgmt_listen")), AgentListen: strings.TrimSpace(r.FormValue("agent_listen")),
 		MgmtAllowed: netacl.Split(r.FormValue("mgmt_allowed")), AgentAllowed: netacl.Split(r.FormValue("agent_allowed")), TrustedProxies: netacl.Split(r.FormValue("trusted_proxies")),
-		PublicAgentURL: strings.TrimRight(strings.TrimSpace(r.FormValue("public_agent_url")), "/"),
+		PublicAgentURL: strings.TrimRight(strings.TrimSpace(r.FormValue("public_agent_url")), "/"), PreferRealIP: r.FormValue("prefer_real_ip") == "1",
 	}
 	if err := n.Validate(); err != nil {
 		s.showNetwork(w, r, http.StatusBadRequest, n, err.Error())
@@ -78,6 +78,16 @@ func (s *Server) handleNetworkSave(w http.ResponseWriter, r *http.Request) {
 			"You reach the console through the proxy %s; without it in the trusted proxies, the proxy must be in the allowed networks, otherwise saving would lock you out.", p.String()))
 		return
 	}
+	// X-Real-IP first may name another address for this very request.
+	if p, ok := r.Context().Value(proxyPeerKey{}).(netip.Addr); ok && n.PreferRealIP && netacl.Contains(tp, p) {
+		t := netacl.NewTrusted(tp)
+		t.SetPreferRealIP(true)
+		if a, ok, err := netacl.ForwardedFor(t, r.Header.Values("X-Forwarded-For"), r.Header.Get("X-Real-IP")); err == nil && ok && !netacl.Contains(mg, a) {
+			s.showNetwork(w, r, http.StatusBadRequest, n, translate(s.lang(r, userFrom(r)),
+				"Your address %s is not in the list of networks allowed to reach the console; saving it would lock you out. Add it first.", a.String()))
+			return
+		}
+	}
 	if a, ok := netacl.AddrOf(r.RemoteAddr); ok && !a.IsLoopback() && !netacl.Contains(mg, a) {
 		s.showNetwork(w, r, http.StatusBadRequest, n, translate(s.lang(r, userFrom(r)),
 			"Your address %s is not in the list of networks allowed to reach the console; saving it would lock you out. Add it first.", a.String()))
@@ -88,8 +98,8 @@ func (s *Server) handleNetworkSave(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.audit(r, "settings.network", "settings", "console %s allowed %v; agents %s allowed %v; public agent URL %q; trusted proxies %v (was: console %s allowed %v; agents %s allowed %v; trusted proxies %v)",
-		n.MgmtListen, n.MgmtAllowed, n.AgentListen, n.AgentAllowed, n.PublicAgentURL, n.TrustedProxies, old.MgmtListen, old.MgmtAllowed, old.AgentListen, old.AgentAllowed, old.TrustedProxies)
+	s.audit(r, "settings.network", "settings", "console %s allowed %v; agents %s allowed %v; public agent URL %q; trusted proxies %v, X-Real-IP first %v (was: console %s allowed %v; agents %s allowed %v; trusted proxies %v, X-Real-IP first %v)",
+		n.MgmtListen, n.MgmtAllowed, n.AgentListen, n.AgentAllowed, n.PublicAgentURL, n.TrustedProxies, n.PreferRealIP, old.MgmtListen, old.MgmtAllowed, old.AgentListen, old.AgentAllowed, old.TrustedProxies, old.PreferRealIP)
 	msg := "Saved. The allowed networks apply immediately."
 	if s.RunningMgmt != "" && !s.ListenOverride && (n.MgmtListen != s.RunningMgmt || n.AgentListen != s.RunningAgent) {
 		msg = "Saved. The allowed networks apply immediately; restart the RMMZit service to use the new ports."

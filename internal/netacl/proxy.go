@@ -19,7 +19,15 @@ import (
 // address is taken (PROXY protocol, X-Forwarded-For). Empty: none.
 type Trusted struct {
 	p atomic.Pointer[[]netip.Prefix]
+	// realIP: the proxies set X-Real-IP themselves, so it names the client
+	// before X-Forwarded-For (which such a proxy may pass through as the
+	// client sent it).
+	realIP atomic.Bool
 }
+
+// SetPreferRealIP makes X-Real-IP win over X-Forwarded-For (only for
+// proxies that always set X-Real-IP from the address they see).
+func (t *Trusted) SetPreferRealIP(on bool) { t.realIP.Store(on) }
 
 // NewTrusted returns a list of trusted proxies.
 func NewTrusted(nets []netip.Prefix) *Trusted {
@@ -285,6 +293,9 @@ func (l *ProxyListener) Close() error {
 // proxies append to): trusted proxies are skipped and the first other
 // address is the client; what lies left of it is whatever the client sent
 // and is not read. Without X-Forwarded-For, X-Real-IP names the client.
+// With SetPreferRealIP, X-Real-IP names the client whenever it is sent
+// and is not itself a trusted proxy (a proxy behind another one); else
+// X-Forwarded-For is read as above.
 //
 // ok is false and err nil when the proxy's own address stays: no header,
 // or every hop is a trusted proxy. err is set when the headers cannot be
@@ -294,6 +305,20 @@ func (l *ProxyListener) Close() error {
 // request look like the server itself). The request is then refused,
 // never served as the proxy.
 func ForwardedFor(t *Trusted, xff []string, realIP string) (netip.Addr, bool, error) {
+	if t != nil && t.realIP.Load() {
+		if ri := strings.TrimSpace(realIP); ri != "" {
+			a, ok := AddrOf(ri)
+			if !ok {
+				return netip.Addr{}, false, errors.New("broken X-Real-IP entry")
+			}
+			if !t.Has(a) {
+				if c, ok := clientAddr(a); ok {
+					return c, true, nil
+				}
+				return netip.Addr{}, false, fmt.Errorf("forwarded client address %s is not a remote address", a)
+			}
+		}
+	}
 	var hops []string
 	for _, h := range xff {
 		for _, part := range strings.Split(h, ",") {

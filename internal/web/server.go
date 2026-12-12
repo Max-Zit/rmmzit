@@ -135,6 +135,7 @@ func New(ctx context.Context, st *store.Store, log *slog.Logger) (*Server, error
 	s.AgentACL = netacl.NewOptional(ag)
 	tp, _ := netacl.Parse(n.TrustedProxies)
 	s.Trusted = netacl.NewTrusted(tp)
+	s.Trusted.SetPreferRealIP(n.PreferRealIP)
 	return s, nil
 }
 
@@ -166,6 +167,9 @@ type NetworkSettings struct {
 	// is taken (PROXY protocol on both listeners, X-Forwarded-For and
 	// X-Real-IP on the console). Empty: none.
 	TrustedProxies []string `json:"trusted_proxies,omitempty"`
+	// PreferRealIP: the proxies set X-Real-IP themselves, so it wins over
+	// X-Forwarded-For (which they may pass through from the client).
+	PreferRealIP bool `json:"prefer_real_ip,omitempty"`
 }
 
 // defaultNetwork is used until the settings are saved (a fresh copy each
@@ -251,6 +255,7 @@ func (s *Server) SaveNetwork(ctx context.Context, n NetworkSettings) error {
 	s.AgentACL.SetOptional(ag)
 	tp, _ := netacl.Parse(n.TrustedProxies)
 	s.Trusted.Set(tp)
+	s.Trusted.SetPreferRealIP(n.PreferRealIP)
 	return nil
 }
 
