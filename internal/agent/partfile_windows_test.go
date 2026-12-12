@@ -55,6 +55,14 @@ func TestFileManagerRefusesJunctionInPath(t *testing.T) {
 	}
 }
 
+// A device name (NUL, CON …) is not read as a file.
+func TestReadRefusesDevice(t *testing.T) {
+	_, err := call(t, proto.KindFSRead, proto.FSRead{Path: filepath.Join(t.TempDir(), "NUL"), Length: 10})
+	if err == nil {
+		t.Fatal("a device was read")
+	}
+}
+
 // A junction in place of the part file is removed, not followed, and the
 // upload goes on.
 func TestUploadReplacesPartJunction(t *testing.T) {

@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -57,5 +59,28 @@ func TestUploadPartFileGuard(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(other); string(b) != "xyz" {
 		t.Fatalf("the swapped link's target was written: %q", b)
+	}
+}
+
+// Downloading a named pipe is refused at once instead of waiting forever
+// for a writer.
+func TestReadRefusesFIFO(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(p, 0o600); err != nil {
+		t.Skip(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		raw, _ := json.Marshal(proto.FSRead{Path: p, Length: 10})
+		_, err := fsRead(context.Background(), raw)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a pipe was read")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the download waits on the pipe")
 	}
 }

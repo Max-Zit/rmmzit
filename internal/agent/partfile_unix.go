@@ -40,6 +40,14 @@ func openPart(part string) (*os.File, error) {
 	return f, nil
 }
 
+// openRead opens a file for a download without blocking: opening a FIFO
+// (named pipe) would otherwise wait for a writer forever. Reads of regular
+// files are not affected by O_NONBLOCK; anything else is refused after
+// the open.
+func openRead(p string) (*os.File, error) {
+	return os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- the file manager reads files chosen by the technician
+}
+
 // finishPart moves the complete upload to its name.
 func finishPart(part, p string) error { return os.Rename(part, p) }
 

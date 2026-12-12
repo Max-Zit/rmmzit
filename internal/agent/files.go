@@ -136,7 +136,7 @@ func fsRead(ctx context.Context, raw json.RawMessage) (any, error) {
 	if a.Length <= 0 || a.Length > proto.FSChunk || a.Offset < 0 {
 		return nil, errors.New("bad read range")
 	}
-	f, err := os.Open(p) // #nosec G304 -- the file manager reads files chosen by the technician
+	f, err := openRead(p)
 	if err != nil {
 		return nil, friendly(err)
 	}
@@ -150,6 +150,10 @@ func fsRead(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	if st.IsDir() {
 		return nil, errors.New("this is a folder")
+	}
+	if !st.Mode().IsRegular() {
+		// A pipe or device could block the read for good.
+		return nil, errors.New("this is not a regular file")
 	}
 	buf := make([]byte, a.Length)
 	n, err := f.ReadAt(buf, a.Offset)

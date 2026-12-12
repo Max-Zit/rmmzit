@@ -114,6 +114,11 @@ func checkPart(r *os.Root, rel string, f *os.File) error {
 	return nil
 }
 
+// openRead opens a file for a download.
+func openRead(p string) (*os.File, error) {
+	return os.Open(p) // #nosec G304 -- the file manager reads files chosen by the technician
+}
+
 // finishPart moves the complete upload to its name.
 func finishPart(part, p string) error {
 	if !strings.EqualFold(filepath.VolumeName(part), filepath.VolumeName(p)) {
