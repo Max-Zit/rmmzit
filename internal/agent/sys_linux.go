@@ -61,9 +61,21 @@ func bootTime() time.Time {
 	return time.Time{}
 }
 
+// whoCmd and whoLimit: the command behind loggedOnUser and how long it may
+// take (tests replace them). It runs on every heartbeat, so a who that
+// hangs must not stop the agent's session (like #28).
+var (
+	whoCmd   = []string{"who"}
+	whoLimit = 5 * time.Second
+)
+
 // loggedOnUser is the first user with a session (who), or "".
 func loggedOnUser() string {
-	out, err := exec.Command("who").Output() // #nosec G204 -- fixed command
+	ctx, cancel := context.WithTimeout(context.Background(), whoLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, whoCmd[0], whoCmd[1:]...) // #nosec G204 -- fixed command
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
