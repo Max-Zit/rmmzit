@@ -101,9 +101,50 @@ func RunHelper(ctx context.Context, dir, session, technician, token string, o He
 		}
 	}
 	log.Info("remote desktop session started", "session", session, "technician", technician, "view_only", o.ViewOnly)
+	kctx, kcancel := context.WithCancel(ctx)
+	defer kcancel()
+	go keepAlive(kctx, ws, streamPingEvery, streamPingWait)
 	err = rd.Serve(ctx, ws, technician, o.Notice, o.Clipboard, o.ViewOnly, log)
 	log.Info("remote desktop session ended", "session", session, "err", err)
 	return err
+}
+
+// Session streams (remote desktop, terminal) are pinged like the agent's
+// channel: on a connection that died without a close (half-open TCP) Read
+// would never return, and the session (a SYSTEM or root shell) would stay.
+const (
+	streamPingEvery = 30 * time.Second
+	streamPingWait  = 30 * time.Second
+)
+
+// pinger is the part of a websocket keepAlive uses (tests fake it).
+type pinger interface {
+	Ping(ctx context.Context) error
+	CloseNow() error
+}
+
+// keepAlive pings ws until ctx ends; a missing pong closes the stream,
+// which ends its Read and so the session. Pongs are answered by the
+// session's own read loop.
+func keepAlive(ctx context.Context, ws pinger, every, wait time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pctx, cancel := context.WithTimeout(ctx, wait)
+		err := ws.Ping(pctx)
+		cancel()
+		if err != nil {
+			if ctx.Err() == nil {
+				_ = ws.CloseNow()
+			}
+			return
+		}
+	}
 }
 
 // dialStream connects a session stream to the server with this device's

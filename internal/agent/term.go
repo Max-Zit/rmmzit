@@ -61,6 +61,8 @@ func init() {
 func serveTerminal(ws *websocket.Conn, t terminal, session string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// A dead connection closes the stream; the read below then ends the shell.
+	go keepAlive(ctx, ws, streamPingEvery, streamPingWait)
 	exited := make(chan int, 1)
 	go func() { exited <- t.Wait() }()
 	// shell → browser
