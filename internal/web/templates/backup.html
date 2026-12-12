@@ -35,6 +35,7 @@
         <label>{{if .Data.HasPass}}{{.T "New passphrase"}}{{else}}{{.T "Passphrase"}}{{end}} <small>{{.T "optional"}}</small><input type="password" name="passphrase" autocomplete="new-password" minlength="12"></label>
         <label>{{.T "Repeat"}}<input type="password" name="passphrase2" autocomplete="new-password"></label>
       </div>
+      {{if .Data.HasPass}}<label>{{.T "Your password or a code from the app"}} <small>{{.T "only to change or remove the passphrase"}}</small><input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
     </fieldset>
 
     <fieldset class="box">
@@ -72,10 +73,11 @@
       <td>{{if .Encrypted}}<span title="{{$.T "encrypted"}}">{{template "icon" "lock"}}</span> {{end}}{{.Name}}</td>
       <td class="nowrap">{{$.Bytes .Size}}</td>
       <td class="hide-sm nowrap">{{$.Time .At}}</td>
-      <td class="actions nowrap"><a class="btn secondary sm" href="/settings/backup/file/{{.Name}}">{{template "icon" "download"}}{{$.T "Download"}}</a>
+      <td class="actions nowrap"><form method="post" action="/settings/backup/file/{{.Name}}" class="inline">{{template "confirmfield" $}}<button class="secondary sm">{{template "icon" "download"}}{{$.T "Download"}}</button></form>
         <form method="post" action="/settings/backup/delete" class="inline" data-confirm="{{$.T "Delete this backup?"}}"><input type="hidden" name="name" value="{{.Name}}"><button class="ghost sm">{{template "icon" "trash"}}{{$.T "Delete"}}</button></form></td>
     </tr>{{end}}</tbody>
   </table></div>
+  <p class="small muted">{{.T "A download needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log."}}</p>
   {{else}}<p class="muted">{{.T "No backups yet."}}</p>{{end}}
 </section>
 

@@ -258,10 +258,15 @@ func (s *Server) handleBitLockerReveal(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if _, err := s.store.CheckPassword(r.Context(), u.Username, r.FormValue("password")); err != nil {
-		s.guard.fail(r.Context(), clientIP(r), u.Username, "password for a BitLocker recovery key")
-		s.auditAs(r, u.Username, "bitlocker.reveal", deviceTarget(d), "refused: wrong password for the recovery key of %s on %s", k.Volume, d.Hostname)
-		s.redirect(w, r, back, "The password is wrong.")
+	// The password, or a code for accounts that sign in through a
+	// directory (they have no password here).
+	if !s.stepUp(w, r, "password for a BitLocker recovery key", errWrongConfirm, func() (stepResult, error) {
+		res, err := s.checkConfirm(r, u, r.FormValue("password"))
+		if err == nil && res == stepWrong {
+			s.auditAs(r, u.Username, "bitlocker.reveal", deviceTarget(d), "refused: wrong password or code for the recovery key of %s on %s", k.Volume, d.Hostname)
+		}
+		return res, err
+	}, func(err error) { s.redirectErr(w, r, back, err) }) {
 		return
 	}
 	key, err := s.store.OpenSecret(sealBitLocker, k.Sealed)

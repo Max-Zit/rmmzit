@@ -325,6 +325,16 @@ func (s *Server) handleBackupSave(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, back, uiErr("Keep 1–90 backups."))
 		return
 	}
+	// Removing or changing the passphrase needs the password or a code:
+	// the next backup would leave with the keys of every stored secret.
+	if b.Passphrase != "" && (r.FormValue("passphrase_clear") == "1" || r.FormValue("passphrase") != "") {
+		u := userFrom(r)
+		if !s.stepUp(w, r, "backup passphrase", errWrongConfirm,
+			func() (stepResult, error) { return s.checkConfirm(r, u, r.FormValue("confirm")) },
+			func(err error) { s.redirectErr(w, r, back, err) }) {
+			return
+		}
+	}
 	switch p := r.FormValue("passphrase"); {
 	case r.FormValue("passphrase_clear") == "1":
 		b.Passphrase = ""
@@ -447,10 +457,18 @@ func (s *Server) backupByName(name string) *backupFile {
 	return nil
 }
 
+// handleBackupDownload hands out a backup (the database and the secret
+// key) after the password or a code is confirmed.
 func (s *Server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 	f := s.backupByName(r.PathValue("name"))
 	if f == nil {
 		s.notFound(w, r)
+		return
+	}
+	u := userFrom(r)
+	if !s.stepUp(w, r, "backup download", errWrongConfirm,
+		func() (stepResult, error) { return s.checkConfirm(r, u, r.FormValue("password")) },
+		func(err error) { s.redirectErr(w, r, "/settings/backup", err) }) {
 		return
 	}
 	file, err := os.Open(filepath.Join(s.backupDir(), f.Name)) // #nosec G304 -- a name from our own list

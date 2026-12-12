@@ -1,0 +1,164 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/max-zit/rmmzit/internal/auth"
+	"github.com/max-zit/rmmzit/internal/store"
+)
+
+// Step-up: a signed-in user confirms a sensitive action (an API token, new
+// recovery codes, a password change, a BitLocker key, the console backup)
+// with the password or a code again. The sign-in protection applies: a
+// blocked address or a throttled user cannot try, every wrong answer
+// counts against the address and the user, and stepUpMax wrong answers end
+// the session, so a stolen session cookie is not enough to guess a code.
+
+// stepUpMax wrong answers in one session end it.
+const stepUpMax = 5
+
+// stepUpFresh: an account that has neither a password nor a code here
+// (single sign-on without RMMZit's own second factor) confirms by a
+// sign-in this recent; directory accounts also need it for API tokens.
+const stepUpFresh = 15 * time.Minute
+
+var (
+	errStepUpBlocked = uiErr("Too many failed attempts. Try again later.")
+	errSignInAgain   = uiErr("Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.")
+	errWrongCode     = uiErr("The code is wrong or was already used.")
+	errWrongPassword = uiErr("The current password is wrong.")
+	errWrongConfirm  = uiErr("The password or code is wrong.")
+)
+
+type stepResult int
+
+const (
+	stepWrong       stepResult = iota // counted as a failure
+	stepRight                         // the action may go on
+	stepSignInAgain                   // nothing to check here: a fresh sign-in is needed (not counted)
+)
+
+// stepUp runs check under the sign-in protection and reports whether the
+// action may go on. Otherwise the request is answered: fail shows the
+// reason, or the session has ended and the browser goes to the sign-in.
+// wrong is the message for a wrong answer; reason names it in the log.
+func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, wrong error, check func() (stepResult, error), fail func(error)) bool {
+	ctx := r.Context()
+	u, x := userFrom(r), sessionFrom(r)
+	ip := clientIP(r)
+	if !s.guard.blocked(ctx, ip).IsZero() || s.guard.userThrottled(ip, u.Username, s.knownBrowser(r, u.Username)) {
+		fail(errStepUpBlocked)
+		return false
+	}
+	res, err := check()
+	if err != nil {
+		s.serverError(w, r, err)
+		return false
+	}
+	switch res {
+	case stepRight:
+		s.guard.stepClear(x.Hash)
+		return true
+	case stepSignInAgain:
+		fail(errSignInAgain)
+		return false
+	}
+	s.guard.fail(ctx, ip, u.Username, reason)
+	if s.guard.stepFail(x.Hash) >= stepUpMax {
+		_ = s.store.DeleteSession(ctx, x.Hash)
+		s.guard.stepClear(x.Hash)
+		s.audit(r, "session.end", "user:"+u.Username, "session ended after %d wrong confirmations (%s)", stepUpMax, reason)
+		s.clearSessionCookie(w, r)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return false
+	}
+	fail(wrong)
+	return false
+}
+
+// stepFail counts a wrong step-up answer of a session and returns the
+// count; stepClear forgets them (a right answer, or the session ended).
+func (g *loginGuard) stepFail(session string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.steps[session] = append(g.steps[session], g.now())
+	return len(g.steps[session])
+}
+
+func (g *loginGuard) stepClear(session string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.steps, session)
+}
+
+// freshSignIn: the session was signed in within stepUpFresh.
+func (s *Server) freshSignIn(r *http.Request) bool {
+	x := sessionFrom(r)
+	return x != nil && s.now().Sub(x.CreatedAt) < stepUpFresh
+}
+
+// checkCode verifies an authenticator code (once per 30 s step).
+func (s *Server) checkCode(r *http.Request, u *store.User, code string) (stepResult, error) {
+	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
+	if err != nil {
+		return stepWrong, err
+	}
+	if !tf.Enabled {
+		return stepWrong, nil
+	}
+	step, ok := auth.TOTPVerify(tf.Secret, code, s.now(), tf.LastStep)
+	if ok {
+		ok, _ = s.store.UseTOTPStep(r.Context(), u.ID, step)
+	}
+	if !ok {
+		return stepWrong, nil
+	}
+	return stepRight, nil
+}
+
+// checkPassword verifies the password of a local account.
+func (s *Server) checkPassword(r *http.Request, u *store.User, password string) (stepResult, error) {
+	if _, err := s.store.CheckPassword(r.Context(), u.Username, password); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return stepWrong, nil
+		}
+		return stepWrong, err
+	}
+	return stepRight, nil
+}
+
+// isCode: six digits (spaces allowed), the form of an authenticator code;
+// no password can look like this (they are longer).
+func isCode(v string) bool {
+	v = strings.ReplaceAll(strings.TrimSpace(v), " ", "")
+	if len(v) != 6 {
+		return false
+	}
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// checkConfirm verifies the answer to "your password or a code": a code
+// for accounts with RMMZit's second factor, the password for local
+// accounts. Directory accounts have no password here; one without a
+// second factor (single sign-on) confirms with a recent sign-in.
+func (s *Server) checkConfirm(r *http.Request, u *store.User, answer string) (stepResult, error) {
+	switch {
+	case u.TOTPEnabled && isCode(answer):
+		return s.checkCode(r, u, answer)
+	case u.Source == "local":
+		return s.checkPassword(r, u, answer)
+	case u.TOTPEnabled:
+		return stepWrong, nil
+	case s.freshSignIn(r):
+		return stepRight, nil
+	}
+	return stepSignInAgain, nil
+}

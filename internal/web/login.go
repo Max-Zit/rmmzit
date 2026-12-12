@@ -526,6 +526,7 @@ type loginGuard struct {
 	mu    sync.Mutex
 	ips   map[string][]time.Time
 	users map[string][]time.Time
+	steps map[string][]time.Time // wrong step-up answers per session (stepup.go)
 	swept time.Time
 }
 
@@ -539,7 +540,7 @@ const (
 )
 
 func newLoginGuard(st *store.Store, now func() time.Time) *loginGuard {
-	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}}
+	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}, steps: map[string][]time.Time{}}
 }
 
 func (g *loginGuard) settings(ctx context.Context) SecuritySettings {
@@ -597,6 +598,12 @@ func (g *loginGuard) sweep(since time.Time) {
 			} else {
 				m[k] = v
 			}
+		}
+	}
+	// Step-up counts last as long as a session may.
+	for k, v := range g.steps {
+		if len(v) == 0 || g.now().Sub(v[len(v)-1]) > maxBlock {
+			delete(g.steps, k)
 		}
 	}
 }

@@ -58,12 +58,24 @@ func TestConsoleBackup(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("kept %v", list)
 	}
-	r := admin.get("/settings/backup/file/" + list[0])
+	// A download needs the password (R1-5).
+	if r := admin.get("/settings/backup/file/" + list[0]); r.code == 200 {
+		t.Fatal("a backup was served without the password")
+	}
+	if r := admin.post("/settings/backup/file/"+list[0], "password", "wrong password!!"); r.code != 303 {
+		t.Fatalf("download with a wrong password: %d", r.code)
+	}
+	r := admin.post("/settings/backup/file/"+list[0], "password", "admin password 123")
 	if r.code != 200 || bytes.Contains([]byte(r.body), []byte("AGENT KEY")) {
 		t.Fatalf("download %d, encrypted %v", r.code, !strings.Contains(r.body, "AGENT KEY"))
 	}
-	if admin.get("/settings/backup/file/..%2Fsecret.key").code != 404 {
+	if admin.post("/settings/backup/file/..%2Fsecret.key", "password", "admin password 123").code != 404 {
 		t.Fatal("a name outside the list was served")
+	}
+	// Removing the passphrase needs the password too.
+	admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase_clear", "1", "confirm", "wrong password!!")
+	if !strings.Contains(admin.get("/settings/backup").body, "Backups are encrypted.") {
+		t.Fatal("the passphrase was removed without the password")
 	}
 	if _, err := backup.Inspect(strings.NewReader(r.body), "wrong passphrase"); !errors.Is(err, backup.ErrPassphrase) {
 		t.Fatalf("wrong passphrase: %v", err)

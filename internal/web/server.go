@@ -515,7 +515,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /settings/backup/run", s.handleBackupRun)
 	admin("POST /settings/backup/test", s.handleBackupTest)
 	admin("POST /settings/backup/delete", s.handleBackupDelete)
-	admin("GET /settings/backup/file/{name}", s.handleBackupDownload)
+	admin("POST /settings/backup/file/{name}", s.handleBackupDownload)
 	admin("GET /settings/reports", s.handleReportSettings)
 	admin("POST /settings/reports", s.handleReportSettingsSave)
 	admin("POST /settings/reports/send", s.handleReportSend)

@@ -226,15 +226,19 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, status int,
 	s.render(w, r, status, "account", p)
 }
 
+// accountFail shows a refused step-up on the account page.
+func (s *Server) accountFail(w http.ResponseWriter, r *http.Request) func(error) {
+	return func(err error) { s.showAccount(w, r, http.StatusBadRequest, &accountData{}, err.Error()) }
+}
+
 func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	if u.Source != "local" {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "This account signs in through its directory; its password is changed there.")
 		return
 	}
-	if _, err := s.store.CheckPassword(r.Context(), u.Username, r.FormValue("current")); err != nil {
-		s.guard.fail(r.Context(), clientIP(r), u.Username, "password change")
-		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "The current password is wrong.")
+	if !s.stepUp(w, r, "password change", errWrongPassword,
+		func() (stepResult, error) { return s.checkPassword(r, u, r.FormValue("current")) }, s.accountFail(w, r)) {
 		return
 	}
 	if r.FormValue("password") != r.FormValue("password2") {
@@ -257,18 +261,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 // authenticator code, so a forgotten open browser is not enough.
 func (s *Server) handleAccountRecovery(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	step, ok := auth.TOTPVerify(tf.Secret, r.FormValue("code"), s.now(), tf.LastStep)
-	if ok {
-		ok, _ = s.store.UseTOTPStep(r.Context(), u.ID, step)
-	}
-	if !ok {
-		s.guard.fail(r.Context(), clientIP(r), u.Username, "recovery codes")
-		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "The code is wrong or was already used.")
+	if !s.stepUp(w, r, "recovery codes", errWrongCode,
+		func() (stepResult, error) { return s.checkCode(r, u, r.FormValue("code")) }, s.accountFail(w, r)) {
 		return
 	}
 	plain, hashed := auth.NewRecoveryCodes()
@@ -310,21 +304,13 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	// A token outlives the session, so it needs the second factor again
 	// (accounts that sign in without one here, e.g. single sign-on, skip it).
-	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
-	if err != nil {
-		s.serverError(w, r, err)
+	if !s.stepUp(w, r, "API token", errWrongCode, func() (stepResult, error) {
+		if !u.TOTPEnabled {
+			return stepRight, nil
+		}
+		return s.checkCode(r, u, r.FormValue("code"))
+	}, s.accountFail(w, r)) {
 		return
-	}
-	if tf.Enabled {
-		step, ok := auth.TOTPVerify(tf.Secret, r.FormValue("code"), s.now(), tf.LastStep)
-		if ok {
-			ok, _ = s.store.UseTOTPStep(r.Context(), u.ID, step)
-		}
-		if !ok {
-			s.guard.fail(r.Context(), clientIP(r), u.Username, "API token")
-			s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "The code is wrong or was already used.")
-			return
-		}
 	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
 	secret, t, err := s.store.CreateAPIToken(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days)
