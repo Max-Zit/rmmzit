@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -49,5 +50,28 @@ func TestInventoryWithNUL(t *testing.T) {
 	got, err := st.Device(ctx, d.ID)
 	if err != nil || got.Inventory == nil || len(got.Inventory.Software) != 2 || got.Inventory.Software[0].Name != "Tool" {
 		t.Fatalf("stored inventory %+v %v", got, err)
+	}
+}
+
+// A heartbeat's disks reach the store each drive name once (clipped as the
+// disk history keeps it) and with sizes PostgreSQL can hold.
+func TestCleanDisks(t *testing.T) {
+	long := strings.Repeat("d", 150)
+	raw := `{"t":"heartbeat","d":{"metrics":{"disks":[{"drive":"/","size":10,"free":5},{"drive":"/","size":20,"free":6},` +
+		`{"drive":"` + long + `x","size":18446744073709551615,"free":18446744073709551615},{"drive":"` + long + `y","size":1,"free":1}]}}}`
+	var env proto.Envelope
+	if err := json.Unmarshal([]byte(raw), &env); err != nil {
+		t.Fatal(err)
+	}
+	m, err := decodeAgentMessage(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := m.Heartbeat.Metrics.Disks
+	if len(ds) != 2 || ds[0].Drive != "/" || ds[0].Size != 10 || len(ds[1].Drive) != maxDriveName {
+		t.Fatalf("disks %+v", ds)
+	}
+	if ds[1].Size != math.MaxInt64 || ds[1].Free != math.MaxInt64 {
+		t.Fatalf("sizes not clamped: %+v", ds[1])
 	}
 }

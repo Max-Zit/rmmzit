@@ -129,7 +129,8 @@ func meminfo() (total, avail uint64) {
 
 var realFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true, "vfat": true, "f2fs": true, "jfs": true, "reiserfs": true, "ntfs": true, "ntfs3": true, "exfat": true}
 
-// disks lists mounted real file systems (each device once).
+// disks lists mounted real file systems, each device and each mount point
+// once (the console keeps one entry per drive name).
 func disks() []proto.Disk {
 	f, err := os.Open("/proc/mounts")
 	if err != nil {
@@ -141,14 +142,14 @@ func disks() []proto.Disk {
 	s := bufio.NewScanner(f)
 	for s.Scan() {
 		fl := strings.Fields(s.Text())
-		if len(fl) < 3 || !realFS[fl[2]] || seen[fl[0]] || strings.HasPrefix(fl[1], "/snap/") || strings.HasPrefix(fl[1], "/boot/efi") {
+		if len(fl) < 3 || !realFS[fl[2]] || seen[fl[0]] || seen["mount:"+fl[1]] || strings.HasPrefix(fl[1], "/snap/") || strings.HasPrefix(fl[1], "/boot/efi") {
 			continue
 		}
 		var st syscall.Statfs_t
 		if syscall.Statfs(fl[1], &st) != nil || st.Blocks == 0 {
 			continue
 		}
-		seen[fl[0]] = true
+		seen[fl[0]], seen["mount:"+fl[1]] = true, true
 		bs := uint64(st.Bsize) // #nosec G115 -- block size is positive
 		out = append(out, proto.Disk{Drive: fl[1], Label: fl[0], FS: fl[2], Size: st.Blocks * bs, Free: st.Bavail * bs})
 	}

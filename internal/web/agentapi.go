@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"sync"
@@ -377,9 +378,7 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 		m.Heartbeat = new(proto.Heartbeat)
 		if err = json.Unmarshal(env.Data, m.Heartbeat); err == nil && m.Heartbeat.Metrics != nil {
 			mt := m.Heartbeat.Metrics
-			if len(mt.Disks) > maxAgentDisks {
-				mt.Disks = mt.Disks[:maxAgentDisks]
-			}
+			mt.Disks = cleanDisks(mt.Disks)
 			if len(mt.StoppedAuto) > maxStoppedAuto {
 				mt.StoppedAuto = mt.StoppedAuto[:maxStoppedAuto]
 			}
@@ -399,6 +398,31 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 		return m, errors.New("unknown message type " + strconv.Quote(env.Type))
 	}
 	return m, err
+}
+
+// maxDriveName is the length of a drive name the disk history keeps.
+const maxDriveName = 100
+
+// cleanDisks keeps up to maxAgentDisks drives, each name once (clipped as
+// the disk history stores it), with sizes the database can hold.
+func cleanDisks(in []proto.Disk) []proto.Disk {
+	out := in[:0]
+	seen := map[string]bool{}
+	for _, x := range in {
+		if len(out) == maxAgentDisks {
+			break
+		}
+		if r := []rune(x.Drive); len(r) > maxDriveName {
+			x.Drive = string(r[:maxDriveName])
+		}
+		if seen[x.Drive] {
+			continue
+		}
+		seen[x.Drive] = true
+		x.Size, x.Free = min(x.Size, math.MaxInt64), min(x.Free, math.MaxInt64)
+		out = append(out, x)
+	}
+	return out
 }
 
 func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device, ip string, env proto.Envelope) error {

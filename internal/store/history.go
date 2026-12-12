@@ -18,10 +18,18 @@ func (s *Store) RollupMetrics(ctx context.Context, from time.Time) error {
 			mem_max=excluded.mem_max, rx=excluded.rx, tx=excluded.tx, samples=excluded.samples`, from); err != nil {
 		return err
 	}
+	// One row per drive name (a device may list a drive twice), and sizes
+	// beyond bigint clamped: one odd device must not stop the history of
+	// all others.
 	_, err := s.db.Exec(ctx, `INSERT INTO device_disk_hourly (device_id, hour, drive, size, free)
-		SELECT d.id, date_trunc('hour', $1::timestamptz), left(x->>'drive', 100), (x->>'size')::bigint, (x->>'free')::bigint
-		FROM devices d, jsonb_array_elements(CASE WHEN jsonb_typeof(d.metrics->'disks')='array' THEN d.metrics->'disks' ELSE '[]'::jsonb END) x
-		WHERE d.metrics_at > $1::timestamptz - interval '15 minutes' AND (x->>'size')::bigint > 0 AND x->>'drive' <> ''
+		SELECT DISTINCT ON (id, drive) id, date_trunc('hour', $1::timestamptz), drive,
+			least(size, 9223372036854775807)::bigint, least(free, 9223372036854775807)::bigint
+		FROM (SELECT d.id, left(x->>'drive', 100) AS drive,
+				CASE WHEN jsonb_typeof(x->'size')='number' THEN (x->>'size')::numeric END AS size,
+				CASE WHEN jsonb_typeof(x->'free')='number' THEN (x->>'free')::numeric END AS free
+			FROM devices d, jsonb_array_elements(CASE WHEN jsonb_typeof(d.metrics->'disks')='array' THEN d.metrics->'disks' ELSE '[]'::jsonb END) x
+			WHERE d.metrics_at > $1::timestamptz - interval '15 minutes') y
+		WHERE size > 0 AND free >= 0 AND drive <> ''
 		ON CONFLICT (device_id, drive, hour) DO UPDATE SET size=excluded.size, free=excluded.free`, now)
 	return err
 }
