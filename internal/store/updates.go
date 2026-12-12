@@ -11,9 +11,12 @@ type Seen struct {
 	Version string
 }
 
-// FirstSeen records the items of a source that are new and returns when each
-// was first seen (key: ID + "\x00" + Version).
-func (s *Store) FirstSeen(ctx context.Context, source string, items []Seen) (map[string]time.Time, error) {
+// FirstSeen records the items a device reports for a source and returns
+// when each was first seen, for that device's update ring (key: ID + "\x00"
+// + Version): the device that reported an item first gets its own time,
+// every other device the time a second device reported it. So one agent
+// reporting a version early cannot shorten the ring of the others.
+func (s *Store) FirstSeen(ctx context.Context, source string, deviceID int64, items []Seen) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
 	if len(items) == 0 {
 		return out, nil
@@ -22,12 +25,18 @@ func (s *Store) FirstSeen(ctx context.Context, source string, items []Seen) (map
 	for i, x := range items {
 		ids[i], versions[i] = x.ID, x.Version
 	}
-	if _, err := s.db.Exec(ctx, `INSERT INTO update_first_seen(source, id, version, first_seen)
-		SELECT $1, i, v, $4 FROM unnest($2::text[], $3::text[]) AS t(i, v) ON CONFLICT DO NOTHING`, source, ids, versions, s.now()); err != nil {
+	now := s.now()
+	// last_seen is written at most hourly per item.
+	if _, err := s.db.Exec(ctx, `INSERT INTO update_first_seen AS f (source, id, version, first_seen, reporter, last_seen)
+		SELECT DISTINCT $1, i, v, $4::timestamptz, $5::bigint, $4::timestamptz FROM unnest($2::text[], $3::text[]) AS t(i, v)
+		ON CONFLICT (source, id, version) DO UPDATE SET last_seen = excluded.last_seen,
+			confirmed_at = COALESCE(f.confirmed_at, CASE WHEN f.reporter IS DISTINCT FROM excluded.reporter THEN excluded.last_seen END)
+		WHERE f.last_seen < excluded.last_seen - interval '1 hour' OR (f.confirmed_at IS NULL AND f.reporter IS DISTINCT FROM excluded.reporter)`,
+		source, ids, versions, now, deviceID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT f.id, f.version, f.first_seen FROM update_first_seen f
-		JOIN unnest($2::text[], $3::text[]) AS t(i, v) ON f.id=t.i AND f.version=t.v WHERE f.source=$1`, source, ids, versions)
+	rows, err := s.db.Query(ctx, `SELECT f.id, f.version, CASE WHEN f.reporter=$4 THEN f.first_seen ELSE COALESCE(f.confirmed_at, $5) END FROM update_first_seen f
+		JOIN unnest($2::text[], $3::text[]) AS t(i, v) ON f.id=t.i AND f.version=t.v WHERE f.source=$1`, source, ids, versions, deviceID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -41,6 +50,13 @@ func (s *Store) FirstSeen(ctx context.Context, source string, items []Seen) (map
 		out[id+"\x00"+v] = t
 	}
 	return out, rows.Err()
+}
+
+// PurgeFirstSeen deletes the update ring items no device reported for
+// keep (agents could otherwise fill the table with made-up ones).
+func (s *Store) PurgeFirstSeen(ctx context.Context, keep time.Duration) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM update_first_seen WHERE last_seen < $1`, s.now().Add(-keep))
+	return err
 }
 
 // RestartRequest is a restart a policy asks for.

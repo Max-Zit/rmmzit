@@ -83,6 +83,10 @@ func (s *Server) RunMetricHistory(ctx context.Context) {
 		if err := s.store.PurgeHistory(ctx, historyKeep); err != nil {
 			s.log.Warn("cannot purge old metric history", "err", err)
 		}
+		// Far longer than the longest update ring (60 days).
+		if err := s.store.PurgeFirstSeen(ctx, 120*24*time.Hour); err != nil {
+			s.log.Warn("cannot purge old update ring items", "err", err)
+		}
 	}
 	if due {
 		s.updateForecasts(ctx)

@@ -59,6 +59,10 @@ func TestUpdateRing(t *testing.T) {
 	if got := (PatchPolicy{Mode: PatchAutoAll}).pick(r, seen, now); len(got) != 3 {
 		t.Fatalf("without a ring: %v", got)
 	}
+	r.Updates = append(r.Updates, proto.PatchUpdate{ID: "-bad id", Categories: []string{"Security Updates"}})
+	if got := (PatchPolicy{Mode: PatchAutoAll}).pick(r, seen, now); len(got) != 3 {
+		t.Fatalf("an invalid update ID was picked: %v", got)
+	}
 	if !ringWaits(now, 1, now) || ringWaits(time.Time{}, 1, now) || ringWaits(now, 0, now) {
 		t.Fatal("ringWaits")
 	}

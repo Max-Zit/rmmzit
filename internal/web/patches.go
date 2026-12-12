@@ -71,7 +71,7 @@ func (p PatchPolicy) pick(r *proto.PatchReport, seen map[string]time.Time, now t
 	var ids []string
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		if u.Upgrade() || (p.Mode == PatchAutoSecurity && !u.Security()) {
+		if u.Upgrade() || (p.Mode == PatchAutoSecurity && !u.Security()) || !proto.ValidUpdateID(u.ID) {
 			continue
 		}
 		if !u.Definitions() && ringWaits(seen[u.ID+"\x00"], p.DelayDays, now) {
@@ -300,7 +300,7 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 			(dp.AutoInstallOn != nil && dp.AutoInstallOn.Format("2006-01-02") == today.Format("2006-01-02")) {
 			continue
 		}
-		ids := p.pick(rep, s.windowsUpdatesSeen(ctx, rep), s.now())
+		ids := p.pick(rep, s.windowsUpdatesSeen(ctx, dp.ID, rep), s.now())
 		if err := s.store.MarkAutoInstall(ctx, dp.ID, today); err != nil {
 			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 			continue

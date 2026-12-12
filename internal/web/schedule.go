@@ -125,12 +125,14 @@ func ringWaits(first time.Time, delayDays int, now time.Time) bool {
 
 // windowsUpdatesSeen records the updates of a report and returns when each
 // was first seen.
-func (s *Server) windowsUpdatesSeen(ctx context.Context, r *proto.PatchReport) map[string]time.Time {
+func (s *Server) windowsUpdatesSeen(ctx context.Context, deviceID int64, r *proto.PatchReport) map[string]time.Time {
 	items := make([]store.Seen, 0, len(r.Updates))
 	for _, u := range r.Updates {
-		items = append(items, store.Seen{ID: u.ID})
+		if proto.ValidUpdateID(u.ID) {
+			items = append(items, store.Seen{ID: u.ID})
+		}
 	}
-	seen, err := s.store.FirstSeen(ctx, "wu", items)
+	seen, err := s.store.FirstSeen(ctx, "wu", deviceID, items)
 	if err != nil {
 		s.log.Warn("update rings: cannot record updates", "err", err)
 	}
@@ -168,6 +170,9 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 	}
 }
 
+// maxSeenVersion is the longest program version an update ring records.
+const maxSeenVersion = 100
+
 // appsUpdateTask updates the programs with newer versions.
 type appsUpdateTask struct {
 	Winget    bool     `json:"winget"`
@@ -199,11 +204,20 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 		if err := s.call(ctx, d.ID, t.CreatedBy, kind, list(""), &res, 10*time.Minute); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		valid := func(p proto.WingetPackage) bool {
+			ok := proto.ValidWingetID(p.ID)
+			if name == "choco" {
+				ok = proto.ValidChocoID(p.ID)
+			}
+			return ok && len(p.Available) <= maxSeenVersion
+		}
 		items := make([]store.Seen, 0, len(res.Packages))
 		for _, p := range res.Packages {
-			items = append(items, store.Seen{ID: p.ID, Version: p.Available})
+			if valid(p) {
+				items = append(items, store.Seen{ID: p.ID, Version: p.Available})
+			}
 		}
-		seen, err := s.store.FirstSeen(ctx, name, items)
+		seen, err := s.store.FirstSeen(ctx, name, d.ID, items)
 		if err != nil {
 			return err
 		}
@@ -212,6 +226,10 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 				return ctx.Err()
 			}
 			if excluded(a.Exclude, p) {
+				continue
+			}
+			if !valid(p) {
+				skipped++ // the agent would refuse it
 				continue
 			}
 			if unknownVersion(p.Version) {
