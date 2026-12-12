@@ -5,15 +5,15 @@ Its programs contain the following components under their own licenses, all comp
 
 | Component | Version | License |
 |---|---|---|
-| Go standard library and runtime | go1.27.4 | BSD-3-Clause |
+| Go standard library and runtime | go1.27.5 | BSD-3-Clause |
 | github.com/Azure/go-ntlmssp | v0.1.1 | MIT |
 | github.com/beevik/etree | v1.8.1 | BSD-2-Clause |
-| github.com/coder/websocket | v1.8.15 | ISC |
-| github.com/coreos/go-oidc/v3 | v3.21.0 | Apache-2.0 |
+| github.com/coder/websocket | v1.8.16 | ISC |
+| github.com/coreos/go-oidc/v3 | v3.22.0 | Apache-2.0 |
 | github.com/crewjam/saml | v0.6.3 | BSD-2-Clause |
 | github.com/fergusstrange/embedded-postgres | v1.34.0 | MIT |
 | github.com/go-asn1-ber/asn1-ber | v1.5.8 | MIT |
-| github.com/go-jose/go-jose/v4 | v4.1.6 | Apache-2.0 |
+| github.com/go-jose/go-jose/v4 | v4.1.8 | Apache-2.0 |
 | github.com/go-ldap/ldap/v3 | v3.4.15 | MIT |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT |
@@ -27,10 +27,10 @@ Its programs contain the following components under their own licenses, all comp
 | github.com/lib/pq | v1.10.9 | MIT |
 | github.com/russellhaering/goxmldsig | v1.6.1 | Apache-2.0 |
 | github.com/xi2/xz | v0.0.0-20171230120015-48954b6210f8 | Public domain |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
 | golang.org/x/oauth2 | v0.38.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
-| golang.org/x/sys | v0.50.0 | BSD-3-Clause |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause |
 | golang.org/x/text | v0.44.0 | BSD-3-Clause |
 | rsc.io/qr | v0.2.0 | BSD-3-Clause |
 
@@ -128,7 +128,7 @@ OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## github.com/coder/websocket v1.8.15 (ISC)
+## github.com/coder/websocket v1.8.16 (ISC)
 
 ```
 Copyright (c) 2025 Coder
@@ -146,7 +146,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## github.com/coreos/go-oidc/v3 v3.21.0 (Apache-2.0)
+## github.com/coreos/go-oidc/v3 v3.22.0 (Apache-2.0)
 
 ```
 Apache License
@@ -443,7 +443,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/go-jose/go-jose/v4 v4.1.6 (Apache-2.0)
+## github.com/go-jose/go-jose/v4 v4.1.8 (Apache-2.0)
 
 ```
 Apache License
@@ -1355,7 +1355,7 @@ Licensing of github.com/xi2/xz
     This software is provided "as is", without any warranty.
 ```
 
-## golang.org/x/crypto v0.59.0 (BSD-3-Clause)
+## golang.org/x/crypto v0.60.0 (BSD-3-Clause)
 
 ```
 Copyright 2009 The Go Authors.
@@ -1451,7 +1451,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/sys v0.50.0 (BSD-3-Clause)
+## golang.org/x/sys v0.51.0 (BSD-3-Clause)
 
 ```
 Copyright 2009 The Go Authors.
@@ -1547,7 +1547,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## github.com/go-jose/go-jose/v4 v4.1.6, json/LICENSE (BSD-3-Clause)
+## github.com/go-jose/go-jose/v4 v4.1.8, json/LICENSE (BSD-3-Clause)
 
 ```
 Copyright (c) 2012 The Go Authors. All rights reserved.
