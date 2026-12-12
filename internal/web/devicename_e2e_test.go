@@ -221,6 +221,60 @@ func TestDeviceMoveAndBulkRemove(t *testing.T) {
 	}
 }
 
+// A device moved to another customer leaves the device policy of its old
+// customer behind (that customer's technicians would control it through
+// the policy); a server-wide device policy stays.
+func TestDeviceMoveDropsCustomerPolicy(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	pc := e.device(t, "move-pol", "Microsoft Windows 11 Pro")
+	pc2 := e.device(t, "move-pol2", "Microsoft Windows 11 Pro")
+	other, _ := e.st.CreateCustomer(ctx, "Other Ltd", "")
+	otherSite, _ := e.st.CreateSite(ctx, other, "Their site", "", "")
+	r := admin.post("/policies/new", "name", "Old customer", "customer", itoa(pc.CustomerID))
+	mine := strings.TrimPrefix(r.loc, "/policies/")
+	r = admin.post("/policies/new", "name", "Everywhere")
+	global := strings.TrimPrefix(r.loc, "/policies/")
+	admin.post("/devices/"+itoa(pc.ID)+"/policy", "policy", mine)
+	admin.post("/devices/"+itoa(pc2.ID)+"/policy", "policy", global)
+	assigned := func(id int64) string {
+		t.Helper()
+		p, err := e.st.AssignedPolicy(ctx, "device", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return itoa(p)
+	}
+	if assigned(pc.ID) != mine || assigned(pc2.ID) != global {
+		t.Fatal("device policies not assigned")
+	}
+
+	admin.post("/devices/"+itoa(pc.ID)+"/move", "site", itoa(otherSite))
+	admin.post("/devices/bulk", "action", "move", "site", itoa(otherSite), "ids", itoa(pc2.ID))
+	if d, _ := e.st.Device(ctx, pc.ID); d.CustomerID != other {
+		t.Fatal("device not moved")
+	}
+	if assigned(pc.ID) != "0" {
+		t.Fatal("the old customer's device policy followed the device")
+	}
+	if assigned(pc2.ID) != global {
+		t.Fatal("the server-wide device policy was removed")
+	}
+	if !strings.Contains(admin.get("/audit").body, "Old customer") {
+		t.Fatal("removed device policy not audited")
+	}
+	// Moving within a customer keeps it.
+	branch, _ := e.st.CreateSite(ctx, other, "Branch", "", "")
+	r = admin.post("/policies/new", "name", "Their policy", "customer", itoa(other))
+	theirs := strings.TrimPrefix(r.loc, "/policies/")
+	admin.post("/devices/"+itoa(pc.ID)+"/policy", "policy", theirs)
+	admin.post("/devices/"+itoa(pc.ID)+"/move", "site", itoa(branch))
+	if assigned(pc.ID) != theirs {
+		t.Fatal("a move within the customer removed the device policy")
+	}
+}
+
 func TestCleanDeviceName(t *testing.T) {
 	for in, want := range map[string]string{
 		"  Web  1 ":              "Web 1",

@@ -90,11 +90,13 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, to, errAdminParts)
 		return
 	}
-	if err := s.store.MoveDevice(r.Context(), d.ID, x.ID); err != nil {
+	dropped, err := s.store.MoveDevice(r.Context(), d.ID, x.ID)
+	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
 	s.audit(r, "device.move", deviceTarget(d), "moved %q from site %q of %q to site %q of %q", d.Hostname, d.Site, d.Customer, x.Name, x.Customer)
+	s.auditDroppedPolicy(r, d, dropped)
 	s.redirect(w, r, to, "The device was moved. The policies of its new site and customer apply now.")
 }
 
@@ -146,14 +148,25 @@ func (s *Server) bulkMove(r *http.Request, devs []*store.Device, x *store.Site) 
 		if d.SiteID == x.ID {
 			continue
 		}
-		if err := s.store.MoveDevice(r.Context(), d.ID, x.ID); err != nil {
+		dropped, err := s.store.MoveDevice(r.Context(), d.ID, x.ID)
+		if err != nil {
 			s.log.Warn("device list move", "device", d.ID, "err", err)
 			continue
 		}
 		s.audit(r, "device.move", deviceTarget(d), "moved %q from site %q of %q to site %q of %q (device list)", d.Hostname, d.Site, d.Customer, x.Name, x.Customer)
+		s.auditDroppedPolicy(r, d, dropped)
 		moved++
 	}
 	return moved
+}
+
+// auditDroppedPolicy records that a moved device left the device policy of
+// its old customer behind.
+func (s *Server) auditDroppedPolicy(r *http.Request, d *store.Device, policy string) {
+	if policy == "" {
+		return
+	}
+	s.audit(r, "policy.unassign", deviceTarget(d), "removed the device policy %q of %q: the device moved away from %q and the policy belongs to another customer", policy, d.Hostname, d.Customer)
 }
 
 // apiDeviceName sets the display name: {"name": "SERVER-MADRID-01"}, or ""

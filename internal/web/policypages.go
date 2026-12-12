@@ -812,6 +812,14 @@ func (s *Server) mayReplace(ctx context.Context, u *store.User, kind string, id 
 	if err != nil {
 		return false
 	}
+	if kind == "device" && p.CustomerID != nil {
+		// Another customer's policy left on a moved device (before 0.22)
+		// does not apply there: anyone who may manage the device may
+		// replace it.
+		if cid, ok := s.targetCustomer(ctx, kind, id); ok && cid != *p.CustomerID {
+			return true
+		}
+	}
 	return canManagePolicy(u, p) && !hasAdminParts(p)
 }
 

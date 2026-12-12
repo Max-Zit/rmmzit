@@ -287,7 +287,13 @@ func (pr *policyResolver) chain(deviceID int64) []*policyLevel {
 	if !ok {
 		return nil
 	}
-	keys := []string{"device:" + strconv.FormatInt(deviceID, 10)}
+	// A customer's policy applies to that customer's devices only (also
+	// at device level: a moved device does not take it along).
+	var keys []string
+	k := "device:" + strconv.FormatInt(deviceID, 10)
+	if l := pr.byTarget[k]; l != nil && (l.Policy.CustomerID == nil || *l.Policy.CustomerID == sc.CustomerID) {
+		keys = append(keys, k)
+	}
 	for _, t := range pr.tags[deviceID] {
 		k := "tag:" + strconv.FormatInt(t.ID, 10)
 		if l := pr.byTarget[k]; l != nil && (l.Policy.CustomerID == nil || *l.Policy.CustomerID == sc.CustomerID) {

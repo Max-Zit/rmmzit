@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -261,14 +262,32 @@ func (s *Store) RenameDevice(ctx context.Context, id int64, name string) error {
 
 // MoveDevice puts a device into another site. The policies of the old site
 // and customer stop applying and those of the new ones apply; the device's
-// own policy, its tags and fields stay with it.
-func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) error {
+// own policy, its tags and fields stay with it. A device policy of another
+// customer does not follow the device to a new customer (its technicians
+// would control the device through it): it is removed, and its name is
+// returned. Server-wide policies stay.
+func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) (dropped string, err error) {
 	defer s.scopesChanged()
-	tag, err := s.db.Exec(ctx, `UPDATE devices SET site_id=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", err
 	}
-	return err
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE devices SET site_id=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrNotFound
+	}
+	err = tx.QueryRow(ctx, `DELETE FROM policy_assignments a USING policies p
+		WHERE a.target_type='device' AND a.target_id=$1 AND p.id=a.policy_id
+		AND p.customer_id IS NOT NULL AND p.customer_id <> (SELECT customer_id FROM sites WHERE id=$2)
+		RETURNING p.name`, id, siteID).Scan(&dropped)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	return dropped, tx.Commit(ctx)
 }
 
 // SameHostname counts, for each device the user may see, the other such

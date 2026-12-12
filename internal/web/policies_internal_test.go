@@ -59,6 +59,29 @@ func TestPolicyResolution(t *testing.T) {
 	}
 }
 
+// A customer's policy on a device applies only while the device belongs to
+// that customer; a server-wide one applies anywhere.
+func TestPolicyChainDeviceCustomer(t *testing.T) {
+	ten, eleven := int64(10), int64(11)
+	own := &policyLevel{Level: "device", Policy: &store.Policy{ID: 1, CustomerID: &ten}}
+	other := &policyLevel{Level: "device", Policy: &store.Policy{ID: 2, CustomerID: &eleven}}
+	global := &policyLevel{Level: "device", Policy: &store.Policy{ID: 3}}
+	pr := &policyResolver{
+		byTarget: map[string]*policyLevel{"device:30": own, "device:31": other, "device:32": global},
+		scopes: map[int64]store.DeviceScope{
+			30: {DeviceID: 30, SiteID: 20, CustomerID: 10},
+			31: {DeviceID: 31, SiteID: 20, CustomerID: 10},
+			32: {DeviceID: 32, SiteID: 20, CustomerID: 10},
+		},
+	}
+	for id, want := range map[int64]*policyLevel{30: own, 31: nil, 32: global} {
+		c := pr.chain(id)
+		if (want == nil) != (len(c) == 0) || (want != nil && c[0] != want) {
+			t.Fatalf("device %d: chain %v", id, c)
+		}
+	}
+}
+
 func TestPolicyValidate(t *testing.T) {
 	ok := PolicySettings{Software: &SoftwarePolicy{Required: []RequiredApp{{Source: "library", ID: "4", Match: "Test"}}}}
 	if err := ok.Validate(); err != nil {
