@@ -356,7 +356,14 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userClaim := orDefault(c.UsernameClaim, "preferred_username")
-	name := claimString(claims, userClaim, "preferred_username", "upn", "email")
+	nameKeys := []string{userClaim, "preferred_username", "upn", "email"}
+	name := claimString(claims, nameKeys...)
+	if firstClaim(claims, nameKeys...) == "email" && emailUnverified(claims) {
+		// The user name is the email address, and the provider says nobody
+		// proved owning it (anyone can type any address at many providers).
+		s.ssoFailed(w, r, uiErr("The identity provider has not verified the email address that would be your user name."))
+		return
+	}
 	groups := claimStrings(claims[orDefault(c.GroupsClaim, "groups")])
 	s.ssoSignIn(w, r, c, name, claimString(claims, "name"), claimString(claims, "email"), groups, v[4])
 }
@@ -536,6 +543,29 @@ func claimString(m map[string]any, keys ...string) string {
 		}
 	}
 	return ""
+}
+
+// firstClaim is the key claimString takes its value from ("" for none).
+func firstClaim(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k].(string); ok && v != "" {
+			return k
+		}
+	}
+	return ""
+}
+
+// emailUnverified: the token says the email address is not verified
+// (email_verified false, also as a string). A token without the claim
+// (Microsoft Entra ID, for one) is not refused.
+func emailUnverified(m map[string]any) bool {
+	switch v := m["email_verified"].(type) {
+	case bool:
+		return !v
+	case string:
+		return strings.EqualFold(strings.TrimSpace(v), "false")
+	}
+	return false
 }
 
 func claimStrings(v any) []string {
