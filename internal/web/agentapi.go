@@ -68,10 +68,11 @@ type agentConn struct {
 	mu      sync.Mutex
 	pending map[string]chan proto.Result
 
-	// Read loop only (no lock): the message budget and the last metrics
-	// sample.
+	// Read loop only (no lock): the message budget, what the message being
+	// handled cost, and the last metrics sample.
 	tokens     float64
 	refilled   time.Time
+	charged    float64
 	warned     time.Time
 	lastSample time.Time
 }
@@ -148,16 +149,20 @@ type AgentError struct{ Msg string }
 
 func (e *AgentError) Error() string { return e.Msg }
 
-func (c *agentConn) deliver(res proto.Result) {
+// deliver hands a result to the call waiting for it; false: none waits (or
+// it has its result already).
+func (c *agentConn) deliver(res proto.Result) bool {
 	c.mu.Lock()
 	ch := c.pending[res.ID]
 	c.mu.Unlock()
 	if ch != nil {
 		select {
 		case ch <- res:
+			return true
 		default:
 		}
 	}
+	return false
 }
 
 func newHub() *hub { return &hub{conns: map[int64]*agentConn{}} }
@@ -326,6 +331,13 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 			s.log.Info("agent disconnected", "device", d.ID, "hostname", d.Hostname, "reason", err.Error())
 			return
 		}
+		// Charged by size before decoding: a large message costs work even
+		// when it is dropped (a result the server waits for is refunded).
+		now := s.now()
+		if !c.admit(now, len(data)) {
+			c.dropped(s, d, now, "")
+			continue
+		}
 		if typ != websocket.MessageText {
 			continue
 		}
@@ -334,11 +346,8 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 			_ = ws.Close(websocket.StatusUnsupportedData, "bad message")
 			return
 		}
-		if now := s.now(); !c.allow(now, env.Type) {
-			if now.Sub(c.warned) > time.Minute {
-				c.warned = now
-				s.log.Warn("agent sends too many messages; dropping some", "device", d.ID, "hostname", d.Hostname, "type", env.Type)
-			}
+		if extra := typeCost(env.Type); extra > 0 && !c.take(now, extra) {
+			c.dropped(s, d, now, env.Type)
 			continue
 		}
 		if err := s.agentMessage(ctx, c, d, ip, env); err != nil {
@@ -461,7 +470,9 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		}
 		return nil
 	case m.Result != nil:
-		c.deliver(*m.Result)
+		if c.deliver(*m.Result) {
+			c.refund(c.charged) // the server asked for it
+		}
 		return nil
 	case m.Patch != nil:
 		return s.savePatchReport(ctx, d, m.Patch)
@@ -482,24 +493,48 @@ func (s *Server) commandPub() []byte {
 }
 
 // Message budget of one agent channel (a token bucket): a compromised or
-// broken agent must not flood the database. Light messages cost 1, the
-// large ones (inventory, Windows Update report, up to 8 MB) 10. A healthy
-// agent sends a heartbeat a minute and the odd report; results of the
-// server's own commands are not counted.
+// broken agent must not flood the server or the database. Every message
+// costs 1 plus 1 per 256 KB, taken before it is decoded; the report types
+// that write much (inventory, Windows Update report) 9 more. A healthy
+// agent sends a heartbeat a minute and the odd report; a result the server
+// waits for (file chunks, script output) is refunded, so only results
+// nobody asked for count.
 const (
 	agentBurst  = 100.0
 	agentRefill = 2.0 // tokens per second
 )
 
-// allow takes the cost of a message from the budget of the channel.
-func (c *agentConn) allow(now time.Time, typ string) bool {
-	if typ == proto.TypeResult {
-		return true
-	}
-	cost := 1.0
+// sizeCost is what reading a message of n bytes costs.
+func sizeCost(n int) float64 { return 1 + float64(n>>18) }
+
+// typeCost is the extra cost of a message type.
+func typeCost(typ string) float64 {
 	if typ == proto.TypeInventory || typ == proto.TypePatchReport {
-		cost = 10
+		return 9
 	}
+	return 0
+}
+
+// admit charges a message of n bytes that was read, before it is decoded
+// (false: drop it).
+func (c *agentConn) admit(now time.Time, n int) bool {
+	c.charged = sizeCost(n)
+	return c.take(now, c.charged)
+}
+
+// refund gives the cost of a message back.
+func (c *agentConn) refund(cost float64) { c.tokens = min(agentBurst, c.tokens+cost) }
+
+// dropped logs, at most once a minute, that messages are dropped.
+func (c *agentConn) dropped(s *Server, d *store.Device, now time.Time, typ string) {
+	if now.Sub(c.warned) > time.Minute {
+		c.warned = now
+		s.log.Warn("agent sends too many messages; dropping some", "device", d.ID, "hostname", d.Hostname, "type", typ)
+	}
+}
+
+// take takes cost from the budget of the channel (false: not enough left).
+func (c *agentConn) take(now time.Time, cost float64) bool {
 	if c.refilled.IsZero() {
 		c.tokens = agentBurst
 	} else if d := now.Sub(c.refilled).Seconds(); d > 0 {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"strings"
@@ -14,31 +15,86 @@ import (
 )
 
 // The message budget of an agent channel: a burst passes, a flood is cut
-// to the refill rate, large messages cost more, results are never counted.
+// to the refill rate, large messages cost more.
 func TestAgentMessageBudget(t *testing.T) {
 	c := &agentConn{}
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	n := 0
 	for range 1000 {
-		if c.allow(now, proto.TypeHeartbeat) {
+		if c.admit(now, 300) {
 			n++
 		}
 	}
 	if n != int(agentBurst) {
 		t.Fatalf("burst: %d heartbeats passed", n)
 	}
-	for range 1000 {
-		if !c.allow(now, proto.TypeResult) {
-			t.Fatal("a command result was dropped")
-		}
-	}
 	now = now.Add(10 * time.Second) // 20 tokens back
-	if !c.allow(now, proto.TypeInventory) || !c.allow(now, proto.TypePatchReport) || c.allow(now, proto.TypeInventory) {
-		t.Fatal("large messages are not charged 10")
+	small := func(typ string) bool { return c.admit(now, 1000) && c.take(now, typeCost(typ)) }
+	if !small(proto.TypeInventory) || !small(proto.TypePatchReport) || small(proto.TypeInventory) {
+		t.Fatal("report messages are not charged 10")
 	}
 	now = now.Add(time.Hour)
-	if !c.allow(now, proto.TypeHeartbeat) || c.tokens > agentBurst {
+	if !c.admit(now, 300) || c.tokens > agentBurst {
 		t.Fatalf("refill: %v", c.tokens)
+	}
+	if sizeCost(5<<20) != 21 || sizeCost(1<<20+500) != 5 {
+		t.Fatal("size cost")
+	}
+}
+
+// A flood of large results nobody asked for (8 MB each, compressed to a
+// few KB on the wire) is cut to the refill rate before decoding; results
+// the server waits for (1 MB file chunks) all pass, however many.
+func TestAgentResultFlood(t *testing.T) {
+	c := &agentConn{pending: map[string]chan proto.Result{}}
+	srv := &Server{}
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	result := func(id string, size int) proto.Envelope {
+		data, _ := json.Marshal(proto.Result{ID: id, Data: json.RawMessage(`"` + strings.Repeat("a", size) + `"`)})
+		return proto.Envelope{Type: proto.TypeResult, Data: data}
+	}
+	big := result("nobody-asked", proto.MaxMessageSize-100)
+	raw, _ := json.Marshal(big)
+	decoded := 0
+	for i := range 120 { // one a second for two minutes
+		now = now.Add(time.Second)
+		if !c.admit(now, len(raw)) {
+			continue
+		}
+		decoded++
+		if err := srv.agentMessage(ctx, c, nil, "", big); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	// 100 to start with, 2 a second: about (100+240)/33.
+	if limit := int((agentBurst+120*agentRefill)/sizeCost(len(raw))) + 1; decoded > limit || decoded < 3 {
+		t.Fatalf("%d of 120 large results decoded (limit %d)", decoded, limit)
+	}
+
+	// Asked for: refunded, so a long download passes in full even right
+	// after the flood.
+	chunk := result("chunk", 1<<20)
+	raw, _ = json.Marshal(chunk)
+	c.tokens = agentBurst
+	for i := range 300 {
+		ch := make(chan proto.Result, 1)
+		c.pending["chunk"] = ch
+		if !c.admit(now, len(raw)) {
+			t.Fatalf("chunk %d dropped", i)
+		}
+		if err := srv.agentMessage(ctx, c, nil, "", chunk); err != nil {
+			t.Fatal(err)
+		}
+		<-ch
+	}
+	// The same ID again once its call is done: charged.
+	delete(c.pending, "chunk")
+	before := c.tokens
+	c.admit(now, len(raw))
+	_ = srv.agentMessage(ctx, c, nil, "", chunk)
+	if c.tokens >= before {
+		t.Fatal("a second result for one call was refunded")
 	}
 }
 
