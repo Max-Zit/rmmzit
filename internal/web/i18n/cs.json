@@ -1861,5 +1861,6 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Přihlásili jste se přes Active Directory / LDAP: vypnutí by vás odhlásilo. Vypněte to pomocí místního účtu správce.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Přihlásili jste se jednotným přihlášením: vypnutí by vás odhlásilo. Vypněte ho pomocí místního účtu správce.",
   "Your password or a code from the app": "Vaše heslo nebo kód z aplikace",
-  "only to change or remove the passphrase": "jen pro změnu nebo odebrání hesla pro šifrování"
+  "only to change or remove the passphrase": "jen pro změnu nebo odebrání hesla pro šifrování",
+  "Not run: the user who started it can no longer manage this device.": "Nespuštěno: uživatel, který akci zahájil, již nemůže spravovat toto zařízení."
 }

@@ -1861,5 +1861,6 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过 Active Directory / LDAP 登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "您是通过单点登录登录的：关闭它会将您注销。请使用本地管理员账户关闭。",
   "Your password or a code from the app": "您的密码或应用中的代码",
-  "only to change or remove the passphrase": "仅在更改或删除密码短语时需要"
+  "only to change or remove the passphrase": "仅在更改或删除密码短语时需要",
+  "Not run: the user who started it can no longer manage this device.": "未运行：启动它的用户已无法再管理此设备。"
 }

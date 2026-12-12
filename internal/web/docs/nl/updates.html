@@ -18,6 +18,7 @@
 </ul>
 <p>Kies de dagen en het uur (servertijd), of <b>In het onderhoudsvenster</b>. Apparaten die dan online zijn, installeren één keer die dag; offline apparaten wachten op de volgende geplande dag.</p>
 <p><b>Update-ring:</b> met een vertraging van bijvoorbeeld 7 dagen installeert een apparaat een update pas 7 dagen nadat de server die voor het eerst zag. Geef de testcomputers een beleid met 0 dagen en de andere een met 7 dagen, dan tonen problemen zich eerst op de testcomputers. Defender-definities wachten nooit.</p>
+<p>De vertraging telt vanaf het moment dat een tweede apparaat de update meldde (het eerste apparaat telt vanaf zijn eigen melding), zodat één apparaat haar niet voor alle andere kan starten. Updates die 120 dagen door geen enkel apparaat zijn gemeld, worden vergeten.</p>
 <p><b>Herstarten als een update dat nodig heeft:</b> nooit automatisch; automatisch 5 minuten na de installatie, met een melding; of <b>De gebruiker vragen</b>: het RMMZit-pictogram vraagt de aangemelde gebruiker om te herstarten, opnieuw elke 4 uur, en na de termijn (de dagen dat de gebruiker mag uitstellen) herstart de server de computer met 10 minuten waarschuwing, in het onderhoudsvenster als het apparaat er een heeft. Het tabblad <b>Beleid</b> van het apparaat toont een openstaande herstart en de termijn.</p>
 <div class="callout"><p>Zodat updates niet op willekeurige momenten komen, schakelt de agent via beleid de automatische installatie van Windows Update uit. Wordt de agent verwijderd, dan komen de vorige instellingen terug.</p></div>
 

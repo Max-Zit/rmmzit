@@ -1861,5 +1861,6 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "U bent aangemeld via Active Directory / LDAP: uitschakelen zou u afmelden. Schakel het uit met een lokaal beheerdersaccount.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "U bent aangemeld met single sign-on: uitschakelen zou u afmelden. Schakel het uit met een lokaal beheerdersaccount.",
   "Your password or a code from the app": "Uw wachtwoord of een code uit de app",
-  "only to change or remove the passphrase": "alleen om de wachtzin te wijzigen of te verwijderen"
+  "only to change or remove the passphrase": "alleen om de wachtzin te wijzigen of te verwijderen",
+  "Not run: the user who started it can no longer manage this device.": "Niet uitgevoerd: de gebruiker die het startte, kan dit apparaat niet meer beheren."
 }

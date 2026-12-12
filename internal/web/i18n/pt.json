@@ -1861,5 +1861,6 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Iniciou sessão através do Active Directory / LDAP: desativá-lo terminaria a sua sessão. Desative-o com uma conta de administrador local.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Iniciou sessão com início de sessão único: desativá-lo terminaria a sua sessão. Desative-o com uma conta de administrador local.",
   "Your password or a code from the app": "A sua palavra-passe ou um código da aplicação",
-  "only to change or remove the passphrase": "apenas para alterar ou remover a frase-passe"
+  "only to change or remove the passphrase": "apenas para alterar ou remover a frase-passe",
+  "Not run: the user who started it can no longer manage this device.": "Não executado: o utilizador que o iniciou já não pode gerir este dispositivo."
 }

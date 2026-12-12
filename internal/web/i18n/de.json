@@ -1861,5 +1861,6 @@
   "You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account.": "Sie haben sich über Active Directory / LDAP angemeldet: Das Ausschalten würde Sie abmelden. Schalten Sie es mit einem lokalen Administratorkonto aus.",
   "You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account.": "Sie haben sich per Single Sign-on angemeldet: Das Ausschalten würde Sie abmelden. Schalten Sie es mit einem lokalen Administratorkonto aus.",
   "Your password or a code from the app": "Ihr Passwort oder ein Code aus der App",
-  "only to change or remove the passphrase": "nur zum Ändern oder Entfernen der Passphrase"
+  "only to change or remove the passphrase": "nur zum Ändern oder Entfernen der Passphrase",
+  "Not run: the user who started it can no longer manage this device.": "Nicht ausgeführt: Der Benutzer, der es gestartet hat, kann dieses Gerät nicht mehr verwalten."
 }
