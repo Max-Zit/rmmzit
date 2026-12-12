@@ -83,7 +83,7 @@ func (s *Server) loadSession(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), ctxSession, x)
 		if x.Stage == store.StageFull {
 			u, err := s.store.UserByID(r.Context(), x.UserID)
-			if err != nil || u.Disabled {
+			if err != nil || u.Disabled || s.signInOff(r.Context(), u) {
 				_ = s.store.DeleteSession(r.Context(), x.Hash)
 				s.clearSessionCookie(w, r)
 				next.ServeHTTP(w, r)

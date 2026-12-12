@@ -638,6 +638,11 @@ func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, "/settings/sso", err)
 		return
 	}
+	if c.Protocol == "" && userFrom(r).Source == "sso" {
+		// Switched off, the accounts of single sign-on are signed out.
+		s.redirectErr(w, r, "/settings/sso", uiErr("You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account."))
+		return
+	}
 	if c.Protocol == "saml" && c.SPKey == "" {
 		k, cert, err := newSPKey()
 		if err != nil {

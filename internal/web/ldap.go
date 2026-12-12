@@ -270,6 +270,11 @@ func (s *Server) handleLDAPSave(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, "/settings/ldap", err)
 		return
 	}
+	if !c.Enabled && userFrom(r).Source == "ldap" {
+		// Switched off, the accounts of the directory are signed out.
+		s.redirectErr(w, r, "/settings/ldap", uiErr("You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account."))
+		return
+	}
 	if err := s.store.SetSetting(r.Context(), settingLDAP, c); err != nil {
 		s.serverError(w, r, err)
 		return

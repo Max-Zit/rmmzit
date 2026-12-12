@@ -302,9 +302,14 @@ type userTable struct {
 // handleAPITokenCreate makes an API token and shows it once.
 func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	// A token outlives the session, so it needs the second factor again
-	// (accounts that sign in without one here, e.g. single sign-on, skip it).
+	// A token outlives the session, so it needs the second factor again.
+	// An account of a directory also needs a recent sign-in there: the
+	// directory has just confirmed that the account still may use RMMZit
+	// (single sign-on without a second factor here has only that).
 	if !s.stepUp(w, r, "API token", errWrongCode, func() (stepResult, error) {
+		if u.Source != "local" && !s.freshSignIn(r) {
+			return stepSignInAgain, nil
+		}
 		if !u.TOTPEnabled {
 			return stepRight, nil
 		}

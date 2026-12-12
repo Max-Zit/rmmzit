@@ -146,6 +146,23 @@ func (s *Server) customerNames(ctx context.Context, all bool, ids []int64) strin
 	return strings.Join(names, ", ")
 }
 
+// signInOff: the account signs in through a directory whose sign-in is
+// switched off (Settings → Single sign-on, Active Directory / LDAP). Its
+// sessions and API tokens do not work until it is switched on again, so
+// switching it off really closes the console to those accounts. A
+// database error counts as on: it must not sign anybody out.
+func (s *Server) signInOff(ctx context.Context, u *store.User) bool {
+	switch u.Source {
+	case "sso":
+		var c SSOSettings
+		return s.store.GetSetting(ctx, settingSSO, &c) == nil && c.Protocol == ""
+	case "ldap":
+		var c LDAPSettings
+		return s.store.GetSetting(ctx, settingLDAP, &c) == nil && !c.Enabled
+	}
+	return false
+}
+
 // groupMappingData is the argument of the groupmapping template.
 type groupMappingData struct {
 	P     *Page

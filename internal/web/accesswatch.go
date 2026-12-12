@@ -60,7 +60,7 @@ func (s *Server) accessStill(ctx context.Context, hash string, deviceID int64, a
 	if err != nil {
 		return true
 	}
-	if u.Disabled || !allowed(u) {
+	if u.Disabled || !allowed(u) || s.signInOff(ctx, u) {
 		return false
 	}
 	d, err := s.store.Device(ctx, deviceID)

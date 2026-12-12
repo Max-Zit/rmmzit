@@ -80,10 +80,11 @@ func (e *env) directoryClient(t *testing.T, u *store.User, ip string) *client {
 	return c
 }
 
-// Directory accounts at a BitLocker key (R1-6): LDAP accounts (with
-// RMMZit's second factor) confirm with a code, single sign-on accounts
-// without one with a recent sign-in; their missing password is never
-// counted as a failed sign-in.
+// Directory accounts (R1-3, R1-6): an API token needs a recent sign-in;
+// a BitLocker key is shown after a code (LDAP, with RMMZit's second factor)
+// or a recent sign-in (single sign-on without one), and their missing
+// password is never counted as a failed sign-in; with their sign-in
+// switched off, sessions and tokens stop working.
 func TestStepUpDirectoryAccounts(t *testing.T) {
 	e := newEnv(t)
 	admin, _ := e.setupAdmin("192.168.1.10")
@@ -137,6 +138,9 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 	if !shown(sso, "") {
 		t.Fatal("a fresh single sign-on session could not show the key")
 	}
+	if tok := tokenRE.FindString(sso.post("/account/tokens", "name", "sso", "role", "readonly", "days", "1").body); tok == "" {
+		t.Fatal("a fresh single sign-on session could not make a token")
+	}
 	e.advance(16 * time.Minute)
 	admin.get("/account") // keep it active too
 	sso.get("/account")   // keep the session active
@@ -147,6 +151,9 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 	}
 	if !strings.Contains(sso.get("/devices/"+itoa(d.ID)+"/bitlocker").body, "sign in again") {
 		t.Fatal("no hint to sign in again")
+	}
+	if r := sso.post("/account/tokens", "name", "late", "role", "readonly", "days", "1"); tokenRE.MatchString(r.body) || !strings.Contains(r.body, "sign in again") {
+		t.Fatalf("an old single sign-on session made a token: %d", r.code)
 	}
 	if blocked("192.168.1.31") {
 		t.Fatal("an account without a password was blocked for trying")
@@ -164,5 +171,57 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 	e.advance(30 * time.Second)
 	if shown(ldap, "the AD password") {
 		t.Fatal("a password showed the key of an LDAP account")
+	}
+	// A token needs a recent sign-in even with the right code.
+	e.advance(16 * time.Minute)
+	admin.get("/account")
+	ldap.get("/account")
+	if r := e.newToken(ldap, ldapSec, "name", "ldap", "role", "readonly", "days", "1"); tokenRE.MatchString(r.body) {
+		t.Fatal("an old LDAP session made a token")
+	}
+	ldap2 := e.directoryClient(t, ldapU, "192.168.1.32")
+	tok := tokenRE.FindString(e.newToken(ldap2, ldapSec, "name", "ldap", "role", "readonly", "days", "1").body)
+	if tok == "" {
+		t.Fatal("a fresh LDAP session with the code could not make a token")
+	}
+	works := func(tok string) bool {
+		code, _ := apiCall(e, tok, http.MethodGet, "/api/v1/devices", "")
+		return code == http.StatusOK
+	}
+	if !works(tok) {
+		t.Fatal("the LDAP token does not work")
+	}
+
+	// A directory account cannot switch its own sign-in off.
+	if r := ldap2.post("/settings/ldap"); !strings.Contains(ldap2.get(r.loc).body, "would sign you out") {
+		t.Fatal("an LDAP administrator switched LDAP off")
+	}
+	// LDAP switched off: the session and the token stop; on again, the
+	// token works again.
+	if err := e.st.SetSetting(ctx, "ldap", map[string]any{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	if r := ldap2.get("/account"); r.code != http.StatusSeeOther {
+		t.Fatalf("an LDAP session works with LDAP off: %d", r.code)
+	}
+	if works(tok) {
+		t.Fatal("an LDAP token works with LDAP off")
+	}
+	if r := admin.get("/account"); r.code != http.StatusOK {
+		t.Fatalf("a local account was signed out: %d", r.code)
+	}
+	if err := e.st.SetSetting(ctx, "ldap", map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	if !works(tok) {
+		t.Fatal("the LDAP token does not work after LDAP is on again")
+	}
+	// Single sign-on switched off ends its sessions.
+	sso2 := e.directoryClient(t, ssoU, "192.168.1.31")
+	if err := e.st.SetSetting(ctx, "sso", map[string]any{"protocol": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if r := sso2.get("/account"); r.code != http.StatusSeeOther {
+		t.Fatalf("a single sign-on session works with single sign-on off: %d", r.code)
 	}
 }
