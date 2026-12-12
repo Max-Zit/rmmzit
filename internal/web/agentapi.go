@@ -73,6 +73,7 @@ type agentConn struct {
 	tokens     float64
 	refilled   time.Time
 	charged    float64
+	helloed    bool // the agent's hello was handled
 	warned     time.Time
 	lastSample time.Time
 }
@@ -441,6 +442,12 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 	}
 	switch {
 	case m.Hello != nil:
+		// An agent says hello once per connection; more only from a broken
+		// or hostile agent (each would start an update check and dispatch).
+		if c.helloed {
+			return nil
+		}
+		c.helloed = true
 		h := m.Hello
 		if err := s.store.AgentSeen(ctx, d.ID, h, ip); err != nil {
 			return err

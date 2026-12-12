@@ -98,6 +98,17 @@ func TestAgentResultFlood(t *testing.T) {
 	}
 }
 
+// Only the first hello of a connection is handled: later ones touch
+// nothing (no store, no welcome, no update check, no dispatch).
+func TestAgentHelloOnce(t *testing.T) {
+	c := &agentConn{helloed: true}
+	srv := &Server{} // no store: handling the hello would panic
+	data, _ := json.Marshal(proto.Hello{AgentVersion: "0.21.0", Hostname: "again"})
+	if err := srv.agentMessage(context.Background(), c, nil, "", proto.Envelope{Type: proto.TypeHello, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A hostile agent sending made-up finished installations gets at most
 // patchAuditsPerHour audit entries an hour, each with its error clipped.
 func TestPatchResultAuditCapped(t *testing.T) {
