@@ -32,7 +32,12 @@ func TestBackupSFTPNeedsPassphrase(t *testing.T) {
 	if sftpOn() {
 		t.Fatal("SFTP copy saved without a passphrase")
 	}
+	// The passphrase and the SFTP target need the password (X-1).
 	admin.post("/settings/backup", append(form, "passphrase", "a long passphrase 1", "passphrase2", "a long passphrase 1")...)
+	if sftpOn() {
+		t.Fatal("SFTP copy saved without the password")
+	}
+	admin.post("/settings/backup", append(form, "passphrase", "a long passphrase 1", "passphrase2", "a long passphrase 1", "confirm", "admin password 123")...)
 	if !sftpOn() {
 		t.Fatal("SFTP copy with a passphrase refused")
 	}
