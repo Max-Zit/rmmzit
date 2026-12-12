@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -229,5 +230,44 @@ func TestPolicyAdminPartsAssign(t *testing.T) {
 	// Administrators still can.
 	if admin.post("/devices/"+itoa(ws2.ID)+"/policy", "policy", bitlocker); assigned("device", ws2.ID) != bitlocker {
 		t.Fatal("administrator could not assign the BitLocker policy to a device")
+	}
+}
+
+// While the administrator keeps Chocolatey off, a policy cannot get new
+// Chocolatey parts (required programs, program updates); parts a policy
+// already has may stay when it is saved again.
+func TestPolicyChocolateyOff(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ws := e.device(t, "ws-choco", "Microsoft Windows 11 Pro")
+	cid := itoa(ws.CustomerID)
+	required := []string{"software_set", "1", "req_source", "choco", "req_id", "foo.bar", "req_match", "Foo Bar"}
+	apps := []string{"apps_set", "1", "apps_choco", "1", "apps_when", "days", "apps_day", "1", "apps_hour", "3"}
+	form := func(kv ...[]string) []string {
+		out := []string{"name", "Choco", "customer", cid}
+		for _, x := range kv {
+			out = append(out, x...)
+		}
+		return out
+	}
+	for _, kv := range [][]string{required, apps} {
+		if r := admin.post("/policies/new", form(kv)...); r.code != 400 || !strings.Contains(r.body, "Chocolatey is off.") {
+			t.Fatalf("Chocolatey part saved while it is off: %d", r.code)
+		}
+	}
+	admin.post("/software/settings", "chocolatey", "1")
+	r := admin.post("/policies/new", form(required, apps)...)
+	pid := strings.TrimPrefix(r.loc, "/policies/")
+	if _, err := strconv.Atoi(pid); err != nil {
+		t.Fatalf("policy with Chocolatey parts while it is on: %d %s", r.code, r.loc)
+	}
+	admin.post("/software/settings")
+	if r := admin.post("/policies/"+pid, form(required, apps)...); r.code != 303 {
+		t.Fatalf("saving the parts the policy has: %d", r.code)
+	}
+	more := []string{"software_set", "1", "req_source", "choco", "req_id", "foo.bar", "req_match", "Foo Bar",
+		"req_source", "choco", "req_id", "other.tool", "req_match", "Other Tool"}
+	if r := admin.post("/policies/"+pid, form(more, apps)...); r.code != 400 {
+		t.Fatalf("a new Chocolatey program was added while it is off: %d", r.code)
 	}
 }

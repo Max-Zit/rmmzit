@@ -150,9 +150,10 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 	}
 	now := s.now().Local()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	choco := s.softwareSettings(ctx).Chocolatey
 	for id, sc := range pr.scopes {
 		a, l := pr.appUpdates(id)
-		if a == nil || (!a.Winget && !a.Choco) || !isWindowsOS(sc.OS) {
+		if a == nil || (!a.Winget && !(a.Choco && choco)) || !isWindowsOS(sc.OS) {
 			continue
 		}
 		mw, _ := pr.maintenance(id)
@@ -268,7 +269,7 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 			return taskOutcome{}, err
 		}
 	}
-	if a.Choco {
+	if a.Choco && s.softwareSettings(ctx).Chocolatey { // off: Chocolatey is skipped
 		if err := source("choco", proto.KindChoco,
 			func(string) any { return proto.Choco{Action: proto.ChocoOutdated} },
 			func(id string) any { return proto.Choco{Action: proto.ChocoUpgrade, ID: id} }); err != nil {

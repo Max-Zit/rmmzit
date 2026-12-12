@@ -393,6 +393,9 @@ func taskChoco(s *Server, ctx context.Context, d *store.Device, t *store.DeviceT
 	if err := taskArgs(t, &a); err != nil {
 		return taskOutcome{}, err
 	}
+	if !s.softwareSettings(ctx).Chocolatey {
+		return taskOutcome{}, uiErr("Chocolatey is off.")
+	}
 	var res proto.WingetResult
 	err := s.call(ctx, d.ID, t.CreatedBy, proto.KindChoco, a.Choco, &res, 27*time.Minute)
 	what := a.ID

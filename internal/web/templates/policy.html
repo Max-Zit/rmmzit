@@ -47,7 +47,7 @@
     <div id="pol-apps" class="policy-part">
       <p class="small muted">{{.T "Updates the installed programs that have a newer version in winget or Chocolatey, once on each chosen day. Each run shows under the device's Activity."}}</p>
       <label class="check"><input type="checkbox" name="apps_winget" value="1" {{if .Data.Apps.Winget}}checked{{end}}>{{.T "Programs winget knows"}}</label>
-      <label class="check"><input type="checkbox" name="apps_choco" value="1" {{if .Data.Apps.Choco}}checked{{end}}>{{.T "Programs installed with Chocolatey"}}</label>
+      {{if or .Data.Chocolatey .Data.Apps.Choco}}<label class="check"><input type="checkbox" name="apps_choco" value="1" {{if .Data.Apps.Choco}}checked{{end}}>{{.T "Programs installed with Chocolatey"}}</label>{{end}}
       <fieldset class="box">
         <legend>{{.T "When"}}</legend>
         <label class="check"><input type="radio" name="apps_when" value="days" {{if not .Data.Apps.InWindow}}checked{{end}}>{{.T "On these days, at this hour"}}</label>

@@ -410,6 +410,7 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 		s.log.Warn("policies: cannot load", "err", err)
 		return
 	}
+	choco := s.softwareSettings(ctx).Chocolatey
 	for id, sc := range pr.scopes {
 		sw, l := pr.software(id)
 		if sw == nil || len(sw.Required)+len(sw.Blocked) == 0 || !s.Connected(id) || (sc.OS != "" && !strings.Contains(sc.OS, "Windows")) {
@@ -421,8 +422,8 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 		}
 		s.removeBlocked(ctx, d, sw, l.Policy.Name)
 		for _, a := range sw.Required {
-			if appInstalled(d.Inventory, a.Match) {
-				continue
+			if appInstalled(d.Inventory, a.Match) || (a.Source == "choco" && !choco) {
+				continue // Chocolatey is off: nothing is installed with it
 			}
 			key := requiredKey(id, a)
 			if t, err := s.store.Marked(ctx, key); err != nil || s.now().Sub(t) < requiredRetry {

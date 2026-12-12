@@ -468,6 +468,13 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 		ps.BitLocker = old.BitLocker // BitLocker is for administrators
 		ps.Remote = old.Remote       // so is the remote desktop consent
 	}
+	if newChoco(ps, old) && !s.softwareSettings(r.Context()).Chocolatey {
+		// The administrator switched Chocolatey off; parts the policy
+		// already has stay (they do not run while it is off).
+		p.Settings, _ = json.Marshal(ps)
+		s.showPolicy(w, r, p, http.StatusBadRequest, "Chocolatey is off.")
+		return
+	}
 	raw, err := json.Marshal(ps)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -484,6 +491,26 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "policy.save", "policy:"+strconv.FormatInt(p.ID, 10), "saved policy %q: %s", p.Name, clip(string(raw), 4000))
 	s.policiesChanged()
 	s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), "Saved.")
+}
+
+// newChoco reports Chocolatey parts in ps that old does not have.
+func newChoco(ps, old PolicySettings) bool {
+	had := map[string]bool{}
+	if old.Software != nil {
+		for _, a := range old.Software.Required {
+			if a.Source == "choco" {
+				had[strings.ToLower(a.ID)] = true
+			}
+		}
+	}
+	if ps.Software != nil {
+		for _, a := range ps.Software.Required {
+			if a.Source == "choco" && !had[strings.ToLower(a.ID)] {
+				return true
+			}
+		}
+	}
+	return ps.AppUpdates != nil && ps.AppUpdates.Choco && (old.AppUpdates == nil || !old.AppUpdates.Choco)
 }
 
 func (s *Server) handlePolicyDelete(w http.ResponseWriter, r *http.Request) {
