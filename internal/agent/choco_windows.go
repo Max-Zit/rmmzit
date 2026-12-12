@@ -33,10 +33,19 @@ func chocoExe() string { return filepath.Join(chocoRoot(), "bin", "choco.exe") }
 // chocoTrusted refuses a Chocolatey client a user could have planted or
 // may change: users can create folders in ProgramData, and the agent runs
 // choco.exe as SYSTEM. The real client's installer gives the folder to
-// SYSTEM and Administrators.
+// SYSTEM and Administrators. Besides bin\choco.exe, choco as SYSTEM also
+// runs or reads root\choco.exe, its extensions and helpers, the package
+// scripts under lib and its settings under config: those are checked when
+// they exist.
 func chocoTrusted() error {
 	root := chocoRoot()
-	for _, p := range []string{root, filepath.Join(root, "bin"), chocoExe()} {
+	paths := []string{root, filepath.Join(root, "bin"), chocoExe()}
+	for _, p := range []string{"choco.exe", "lib", "extensions", "helpers", "config"} {
+		if _, err := os.Lstat(filepath.Join(root, p)); !errors.Is(err, os.ErrNotExist) { // #nosec G703 -- path under ProgramData
+			paths = append(paths, filepath.Join(root, p))
+		}
+	}
+	for _, p := range paths {
 		if err := pathTrusted(p); err != nil {
 			return fmt.Errorf("the Chocolatey client is not used: %w. Reinstall Chocolatey as an administrator, or remove write rights for other users", err)
 		}

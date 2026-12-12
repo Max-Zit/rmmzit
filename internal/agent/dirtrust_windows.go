@@ -162,18 +162,31 @@ func pathTrusted(path string) error {
 		if err := windows.GetAce(dacl, uint32(i), &ace); err != nil {
 			return err
 		}
-		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
-			continue // deny entries only take rights away; inherit-only ones do not apply here
-		}
-		if uint32(ace.Mask)&changeRights == 0 {
-			continue
-		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) // #nosec G103 -- the SID follows the ACE header
-		if !adminSID(sid) {
+		if aceLetsChange(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask), sid) {
+			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
+				return fmt.Errorf("what is inside %s may be changed by %s", path, sidName(sid))
+			}
 			return fmt.Errorf("%s may be changed by %s", path, sidName(sid))
 		}
 	}
 	return nil
+}
+
+// aceLetsChange reports a permission entry that lets someone other than
+// SYSTEM, Administrators or TrustedInstaller change the file or folder, or
+// (inherit-only) what is created inside the folder. Deny entries only take
+// rights away. CREATOR OWNER in an inherit-only entry only gives the
+// creator of a new file rights on it, and creating one needs a right on
+// the folder itself, which is checked on its own.
+func aceLetsChange(aceType, flags byte, mask uint32, sid *windows.SID) bool {
+	if aceType != windows.ACCESS_ALLOWED_ACE_TYPE || mask&changeRights == 0 || adminSID(sid) {
+		return false
+	}
+	if flags&windows.INHERIT_ONLY_ACE != 0 && sid.IsWellKnown(windows.WinCreatorOwnerSid) {
+		return false
+	}
+	return true
 }
 
 // adminSID: SYSTEM, Administrators or TrustedInstaller.

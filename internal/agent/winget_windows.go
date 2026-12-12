@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,11 +32,26 @@ func wingetExe() (string, error) {
 			return exe, nil
 		}
 	}
-	if p, err := exec.LookPath("winget.exe"); err == nil {
+	// Elsewhere on the machine's PATH (Windows Server, for example) only
+	// when the program and its folder are of SYSTEM or Administrators and
+	// nobody else may change them: the agent runs it as SYSTEM, and a
+	// folder on the PATH may be writable for users.
+	if p, err := lookPath("winget.exe"); err == nil && filepath.IsAbs(p) {
+		for _, q := range []string{filepath.Dir(p), p} {
+			if err := pathTrustedFn(q); err != nil {
+				return "", fmt.Errorf("winget at %s is not used: %w", p, err)
+			}
+		}
 		return p, nil
 	}
 	return "", errors.New("winget (App Installer) is not installed on this device")
 }
+
+// Hooks for the tests.
+var (
+	lookPath      = exec.LookPath
+	pathTrustedFn = pathTrusted
+)
 
 const wingetNoInstaller = 0x8A150010 // no installer for the scope (exit codes are unsigned on Windows)
 
