@@ -152,14 +152,49 @@ func (c *Clipboard) readFiles() ([]string, error) {
 	return out, nil
 }
 
-// FileItems marks which copied paths are folders.
+// FileItems marks which copied paths are folders. The paths come from the
+// user's clipboard and the helper runs as SYSTEM: only local drive paths
+// (C:\…) are offered, the rest is left out, as the file manager does. A
+// network path (\\server\share, WebDAV) would make SYSTEM sign in there
+// with the computer's account. Only fixed and removable drives are asked
+// whether a path is a folder (a hung DVD drive blocks for good, #28), and
+// links are not followed.
 func FileItems(paths []string) []proto.RDFileItem {
 	out := make([]proto.RDFileItem, 0, len(paths))
 	for _, p := range paths {
-		st, err := os.Stat(p)
-		out = append(out, proto.RDFileItem{Path: p, Dir: err == nil && st.IsDir()})
+		if !localDrivePath(p) {
+			continue
+		}
+		it := proto.RDFileItem{Path: p}
+		if t := driveType(p[:3]); t == windows.DRIVE_FIXED || t == windows.DRIVE_REMOVABLE {
+			st, err := os.Lstat(p) // a link could point to a network path
+			it.Dir = err == nil && st.IsDir()
+		}
+		out = append(out, it)
 	}
 	return out
+}
+
+// driveType is GetDriveType (tests replace it).
+var driveType = func(root string) uint32 {
+	r16, err := windows.UTF16PtrFromString(root)
+	if err != nil {
+		return windows.DRIVE_UNKNOWN
+	}
+	return windows.GetDriveType(r16)
+}
+
+// localDrivePath accepts X:\… only: no network or device paths (\\…, //…),
+// no relative paths and no alternate data streams.
+func localDrivePath(p string) bool {
+	if len(p) < 3 || strings.ContainsRune(p, 0) || p[1] != ':' || p[2] != '\\' {
+		return false
+	}
+	c := p[0]
+	if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') {
+		return false
+	}
+	return !strings.Contains(p[2:], ":") && !strings.Contains(p, "/")
 }
 
 // StageDir makes a fresh folder for files the technician pastes. It lies
