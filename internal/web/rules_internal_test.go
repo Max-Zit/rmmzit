@@ -239,6 +239,14 @@ func TestSafeNext(t *testing.T) {
 		"https://evil.example/": "/",
 		"evil.example":          "/",
 		"":                      "/",
+		// http.Redirect cleans these to "/\evil.example" (R1-1).
+		"/./\\evil.example":     "/",
+		"/../\\evil.example":    "/",
+		"/a/../\\evil.example":  "/",
+		"/.#/../\\evil.example": "/",
+		"/devices\\x":           "/",
+		"/devices?q=a\\b":       "/devices?q=a\\b",
+		"/devices/../audit":     "/devices/../audit",
 	} {
 		if got := safeNext(in); got != want {
 			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)

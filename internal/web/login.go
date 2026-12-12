@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -148,6 +149,13 @@ func isLocalURL(p string) bool {
 		return false
 	}
 	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return false
+	}
+	// http.Redirect cleans the path before the "?" ("/./\evil" becomes
+	// "/\evil"), so no "\" may be in it at all, and the cleaned path must
+	// still start with one "/" only.
+	pp, _, _ := strings.Cut(p, "?")
+	if strings.Contains(pp, "\\") || strings.HasPrefix(path.Clean(pp), "//") {
 		return false
 	}
 	u, err := url.Parse(p)

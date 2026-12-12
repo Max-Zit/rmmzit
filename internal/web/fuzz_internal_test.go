@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -64,7 +66,7 @@ func FuzzDecodeAgentMessage(f *testing.F) {
 
 // A redirect after sign-in stays on the console.
 func FuzzSafeNext(f *testing.F) {
-	for _, s := range []string{"/devices", "//evil.example", "/\\evil.example", "/\t/evil.example", "https://evil.example", "/%2F%2Fevil", "", "/a?b=//c", "\x00/"} {
+	for _, s := range []string{"/devices", "//evil.example", "/\\evil.example", "/\t/evil.example", "https://evil.example", "/%2F%2Fevil", "", "/a?b=//c", "\x00/", "/./\\evil.example", "/a/../\\evil", "/.#/../\\evil"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, p string) {
@@ -75,6 +77,10 @@ func FuzzSafeNext(f *testing.F) {
 		if got != p || !strings.HasPrefix(got, "/") || strings.HasPrefix(got, "//") || strings.HasPrefix(got, "/\\") {
 			t.Fatalf("safeNext(%q) = %q", p, got)
 		}
+		// What http.Redirect sends: it cleans the path before the "?".
+		rec := httptest.NewRecorder()
+		http.Redirect(rec, httptest.NewRequest(http.MethodGet, "/login", nil), got, http.StatusSeeOther)
+		loc := rec.Header().Get("Location")
 		// What a browser makes of it: control characters dropped, "\" read as "/".
 		clean := strings.Map(func(r rune) rune {
 			if r < 0x20 || r == 0x7f {
@@ -84,8 +90,8 @@ func FuzzSafeNext(f *testing.F) {
 				return '/'
 			}
 			return r
-		}, got)
-		if strings.HasPrefix(clean, "//") {
+		}, loc)
+		if !strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "//") {
 			t.Fatalf("safeNext(%q) = %q leads to another host", p, got)
 		}
 	})
