@@ -61,7 +61,7 @@ func TestQueuedWorkNeedsItsCreator(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for by, want := range map[string]bool{"system": true, "policy Office": true, active.Username: true,
+	for by, want := range map[string]bool{"system": true, "policy Office": true, active.Username: true, active.Username + ` (API token "ci")`: true, disabled.Username + ` (API token "ci")`: false,
 		disabled.Username: false, readonly.Username: false, moved.Username: false, "deleted-user": false} {
 		if ok, err := srv.creatorMayRun(ctx, by, d); err != nil || ok != want {
 			t.Errorf("%s: %v %v", by, ok, err)

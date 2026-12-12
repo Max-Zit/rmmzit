@@ -174,7 +174,9 @@ func (s *Server) creatorMayRun(ctx context.Context, by string, d *store.Device) 
 	if by == "system" || strings.HasPrefix(by, "policy ") {
 		return true, nil
 	}
-	u, err := s.store.UserByName(ctx, by)
+	// Through the API: `alice (API token "name")` (usernames have no spaces).
+	name, _, _ := strings.Cut(by, " (API token ")
+	u, err := s.store.UserByName(ctx, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
