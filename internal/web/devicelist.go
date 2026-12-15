@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,8 +34,17 @@ func (f deviceFilters) Any() bool { return f != deviceFilters{} }
 
 // deviceView is a search with filters: what a dynamic group saves.
 type deviceView struct {
-	Q string        `json:"q,omitempty"`
-	F deviceFilters `json:"f"`
+	Q    string        `json:"q,omitempty"`
+	F    deviceFilters `json:"f"`
+	Sort string        `json:"sort,omitempty"` // a key of store.DeviceSorts; empty: by customer, site and name
+}
+
+// deviceSort is a known sort of the device list, or "" (the default order).
+func deviceSort(v string) string {
+	if _, ok := store.DeviceSorts[v]; ok {
+		return v
+	}
+	return ""
 }
 
 // parseDeviceView reads the search and filters of the device list form.
@@ -57,7 +67,7 @@ func parseDeviceView(r *http.Request) deviceView {
 	if len(fval) > 100 {
 		fval = fval[:100]
 	}
-	return deviceView{Q: q, F: deviceFilters{
+	return deviceView{Q: q, Sort: deviceSort(r.FormValue("sort")), F: deviceFilters{
 		Customer: num("customer"), Status: oneOf(r.FormValue("status"), "online", "offline"), OS: oneOf(r.FormValue("os"), "windows", "linux"),
 		Alerts: r.FormValue("alerts") == "1", Vuln: oneOf(r.FormValue("vuln"), "critical", "high"), Policy: num("policy"),
 		Field: num("field"), FieldValue: fval, Tag: num("tag"), Updates: updateFilter(r.FormValue("updates")),
@@ -83,6 +93,43 @@ type devicesData struct {
 	Sites     []store.Site       // to move the chosen devices into
 	Same      map[int64]int      // other devices with the same hostname
 	CSV       string             // this list as CSV
+	Sort      string             // the order chosen (deviceSort), "" = by customer, site and name
+	query     url.Values         // of this page, for the sort links
+}
+
+// sortFirst is the first order a click on a column header gives: names
+// A–Z, dates newest first.
+var sortFirst = map[string]string{"name": "name", "added": "-added", "seen": "-seen"}
+
+// SortLink is the list (with its search, filters and group) sorted by a
+// column; on the column it is sorted by, the other way round.
+func (d *devicesData) SortLink(col string) string {
+	next := sortFirst[col]
+	if d.Sort == next {
+		next = strings.TrimPrefix(next, "-")
+		if next == sortFirst[col] {
+			next = "-" + next
+		}
+	}
+	q := url.Values{}
+	for k, v := range d.query {
+		q[k] = v
+	}
+	q.Del("format")
+	q.Set("sort", next)
+	return "/devices?" + q.Encode()
+}
+
+// SortDir is "ascending" or "descending" for the column the list is sorted
+// by (aria-sort), else "".
+func (d *devicesData) SortDir(col string) string {
+	switch d.Sort {
+	case col:
+		return "ascending"
+	case "-" + col:
+		return "descending"
+	}
+	return ""
 }
 
 // MayDeleteGroup: administrators and the group's creator.
@@ -107,14 +154,18 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		}
 		view = deviceView{}
 		_ = json.Unmarshal(g.Filter, &view)
+		view.Sort = deviceSort(view.Sort)
+		if v := deviceSort(r.FormValue("sort")); v != "" {
+			view.Sort = v // a column header clicked in the group
+		}
 		d.Group = g
 	}
 	q := view.Q
-	d.Q, d.F = q, view.F
+	d.Q, d.F, d.Sort, d.query = q, view.F, view.Sort, r.URL.Query()
 	d.Groups, _ = s.store.DeviceGroups(ctx, u)
 	d.Tags, _ = s.store.Tags(ctx, u)
 	d.DevTags, _ = s.store.DeviceTags(ctx)
-	list, err := s.store.Devices(ctx, u, store.DeviceFilter{Query: q, CustomerID: d.F.Customer, Limit: 2000})
+	list, err := s.store.Devices(ctx, u, store.DeviceFilter{Query: q, CustomerID: d.F.Customer, Limit: 2000, Sort: d.Sort})
 	if err != nil {
 		s.serverError(w, r, err)
 		return

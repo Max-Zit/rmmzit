@@ -160,19 +160,39 @@ type DeviceFilter struct {
 	CustomerID int64
 	Query      string
 	Limit      int
+	Sort       string // a key of DeviceSorts; anything else: by customer, site and name
 }
+
+// DeviceSorts are the orders of the device list. The SQL comes only from
+// this map, never from the request; the device ID keeps equal rows in a
+// fixed order.
+var DeviceSorts = map[string]string{
+	"name":   `lower(` + DeviceLabel + `), d.id`,
+	"-name":  `lower(` + DeviceLabel + `) DESC, d.id DESC`,
+	"added":  `d.enrolled_at, d.id`,
+	"-added": `d.enrolled_at DESC, d.id DESC`,
+	"seen":   `d.last_seen_at NULLS FIRST, d.id`,
+	"-seen":  `d.last_seen_at DESC NULLS LAST, d.id DESC`,
+}
+
+// deviceOrder is the order of the device list without a sort choice.
+const deviceOrder = `lower(c.name), lower(x.name), lower(` + DeviceLabel + `)`
 
 // Devices lists the devices the user may see.
 func (s *Store) Devices(ctx context.Context, u *User, f DeviceFilter) ([]*Device, error) {
 	if f.Limit <= 0 || f.Limit > 2000 {
 		f.Limit = 500
 	}
+	order, ok := DeviceSorts[f.Sort]
+	if !ok {
+		order = deviceOrder
+	}
 	q := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Query) + "%"
 	rows, err := s.db.Query(ctx, `SELECT `+deviceCols+deviceFrom+`
 		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
 		  AND ($3::bigint = 0 OR d.site_id=$3) AND ($4::bigint = 0 OR x.customer_id=$4)
 		  AND ($5 = '%%' OR d.hostname ILIKE $5 OR d.name ILIKE $5 OR d.last_user ILIKE $5 OR d.os ILIKE $5 OR c.name ILIKE $5)
-		ORDER BY lower(c.name), lower(x.name), lower(`+DeviceLabel+`) LIMIT $6`,
+		ORDER BY `+order+` LIMIT $6`,
 		u.IsAdmin() || u.AllCustomers, u.ID, f.SiteID, f.CustomerID, q, f.Limit)
 	if err != nil {
 		return nil, err
