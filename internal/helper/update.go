@@ -89,16 +89,22 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	}
 	h.prune(bdir)
 	h.logf("installing %s", f.Name)
-	// The installation has its own limit, well below the helper unit's 30
-	// minutes: a package script that hangs must not leave the rollback
-	// without time (systemd would stop the helper half-way).
+	// The installation has its own limit: a package script that hangs must
+	// not leave the rollback without time.
 	ictx, icancel := context.WithTimeoutCause(ctx, h.installTimeout(), errInstallTimeout)
 	defer icancel()
 	var ierr error
 	if format == "deb" {
-		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--allow-downgrades", pkg)
+		// --reinstall: also when this version is already registered (an
+		// earlier attempt that was rolled back put only the old program back).
+		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--allow-downgrades", "--reinstall", pkg)
 	} else {
 		_, ierr = h.Run(ictx, "dnf", "install", "-y", "-q", pkg)
+		// dnf does nothing when this version is already registered: install
+		// it again.
+		if ierr == nil && h.installedVersion(ictx) != req.Version {
+			_, ierr = h.Run(ictx, "dnf", "reinstall", "-y", "-q", pkg)
+		}
 	}
 	if ierr == nil {
 		_, ierr = h.Run(ictx, "systemctl", "restart", "rmmzit-server")
@@ -117,6 +123,15 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	defer rcancel()
 	_, _ = h.Run(ctx, "systemctl", "stop", "rmmzit-server")
 	rb := []string{}
+	if format == "deb" && ictx.Err() != nil {
+		// dpkg was stopped half-way: let it finish, or every later apt run
+		// (OS updates too) refuses until someone does it by hand.
+		cctx, ccancel := context.WithTimeout(ctx, 5*time.Minute)
+		if _, err := h.Run(cctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a"); err != nil {
+			h.logf("rollback: dpkg --configure -a: %v", err)
+		}
+		ccancel()
+	}
 	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
 		rb = append(rb, "program: "+err.Error())
 	}

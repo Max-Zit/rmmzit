@@ -94,6 +94,9 @@ func RunCommand(ctx context.Context, name string, args ...string) ([]byte, error
 	ownGroup(cmd)
 	cmd.WaitDelay = 10 * time.Second // output pipes held by a killed group do not keep us waiting
 	out, err := cmd.CombinedOutput()
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		err = nil // it worked; something it started in the background keeps the output open
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%v (%v)", err, context.Cause(ctx))

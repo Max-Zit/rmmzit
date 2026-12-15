@@ -122,7 +122,7 @@ func TestUpdateInstalls(t *testing.T) {
 	if r.Status != "done" {
 		t.Fatalf("result %+v", r)
 	}
-	if !fs.ran("apt-get install -y -q --allow-downgrades "+filepath.Join(h.CacheDir, "packages")) || !fs.ran("systemctl restart rmmzit-server") {
+	if !fs.ran("apt-get install -y -q --allow-downgrades --reinstall "+filepath.Join(h.CacheDir, "packages")) || !fs.ran("systemctl restart rmmzit-server") {
 		t.Fatalf("commands %v", fs.cmds)
 	}
 	backups, _ := os.ReadDir(filepath.Join(h.CacheDir, "backups"))
@@ -170,7 +170,7 @@ func TestUpdateHangingInstallRollsBack(t *testing.T) {
 		restored := false
 		h.Restore = func(c context.Context, _, _ string) error { restored = true; restoreErr = c.Err(); return nil }
 		h.Run = func(c context.Context, name string, args ...string) ([]byte, error) {
-			if name == "env" {
+			if name == "env" && strings.Contains(strings.Join(args, " "), "apt-get") {
 				_ = os.WriteFile(filepath.Join(h.Root, "usr/bin/rmmzit-server"), []byte("new program"), 0o755)
 				if stop {
 					cancel() // systemd stops the helper while the package hangs
@@ -200,6 +200,9 @@ func TestUpdateHangingInstallRollsBack(t *testing.T) {
 		}
 		if !stop && !strings.Contains(r.Message, "did not finish in time") {
 			t.Fatalf("message %q", r.Message)
+		}
+		if !fs.ran("dpkg --configure -a") {
+			t.Fatalf("stop=%v: dpkg not finished: %v", stop, fs.cmds)
 		}
 		if !fs.ran("systemctl stop rmmzit-server") || !fs.ran("systemctl start rmmzit-server") {
 			t.Fatalf("stop=%v: commands %v", stop, fs.cmds)
