@@ -51,7 +51,7 @@ $C -o .gotmp/r-down.bin "$B/download?path=C%3A%5Ccztest%5Cr-up.bin"
 check "upload/download roundtrip 2.5 MB" 'cmp -s .gotmp/r-up.bin .gotmp/r-down.bin'
 check "folder link works" '$C "$B?path=C%3A%5Ccztest" | grep -q "r-up.bin"'
 $C -o .gotmp/r.zip "$B/zip?path=C%3A%5Ccztest"
-check "folder ZIP valid" 'unzip -tq .gotmp/r.zip >/dev/null 2>&1 && unzip -l .gotmp/r.zip | grep -q r-up.bin'
+check "folder ZIP valid" '/c/Windows/System32/tar.exe -tf .gotmp/r.zip 2>/dev/null | grep -q "^r-up.bin$"'  # bsdtar reads ZIP (no unzip in Git Bash)
 $C -o /dev/null --data-urlencode "path=C:\\cztest\\r-up.bin" -d name=r-renamed.bin $B/rename
 check "rename" '$C "$B?path=C%3A%5Ccztest" | grep -q "r-renamed.bin"'
 $C -o /dev/null --data-urlencode "path=C:\\cztest\\r-renamed.bin" $B/delete
