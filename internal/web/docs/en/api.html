@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>assign a policy to customer:ID, site:ID or device:ID (administrator)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>remove the policy of a customer, site or device (administrator)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>sets custom fields of the device by name (a JSON object; an empty value removes one) and returns them; devices in the answers carry their fields as <code>custom_fields</code></td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>sets the display name (<code>{"name": "SERVER-MADRID-01"}</code>; an empty name shows the hostname again) and returns the device; devices in the answers carry <code>name</code> (as the console shows it) and <code>hostname</code> (as the agent reports it)</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>sets the display name (<code>{"name": "SERVER-MADRID-01"}</code>; an empty name shows the hostname again) and returns the device; devices in the answers carry <code>name</code> (as the console shows it) and <code>hostname</code> (as the agent reports it), and <code>locked</code> (true or false; with <code>locked_by</code> and <code>locked_at</code> when it is locked)</td></tr>
 </table>
 
 <h2 id="tasks">Tasks</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Errors</h2>
-<p>Errors come as JSON <code>{"error": "…"}</code> with the HTTP status: 400 for a bad request, 401 for a missing, wrong or expired token, 403 when the token's role does not allow the call, 404 for something that does not exist or that the token may not see, 409 when a task has already ended, 429 after too many failed sign-ins from the address. Every change through the API is recorded in the audit log with the token's name.</p>
+<p>Errors come as JSON <code>{"error": "…"}</code> with the HTTP status: 400 for a bad request, 401 for a missing, wrong or expired token, 403 when the token's role does not allow the call, 404 for something that does not exist or that the token may not see, 409 when a task has already ended or the device is locked (see <a href="/docs/devices#lock">Locking a device</a>), 429 after too many failed sign-ins from the address. Every change through the API is recorded in the audit log with the token's name.</p>

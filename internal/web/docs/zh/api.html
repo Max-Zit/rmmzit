@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>将策略分配给 customer:ID、site:ID 或 device:ID（管理员）</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>移除客户、站点或设备的策略（管理员）</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>按名称设置设备的自定义字段（JSON 对象；空值会删除字段）并返回；响应中的设备在 <code>custom_fields</code> 中包含其字段</td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>设置显示名称（<code>{"name": "SERVER-MADRID-01"}</code>；名称为空时重新显示主机名）并返回设备；响应中的设备带有 <code>name</code>（控制台显示的名称）和 <code>hostname</code>（代理报告的主机名）</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>设置显示名称（<code>{"name": "SERVER-MADRID-01"}</code>；名称为空时重新显示主机名）并返回设备；响应中的设备带有 <code>name</code>（控制台显示的名称）和 <code>hostname</code>（代理报告的主机名），以及 <code>locked</code>（true 或 false；锁定时还带有 <code>locked_by</code> 和 <code>locked_at</code>）</td></tr>
 </table>
 
 <h2 id="tasks">任务</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">错误</h2>
-<p>错误以 JSON <code>{"error": "…"}</code> 和 HTTP 状态返回：400 表示请求错误，401 表示令牌缺失、错误或已过期，403 表示令牌的角色不允许此调用，404 表示对象不存在或令牌无权查看，409 表示任务已结束，429 表示该地址登录失败次数过多。通过 API 进行的每项更改都会连同令牌名称记录到审核日志中。</p>
+<p>错误以 JSON <code>{"error": "…"}</code> 和 HTTP 状态返回：400 表示请求错误，401 表示令牌缺失、错误或已过期，403 表示令牌的角色不允许此调用，404 表示对象不存在或令牌无权查看，409 表示任务已结束或设备已锁定（请参阅<a href="/docs/devices#lock">锁定设备</a>），429 表示该地址登录失败次数过多。通过 API 进行的每项更改都会连同令牌名称记录到审核日志中。</p>

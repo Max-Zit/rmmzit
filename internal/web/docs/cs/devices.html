@@ -14,7 +14,8 @@
 <p><b>Hledání</b> v záhlaví (<b>Ctrl+K</b> nebo <b>/</b>) najde zařízení podle názvu, uživatele, systému, sériového čísla, IP nebo MAC adresy, zákazníky, nainstalované programy (se zařízeními, která je mají) a zranitelnosti podle ID.</p>
 
 <p>Lišta s akcemi je nad seznamem a ukazuje, kolik zařízení je vybráno. Také přesouvá vybraná zařízení na jinou pobočku a <b>Odebrat</b> je odebere (agenti online se sami odinstalují). Zařízení, které hlásí stejný název počítače jako jiné zařízení, které vidíte, je označeno <b>Stejný název počítače</b>; obvykle jde o klonovaný nebo znovu nainstalovaný počítač: dejte mu zobrazovaný název nebo odeberte to staré. Tam, kde mnoho zařízení záměrně sdílí název počítače a rozlišují se zobrazovaným názvem, správce toto označení vypne v <a href="/settings/monitoring#device-list">Nastavení → Monitorování a upozornění</a>.</p>
-<p><b>Exportovat jako CSV</b> stáhne seznam tak, jak je zobrazen (hledání, filtry nebo skupina), pro tabulkový procesor, s názvem, názvem počítače, zákazníkem, pobočkou, systémem, agentem, stavem, uživatelem a štítky každého zařízení.</p>
+<p><b>Exportovat jako CSV</b> stáhne seznam tak, jak je zobrazen (hledání, filtry nebo skupina) a v jeho pořadí, pro tabulkový procesor, s názvem, názvem počítače, zákazníkem, pobočkou, systémem, agentem, stavem, uživatelem a štítky každého zařízení.</p>
+<p><b>Řazení</b>: klikněte na záhlaví sloupce <b>Zařízení</b>, <b>Přidáno</b> nebo <b>Naposledy viděn</b> a seznam se seřadí podle názvu (A–Z, dalším kliknutím Z–A) nebo podle data (nejnovější první, dalším kliknutím nejstarší první). Pořadí zůstává v adrese, takže ho záložka nebo uložená skupina zachová; bez volby je seznam seřazen podle zákazníka, pobočky a názvu.</p>
 <h2 id="page">Stránka zařízení</h2>
 <p>Stránka zařízení má karty pro vše, co s ním můžete dělat:</p>
 <table>
@@ -50,3 +51,5 @@
 <p><b>Probudit</b> se objeví u offline zařízení, jehož inventář obsahuje adresu síťové karty: online zařízení na stejném místě (agent 0.14 nebo novější) odešle paket Wake-on-LAN ve své síti. Wake-on-LAN musí být zapnuté v BIOSu/UEFI a síťové kartě počítače a funguje v rámci jedné sítě.</p>
 <h2 id="remove">Odebrání zařízení</h2>
 <p><b>Odebrat zařízení</b> jej smaže z konzole. Agent online se sám odinstaluje; viz <a href="/docs/agents#remove">Odebrání agenta</a>.</p>
+<h2 id="lock">Zamčení zařízení</h2>
+<p><b>Zamknout</b> na stránce zařízení chrání důležité zařízení před omyly: dokud je zamčené, nelze ho odebrat (takže se jeho agent neodinstaluje), přesunout do jiné pobočky nebo k jinému zákazníkovi, přejmenovat ani mu přiřadit jinou zásadu zařízení, a to ani v konzoli, ani přes API (409 Conflict). Vše ostatní funguje dál: skripty, terminál, soubory, vzdálená plocha, aktualizace, monitorování a štítky. Seznam zařízení ukazuje u zamčených zařízení visací zámek; hromadné <b>Přesunout</b> a <b>Odebrat</b> je přeskočí a oznámí, kolik jich přeskočily. Správci a technici, kteří smějí zařízení spravovat, ho zamykají a odemykají; stránka ukazuje, kdo ho zamkl a kdy, a obojí se zapisuje do auditního protokolu.</p>

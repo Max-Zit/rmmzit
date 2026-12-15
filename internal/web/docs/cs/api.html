@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>přiřazení zásady k customer:ID, site:ID nebo device:ID (správce)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>odebrání zásady zákazníka, lokality nebo zařízení (správce)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>nastaví vlastní pole zařízení podle názvu (objekt JSON; prázdná hodnota pole odebere) a vrátí je; zařízení v odpovědích nesou svá pole v <code>custom_fields</code></td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>nastaví zobrazovaný název (<code>{"name": "SERVER-MADRID-01"}</code>; prázdný název opět zobrazí název počítače) a vrátí zařízení; zařízení v odpovědích nesou <code>name</code> (jak ho zobrazuje konzole) a <code>hostname</code> (jak ho hlásí agent)</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>nastaví zobrazovaný název (<code>{"name": "SERVER-MADRID-01"}</code>; prázdný název opět zobrazí název počítače) a vrátí zařízení; zařízení v odpovědích nesou <code>name</code> (jak ho zobrazuje konzole) a <code>hostname</code> (jak ho hlásí agent), a <code>locked</code> (true nebo false; s <code>locked_by</code> a <code>locked_at</code>, když je zamčené)</td></tr>
 </table>
 
 <h2 id="tasks">Úlohy</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Chyby</h2>
-<p>Chyby přicházejí jako JSON <code>{"error": "…"}</code> se stavem HTTP: 400 pro chybný požadavek, 401 pro chybějící, nesprávný nebo prošlý token, 403, když role tokenu volání nedovoluje, 404 pro něco, co neexistuje nebo co token nesmí vidět, 409, když úloha už skončila, 429 po příliš mnoha neúspěšných přihlášeních z adresy. Každá změna přes API se zapíše do protokolu aktivit s názvem tokenu.</p>
+<p>Chyby přicházejí jako JSON <code>{"error": "…"}</code> se stavem HTTP: 400 pro chybný požadavek, 401 pro chybějící, nesprávný nebo prošlý token, 403, když role tokenu volání nedovoluje, 404 pro něco, co neexistuje nebo co token nesmí vidět, 409, když úloha už skončila nebo je zařízení zamčené (viz <a href="/docs/devices#lock">Zamčení zařízení</a>), 429 po příliš mnoha neúspěšných přihlášeních z adresy. Každá změna přes API se zapíše do protokolu aktivit s názvem tokenu.</p>

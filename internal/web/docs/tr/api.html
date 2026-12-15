@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>bir ilkeyi customer:ID, site:ID veya device:ID'ye atama (yönetici)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>bir müşterinin, konumun veya cihazın ilkesini kaldırma (yönetici)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>cihazın özel alanlarını ada göre ayarlar (bir JSON nesnesi; boş değer bir alanı kaldırır) ve döndürür; yanıtlardaki cihazlar alanlarını <code>custom_fields</code> içinde taşır</td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>görünen adı ayarlar (<code>{"name": "SERVER-MADRID-01"}</code>; boş ad yeniden bilgisayar adını gösterir) ve aygıtı döndürür; yanıtlardaki aygıtlar <code>name</code> (konsolun gösterdiği) ve <code>hostname</code> (aracının bildirdiği) alanlarını taşır</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>görünen adı ayarlar (<code>{"name": "SERVER-MADRID-01"}</code>; boş ad yeniden bilgisayar adını gösterir) ve aygıtı döndürür; yanıtlardaki aygıtlar <code>name</code> (konsolun gösterdiği), <code>hostname</code> (aracının bildirdiği) ve <code>locked</code> (true veya false; kilitliyse <code>locked_by</code> ve <code>locked_at</code> ile birlikte) alanlarını taşır</td></tr>
 </table>
 
 <h2 id="tasks">Görevler</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Hatalar</h2>
-<p>Hatalar HTTP durumuyla birlikte JSON <code>{"error": "…"}</code> olarak gelir: hatalı istek için 400, eksik, yanlış veya süresi dolmuş belirteç için 401, belirtecin rolü çağrıya izin vermediğinde 403, var olmayan veya belirtecin göremeyeceği bir şey için 404, görev zaten bittiğinde 409, adresten çok fazla başarısız oturum açma denemesinden sonra 429. API üzerinden yapılan her değişiklik, belirtecin adıyla etkinlik günlüğüne kaydedilir.</p>
+<p>Hatalar HTTP durumuyla birlikte JSON <code>{"error": "…"}</code> olarak gelir: hatalı istek için 400, eksik, yanlış veya süresi dolmuş belirteç için 401, belirtecin rolü çağrıya izin vermediğinde 403, var olmayan veya belirtecin göremeyeceği bir şey için 404, görev zaten bittiğinde veya cihaz kilitliyken 409 (bkz. <a href="/docs/devices#lock">Bir cihazı kilitleme</a>), adresten çok fazla başarısız oturum açma denemesinden sonra 429. API üzerinden yapılan her değişiklik, belirtecin adıyla etkinlik günlüğüne kaydedilir.</p>

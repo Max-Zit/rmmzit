@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>een beleid toewijzen aan customer:ID, site:ID of device:ID (beheerder)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>het beleid van een klant, locatie of apparaat verwijderen (beheerder)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>zet eigen velden van het apparaat op naam (een JSON-object; een lege waarde verwijdert er een) en geeft ze terug; apparaten in de antwoorden hebben hun velden in <code>custom_fields</code></td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>stelt de weergavenaam in (<code>{"name": "SERVER-MADRID-01"}</code>; een lege naam toont weer de hostnaam) en geeft het apparaat terug; apparaten in de antwoorden hebben <code>name</code> (zoals de console hem toont) en <code>hostname</code> (zoals de agent hem meldt)</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>stelt de weergavenaam in (<code>{"name": "SERVER-MADRID-01"}</code>; een lege naam toont weer de hostnaam) en geeft het apparaat terug; apparaten in de antwoorden hebben <code>name</code> (zoals de console hem toont) en <code>hostname</code> (zoals de agent hem meldt), en <code>locked</code> (true of false; met <code>locked_by</code> en <code>locked_at</code> als het vergrendeld is)</td></tr>
 </table>
 
 <h2 id="tasks">Taken</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Fouten</h2>
-<p>Fouten komen als JSON <code>{"error": "…"}</code> met de HTTP-status: 400 voor een foutieve aanvraag, 401 voor een ontbrekend, onjuist of verlopen token, 403 als de rol van het token de aanroep niet toestaat, 404 voor iets dat niet bestaat of dat het token niet mag zien, 409 als een taak al beëindigd is, 429 na te veel mislukte aanmeldingen vanaf het adres. Elke wijziging via de API wordt met de naam van het token in het activiteitenlogboek vastgelegd.</p>
+<p>Fouten komen als JSON <code>{"error": "…"}</code> met de HTTP-status: 400 voor een foutieve aanvraag, 401 voor een ontbrekend, onjuist of verlopen token, 403 als de rol van het token de aanroep niet toestaat, 404 voor iets dat niet bestaat of dat het token niet mag zien, 409 als een taak al beëindigd is of het apparaat vergrendeld is (zie <a href="/docs/devices#lock">Een apparaat vergrendelen</a>), 429 na te veel mislukte aanmeldingen vanaf het adres. Elke wijziging via de API wordt met de naam van het token in het activiteitenlogboek vastgelegd.</p>

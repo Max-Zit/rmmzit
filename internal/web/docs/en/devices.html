@@ -14,7 +14,8 @@
 <p>The <b>search</b> in the header (<b>Ctrl+K</b> or <b>/</b>) finds devices by name, user, system, serial number, IP or MAC address, customers, installed programs (with the devices that have them) and vulnerabilities by their ID.</p>
 
 <p>The bar with the actions is above the list and shows how many devices are chosen. It also moves the chosen devices to another site, and <b>Remove</b> removes them (online agents uninstall themselves). A device that reports the same hostname as another device you see is marked <b>Same hostname</b>, usually a cloned or reinstalled computer: give it a display name or remove the old one. Where many devices share a hostname by design and are told apart by their display names, an administrator switches this mark off under <a href="/settings/monitoring#device-list">Settings → Monitoring and alerts</a>.</p>
-<p><b>Export as CSV</b> downloads the list as it is shown (search, filters or group) for a spreadsheet, with the name, hostname, customer, site, system, agent, state, user and tags of each device.</p>
+<p><b>Export as CSV</b> downloads the list as it is shown (search, filters or group) and in its order for a spreadsheet, with the name, hostname, customer, site, system, agent, state, user and tags of each device.</p>
+<p><b>Sorting</b>: click the <b>Device</b>, <b>Added</b> or <b>Last seen</b> column heading to sort by name (A–Z, click again for Z–A) or by date (newest first, click again for oldest first). The order stays in the address, so a bookmark or a saved group keeps it; without a choice the list is sorted by customer, site and name.</p>
 <h2 id="page">The device page</h2>
 <p>A device's page has tabs for everything you can do with it:</p>
 <table>
@@ -50,3 +51,5 @@
 <p><b>Wake up</b> appears on an offline device whose inventory has a network card address: an online device of the same site (agent 0.14 or newer) sends the Wake-on-LAN packet in its network. Wake-on-LAN must be switched on in the computer's BIOS/UEFI and network card, and it works within one network.</p>
 <h2 id="remove">Removing a device</h2>
 <p><b>Remove device</b> deletes it from the console. An online agent uninstalls itself; see <a href="/docs/agents#remove">Removing an agent</a>.</p>
+<h2 id="lock">Locking a device</h2>
+<p><b>Lock</b> on the device page protects an important device against mistakes: while it is locked it cannot be removed (so its agent is not uninstalled), moved to another site or customer, renamed or given another device policy, neither in the console nor through the API (409 Conflict). Everything else keeps working: scripts, terminal, files, remote desktop, updates, monitoring and tags. The device list shows a padlock on locked devices; bulk <b>Move</b> and <b>Remove</b> skip them and say how many were skipped. Administrators and technicians who may manage the device lock and unlock it; the page shows who locked it and when, and both are written to the audit log.</p>

@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>assegnare un criterio a customer:ID, site:ID o device:ID (amministratore)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>rimuovere il criterio di un cliente, una sede o un dispositivo (amministratore)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>imposta i campi personalizzati del dispositivo per nome (un oggetto JSON; un valore vuoto ne rimuove uno) e li restituisce; i dispositivi nelle risposte riportano i loro campi in <code>custom_fields</code></td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>imposta il nome visualizzato (<code>{"name": "SERVER-MADRID-01"}</code>; un nome vuoto mostra di nuovo il nome host) e restituisce il dispositivo; i dispositivi nelle risposte portano <code>name</code> (come lo mostra la console) e <code>hostname</code> (come lo riporta l'agente)</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>imposta il nome visualizzato (<code>{"name": "SERVER-MADRID-01"}</code>; un nome vuoto mostra di nuovo il nome host) e restituisce il dispositivo; i dispositivi nelle risposte portano <code>name</code> (come lo mostra la console) e <code>hostname</code> (come lo riporta l'agente), e <code>locked</code> (true o false; con <code>locked_by</code> e <code>locked_at</code> quando è bloccato)</td></tr>
 </table>
 
 <h2 id="tasks">Attività</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Errori</h2>
-<p>Gli errori arrivano come JSON <code>{"error": "…"}</code> con lo stato HTTP: 400 per una richiesta errata, 401 per un token mancante, errato o scaduto, 403 quando il ruolo del token non consente la chiamata, 404 per qualcosa che non esiste o che il token non può vedere, 409 quando un'attività è già terminata, 429 dopo troppi accessi falliti dall'indirizzo. Ogni modifica tramite l'API viene registrata nel registro attività con il nome del token.</p>
+<p>Gli errori arrivano come JSON <code>{"error": "…"}</code> con lo stato HTTP: 400 per una richiesta errata, 401 per un token mancante, errato o scaduto, 403 quando il ruolo del token non consente la chiamata, 404 per qualcosa che non esiste o che il token non può vedere, 409 quando un'attività è già terminata o il dispositivo è bloccato (vedi <a href="/docs/devices#lock">Bloccare un dispositivo</a>), 429 dopo troppi accessi falliti dall'indirizzo. Ogni modifica tramite l'API viene registrata nel registro attività con il nome del token.</p>

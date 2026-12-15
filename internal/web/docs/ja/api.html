@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>ポリシーを customer:ID、site:ID、device:ID に割り当て（管理者）</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>顧客、サイト、デバイスのポリシーを削除（管理者）</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>デバイスのカスタム フィールドを名前で設定し (JSON オブジェクト。空の値で削除)、その内容を返します。応答内のデバイスには <code>custom_fields</code> としてフィールドが含まれます</td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>表示名を設定し（<code>{"name": "SERVER-MADRID-01"}</code>。空にするとホスト名の表示に戻ります）、デバイスを返します。応答のデバイスには <code>name</code>（コンソールでの表示）と <code>hostname</code>（エージェントが報告する名前）が含まれます</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>表示名を設定し（<code>{"name": "SERVER-MADRID-01"}</code>。空にするとホスト名の表示に戻ります）、デバイスを返します。応答のデバイスには <code>name</code>（コンソールでの表示）、<code>hostname</code>（エージェントが報告する名前）と <code>locked</code>（true または false。ロック中は <code>locked_by</code> と <code>locked_at</code> も）が含まれます</td></tr>
 </table>
 
 <h2 id="tasks">タスク</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">エラー</h2>
-<p>エラーは HTTP ステータスとともに JSON <code>{"error": "…"}</code> で返されます。400 は不正な要求、401 はトークンがない・誤っている・期限切れ、403 はトークンのロールで呼び出しが許可されていない、404 は存在しないかトークンで参照できない、409 はタスクがすでに終了している、429 はそのアドレスからのサインイン失敗が多すぎる場合です。API による変更はすべて、トークン名とともに監査ログに記録されます。</p>
+<p>エラーは HTTP ステータスとともに JSON <code>{"error": "…"}</code> で返されます。400 は不正な要求、401 はトークンがない・誤っている・期限切れ、403 はトークンのロールで呼び出しが許可されていない、404 は存在しないかトークンで参照できない、409 はタスクがすでに終了しているかデバイスがロックされている（<a href="/docs/devices#lock">デバイスのロック</a>を参照）、429 はそのアドレスからのサインイン失敗が多すぎる場合です。API による変更はすべて、トークン名とともに監査ログに記録されます。</p>

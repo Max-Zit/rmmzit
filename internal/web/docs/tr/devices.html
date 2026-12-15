@@ -14,7 +14,8 @@
 <p>Başlıktaki <b>arama</b> (<b>Ctrl+K</b> veya <b>/</b>) cihazları ada, kullanıcıya, sisteme, seri numarasına, IP veya MAC adresine göre; müşterileri, kurulu programları (onlara sahip cihazlarla) ve güvenlik açıklarını kimliklerine göre bulur.</p>
 
 <p>Eylem çubuğu listenin üstündedir ve kaç aygıtın seçildiğini gösterir. Seçilen aygıtları başka bir konuma da taşır, <b>Kaldır</b> ise onları kaldırır (çevrimiçi aracılar kendilerini kaldırır). Gördüğünüz başka bir aygıtla aynı bilgisayar adını bildiren aygıt <b>Aynı bilgisayar adı</b> ile işaretlenir; bu genellikle kopyalanmış veya yeniden kurulmuş bir bilgisayardır: ona bir görünen ad verin veya eskisini kaldırın. Birçok cihazın bilerek aynı ana bilgisayar adını paylaştığı ve görünen adlarıyla ayırt edildiği yerlerde bir yönetici bu işareti <a href="/settings/monitoring#device-list">Ayarlar → İzleme ve uyarılar</a> altında kapatır.</p>
-<p><b>CSV olarak dışa aktar</b>, listeyi gösterildiği gibi (arama, filtreler veya grup) bir elektronik tablo için indirir; her aygıtın adı, bilgisayar adı, müşterisi, konumu, sistemi, aracısı, durumu, kullanıcısı ve etiketleriyle.</p>
+<p><b>CSV olarak dışa aktar</b>, listeyi gösterildiği gibi (arama, filtreler veya grup) ve aynı sırayla bir elektronik tablo için indirir; her aygıtın adı, bilgisayar adı, müşterisi, konumu, sistemi, aracısı, durumu, kullanıcısı ve etiketleriyle.</p>
+<p><b>Sıralama</b>: ada göre (A–Z, tekrar tıklayınca Z–A) veya tarihe göre (önce en yeni, tekrar tıklayınca önce en eski) sıralamak için <b>Aygıt</b>, <b>Eklendi</b> veya <b>Son görülme</b> sütun başlığına tıklayın. Sıra adreste kalır, böylece bir yer işareti veya kayıtlı bir grup onu korur; seçim yapılmazsa liste müşteriye, konuma ve ada göre sıralanır.</p>
 <h2 id="page">Cihaz sayfası</h2>
 <p>Bir cihazın sayfasında onunla yapabileceğiniz her şey için sekmeler vardır:</p>
 <table>
@@ -50,3 +51,5 @@
 <p><b>Uyandır</b>, envanterinde bir ağ kartı adresi bulunan çevrimdışı bir cihazda görünür: aynı konumdaki çevrimiçi bir cihaz (ajan 0.14 veya daha yenisi) Wake-on-LAN paketini kendi ağında gönderir. Wake-on-LAN, bilgisayarın BIOS/UEFI'sinde ve ağ kartında açık olmalıdır ve tek bir ağ içinde çalışır.</p>
 <h2 id="remove">Bir cihazı kaldırma</h2>
 <p><b>Cihazı kaldır</b> onu konsoldan siler. Çevrimiçi bir ajan kendini kaldırır; bkz. <a href="/docs/agents#remove">Bir ajanı kaldırma</a>.</p>
+<h2 id="lock">Bir cihazı kilitleme</h2>
+<p>Cihaz sayfasındaki <b>Kilitle</b>, önemli bir cihazı hatalara karşı korur: kilitliyken ne konsolda ne de API üzerinden (409 Conflict) kaldırılabilir (böylece ajanı da kaldırılmaz), başka bir konuma veya müşteriye taşınabilir, yeniden adlandırılabilir ya da ona başka bir cihaz ilkesi atanabilir. Geri kalan her şey çalışmaya devam eder: betikler, terminal, dosyalar, uzak masaüstü, güncellemeler, izleme ve etiketler. Cihaz listesi kilitli cihazlarda bir asma kilit gösterir; toplu <b>Taşı</b> ve <b>Kaldır</b> bunları atlar ve kaç tanesinin atlandığını söyler. Cihazı yönetebilen yöneticiler ve teknisyenler onu kilitler ve kilidini açar; sayfa onu kimin ve ne zaman kilitlediğini gösterir ve her ikisi de denetim günlüğüne yazılır.</p>

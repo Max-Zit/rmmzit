@@ -25,7 +25,7 @@
   <tr><td><code>POST /api/v1/policies/{id}/assign</code></td><td>dodela polise za customer:ID, site:ID ili device:ID (administrator)</td></tr>
   <tr><td><code>POST /api/v1/policies/unassign</code></td><td>uklanjanje polise klijenta, lokacije ili uređaja (administrator)</td></tr>
   <tr><td><code>PUT /api/v1/devices/{id}/fields</code></td><td>postavlja prilagođena polja uređaja po imenu (JSON objekat; prazna vrednost briše polje) i vraća ih; uređaji u odgovorima nose svoja polja kao <code>custom_fields</code></td></tr>
-  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>postavlja prikazno ime (<code>{"name": "SERVER-MADRID-01"}</code>; prazno ime ponovo prikazuje ime računara) i vraća uređaj; uređaji u odgovorima nose <code>name</code> (kako ga konzola prikazuje) i <code>hostname</code> (kako ga agent prijavljuje)</td></tr>
+  <tr><td><code>PUT /api/v1/devices/{id}/name</code></td><td>postavlja prikazno ime (<code>{"name": "SERVER-MADRID-01"}</code>; prazno ime ponovo prikazuje ime računara) i vraća uređaj; uređaji u odgovorima nose <code>name</code> (kako ga konzola prikazuje) i <code>hostname</code> (kako ga agent prijavljuje), kao i <code>locked</code> (true ili false; sa <code>locked_by</code> i <code>locked_at</code> kada je zaključan)</td></tr>
 </table>
 
 <h2 id="tasks">Zadaci</h2>
@@ -50,4 +50,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Greške</h2>
-<p>Greške stižu kao JSON <code>{"error": "…"}</code> sa HTTP statusom: 400 za neispravan zahtev, 401 za token koji nedostaje, nije tačan ili je istekao, 403 kada uloga tokena ne dozvoljava poziv, 404 za nešto što ne postoji ili što token ne sme da vidi, 409 kada je zadatak već završen, 429 posle previše neuspelih prijava sa te adrese. Svaka promena kroz API beleži se u dnevnik aktivnosti sa nazivom tokena.</p>
+<p>Greške stižu kao JSON <code>{"error": "…"}</code> sa HTTP statusom: 400 za neispravan zahtev, 401 za token koji nedostaje, nije tačan ili je istekao, 403 kada uloga tokena ne dozvoljava poziv, 404 za nešto što ne postoji ili što token ne sme da vidi, 409 kada je zadatak već završen ili je uređaj zaključan (vidi <a href="/docs/devices#lock">Zaključavanje uređaja</a>), 429 posle previše neuspelih prijava sa te adrese. Svaka promena kroz API beleži se u dnevnik aktivnosti sa nazivom tokena.</p>
