@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/max-zit/rmmzit/internal/update"
 )
@@ -150,6 +152,61 @@ func TestUpdateRollsBack(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(h.Root, "usr/bin/rmmzit-server")); string(b) != "old program" {
 		t.Fatalf("program after the rollback: %q", b)
+	}
+}
+
+// A package script that hangs (0.20–0.22 appliance postinst deadlock): the
+// installation is stopped at its own limit, and the rollback runs to the
+// end with a live context, also when the helper itself is being stopped.
+func TestUpdateHangingInstallRollsBack(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		h, fs := newHelper(t)
+		src, done := releaseServer(t, "0.4.0", []byte("new package"))
+		_ = os.WriteFile(filepath.Join(h.Root, "etc/rmmzit/server.env"), []byte("RMMZIT_DB=postgres://cz:pw@localhost/cz\nRMMZIT_UPDATE_SOURCE="+src+"\n"), 0o600)
+		h.InstallTimeout = 200 * time.Millisecond
+		h.Healthy = func(context.Context) error { return nil }
+		ctx, cancel := context.WithCancel(context.Background())
+		var restoreErr error
+		restored := false
+		h.Restore = func(c context.Context, _, _ string) error { restored = true; restoreErr = c.Err(); return nil }
+		h.Run = func(c context.Context, name string, args ...string) ([]byte, error) {
+			if name == "env" {
+				_ = os.WriteFile(filepath.Join(h.Root, "usr/bin/rmmzit-server"), []byte("new program"), 0o755)
+				if stop {
+					cancel() // systemd stops the helper while the package hangs
+				}
+				<-c.Done()
+				return nil, fmt.Errorf("apt-get: %v (%v)", c.Err(), context.Cause(c))
+			}
+			if c.Err() != nil {
+				return nil, c.Err()
+			}
+			return fs.run(c, name, args...)
+		}
+		if err := Submit(h.DataDir, Request{Action: ActionUpdate, Version: "0.4.0"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Handle(ctx); err != nil {
+			t.Fatal(err)
+		}
+		r, err := ReadResult(h.DataDir)
+		cancel()
+		done()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Status != "rolled-back" || !restored || restoreErr != nil {
+			t.Fatalf("stop=%v: result %+v (restored %v, context %v)", stop, r, restored, restoreErr)
+		}
+		if !stop && !strings.Contains(r.Message, "did not finish in time") {
+			t.Fatalf("message %q", r.Message)
+		}
+		if !fs.ran("systemctl stop rmmzit-server") || !fs.ran("systemctl start rmmzit-server") {
+			t.Fatalf("stop=%v: commands %v", stop, fs.cmds)
+		}
+		if b, _ := os.ReadFile(filepath.Join(h.Root, "usr/bin/rmmzit-server")); string(b) != "old program" {
+			t.Fatalf("program after the rollback: %q", b)
+		}
 	}
 }
 

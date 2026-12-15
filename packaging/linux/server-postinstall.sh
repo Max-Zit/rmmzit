@@ -92,14 +92,16 @@ if [ -f /var/lib/rmmzit/.appliance ]; then
     # password is replaced right away).
     systemctl enable rmmzit-admin-password.service rmmzit-admin-password.path >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
-        systemctl start rmmzit-admin-password.service rmmzit-admin-password.path >/dev/null 2>&1 || true
+        # --no-block: the unit is ordered before ssh and reloads it; waiting for
+        # it here deadlocked updates (0.20–0.22) until the helper was stopped.
+        systemctl --no-block start rmmzit-admin-password.service rmmzit-admin-password.path >/dev/null 2>&1 || true
     fi
     if [ -d /etc/ssh/sshd_config.d ]; then
         install -m 0644 $a/sshd-rmmzit.conf /etc/ssh/sshd_config.d/50-rmmzit.conf
         # Inside the installer (no host keys yet) sshd -t fails anyway: take
         # the file out only when it is what makes the check fail.
         if sshd -t 2>/dev/null; then
-            systemctl reload ssh 2>/dev/null || true
+            systemctl --no-block reload ssh 2>/dev/null || true
         else
             mv /etc/ssh/sshd_config.d/50-rmmzit.conf /etc/ssh/50-rmmzit.conf.off
             if sshd -t 2>/dev/null; then
@@ -126,5 +128,5 @@ if [ -f /var/lib/rmmzit/.appliance ] && [ -e /usr/local/sbin/controlzit-setup ];
         mv /etc/systemd/resolved.conf.d/50-controlzit.conf /etc/systemd/resolved.conf.d/50-rmmzit.conf
     fi
     systemctl daemon-reload 2>/dev/null || true
-    systemctl reload ssh 2>/dev/null || true
+    systemctl --no-block reload ssh 2>/dev/null || true
 fi

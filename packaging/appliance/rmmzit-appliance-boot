@@ -86,7 +86,7 @@ ensure_admin() {
         fi
     done
     if [ -n "$reload" ] && sshd -t 2>/dev/null; then
-        systemctl reload ssh 2>/dev/null || true
+        systemctl --no-block reload ssh 2>/dev/null || true
     fi
     flock -u 9
 }

@@ -84,12 +84,20 @@ type Helper struct {
 	Healthy func(ctx context.Context) error
 	// Dump and Restore back up and restore the database (tests replace them).
 	Dump, Restore func(ctx context.Context, dbURL, path string) error
+	// InstallTimeout limits installing the package (0: 15 minutes).
+	InstallTimeout time.Duration
 }
 
 // RunCommand runs a program (the real Run).
 func RunCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput() // #nosec G204 -- fixed programs with validated arguments
+	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- fixed programs with validated arguments
+	ownGroup(cmd)
+	cmd.WaitDelay = 10 * time.Second // output pipes held by a killed group do not keep us waiting
+	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%v (%v)", err, context.Cause(ctx))
+		}
 		return out, fmt.Errorf("%s: %v: %s", name, err, strings.TrimSpace(lastLines(string(out), 5)))
 	}
 	return out, nil

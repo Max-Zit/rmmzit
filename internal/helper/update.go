@@ -89,14 +89,19 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	}
 	h.prune(bdir)
 	h.logf("installing %s", f.Name)
+	// The installation has its own limit, well below the helper unit's 30
+	// minutes: a package script that hangs must not leave the rollback
+	// without time (systemd would stop the helper half-way).
+	ictx, icancel := context.WithTimeoutCause(ctx, h.installTimeout(), errInstallTimeout)
+	defer icancel()
 	var ierr error
 	if format == "deb" {
-		_, ierr = h.Run(ctx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--allow-downgrades", pkg)
+		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--allow-downgrades", pkg)
 	} else {
-		_, ierr = h.Run(ctx, "dnf", "install", "-y", "-q", pkg)
+		_, ierr = h.Run(ictx, "dnf", "install", "-y", "-q", pkg)
 	}
 	if ierr == nil {
-		_, ierr = h.Run(ctx, "systemctl", "restart", "rmmzit-server")
+		_, ierr = h.Run(ictx, "systemctl", "restart", "rmmzit-server")
 	}
 	if ierr == nil {
 		ierr = h.healthy(ctx, req.Version)
@@ -105,8 +110,11 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		res.Status, res.Message = "done", "RMMZit "+req.Version+" is installed"
 		return res
 	}
-	// Roll back: the previous program and the database as it was.
+	// Roll back: the previous program and the database as it was. It runs
+	// to the end even when the request's context is gone (stop signal).
 	h.logf("update failed (%v); rolling back to %s", ierr, installed)
+	ctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer rcancel()
 	_, _ = h.Run(ctx, "systemctl", "stop", "rmmzit-server")
 	rb := []string{}
 	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
@@ -305,4 +313,16 @@ func copyFile(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmp, dst)
+}
+
+// errInstallTimeout is the cause when the installation took too long.
+var errInstallTimeout = errors.New("the package installation did not finish in time")
+
+// installTimeout is how long installing the package and restarting the
+// console may take (tests shorten it).
+func (h *Helper) installTimeout() time.Duration {
+	if h.InstallTimeout > 0 {
+		return h.InstallTimeout
+	}
+	return 15 * time.Minute
 }
