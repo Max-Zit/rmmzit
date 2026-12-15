@@ -565,7 +565,7 @@ func (s *Server) handlePolicyAssign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.Assign(r.Context(), kind, id, p.ID, s.issuer(r)); err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, back, err)
 		return
 	}
 	s.audit(r, "policy.assign", kind+":"+strconv.FormatInt(id, 10), "assigned policy %q to %s #%d", p.Name, kind, id)
@@ -589,7 +589,7 @@ func (s *Server) handlePolicyUnassign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.Unassign(r.Context(), kind, id, p.ID); err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, back, err)
 		return
 	}
 	s.audit(r, "policy.unassign", kind+":"+strconv.FormatInt(id, 10), "removed policy %q from %s #%d", p.Name, kind, id)
@@ -728,7 +728,7 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if err := s.store.Unassign(r.Context(), "device", d.ID, 0); err != nil {
-			s.serverError(w, r, err)
+			s.deviceChangeFailed(w, r, back, err)
 			return
 		}
 		s.audit(r, "policy.unassign", deviceTarget(d), "removed the device policy of %q", d.Hostname)
@@ -746,7 +746,7 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := s.store.Assign(r.Context(), "device", d.ID, p.ID, s.issuer(r)); err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, back, err)
 		return
 	}
 	s.audit(r, "policy.assign", deviceTarget(d), "assigned policy %q to %q", p.Name, d.Hostname)

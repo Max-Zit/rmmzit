@@ -94,20 +94,36 @@ type Assignment struct {
 	AssignedAt time.Time
 }
 
-// Assign gives a target a policy (replacing the one it had).
+// notLockedDevice is the SQL condition that target ($1, $2) is no locked
+// device: a locked device keeps its own policy.
+const notLockedDevice = `($1::text <> 'device' OR NOT EXISTS (SELECT 1 FROM devices WHERE id=$2 AND locked_at IS NOT NULL))`
+
+// Assign gives a target a policy (replacing the one it had). A locked
+// device keeps its policy (ErrDeviceLocked).
 func (s *Store) Assign(ctx context.Context, targetType string, targetID, policyID int64, by string) error {
 	defer s.scopesChanged()
-	_, err := s.db.Exec(ctx, `INSERT INTO policy_assignments(target_type, target_id, policy_id, assigned_by, assigned_at) VALUES($1,$2,$3,$4,$5)
+	tag, err := s.db.Exec(ctx, `INSERT INTO policy_assignments(target_type, target_id, policy_id, assigned_by, assigned_at)
+		SELECT $1::text, $2::bigint, $3::bigint, $4::text, $5::timestamptz WHERE `+notLockedDevice+`
 		ON CONFLICT (target_type, target_id) DO UPDATE SET policy_id=EXCLUDED.policy_id, assigned_by=EXCLUDED.assigned_by, assigned_at=EXCLUDED.assigned_at`,
 		targetType, targetID, policyID, by, s.now())
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrDeviceLocked
+	}
 	return err
 }
 
 // Unassign removes the policy of a target; with policyID other than 0
-// only when that policy is the one assigned.
+// only when that policy is the one assigned. A locked device keeps its
+// policy (ErrDeviceLocked).
 func (s *Store) Unassign(ctx context.Context, targetType string, targetID, policyID int64) error {
 	defer s.scopesChanged()
-	_, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type=$1 AND target_id=$2 AND ($3::bigint=0 OR policy_id=$3)`, targetType, targetID, policyID)
+	tag, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type=$1 AND target_id=$2 AND ($3::bigint=0 OR policy_id=$3) AND `+notLockedDevice,
+		targetType, targetID, policyID)
+	if err == nil && tag.RowsAffected() == 0 && targetType == "device" {
+		if locked, _ := s.DeviceLocked(ctx, targetID); locked {
+			return ErrDeviceLocked
+		}
+	}
 	return err
 }
 

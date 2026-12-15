@@ -5,8 +5,9 @@
   <div class="devhead-title">
     <p class="back"><a href="/customers/{{$d.CustomerID}}">{{$d.Customer}}</a> / <a href="/sites/{{$d.SiteID}}">{{$d.Site}}</a></p>
     <div class="devhead-name">
-      <h1>{{$d.Hostname}} {{if .Data.Online}}<span class="badge ok"><i></i>{{.T "Online"}}</span>{{else}}<span class="badge bad"><i></i>{{.T "Offline"}}</span>{{end}}</h1>
-      {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/refresh"><button class="iconbtn" title="{{.T "Refresh inventory"}}" aria-label="{{.T "Refresh inventory"}}" {{if not .Data.Online}}disabled{{end}}>{{template "icon" "refresh"}}</button></form>{{end}}
+      <h1>{{$d.Hostname}} {{if .Data.Online}}<span class="badge ok"><i></i>{{.T "Online"}}</span>{{else}}<span class="badge bad"><i></i>{{.T "Offline"}}</span>{{end}}{{if $d.Locked}} <span class="badge lock" title="{{.T "Locked by %s on %s" $d.LockedBy (.Time $d.LockedAt)}}">{{template "icon" "lock"}}{{.T "Locked"}}</span>{{end}}</h1>
+      {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/refresh"><button class="iconbtn" title="{{.T "Refresh inventory"}}" aria-label="{{.T "Refresh inventory"}}" {{if not .Data.Online}}disabled{{end}}>{{template "icon" "refresh"}}</button></form>
+      <form method="post" action="/devices/{{$d.ID}}/lock"{{if $d.Locked}} data-confirm="{{.T "Unlock this device? It can then be removed, moved, renamed and given another device policy again."}}"{{end}}><input type="hidden" name="lock" value="{{if $d.Locked}}0{{else}}1{{end}}"><button class="secondary sm" aria-pressed="{{if $d.Locked}}true{{else}}false{{end}}" title="{{if $d.Locked}}{{.T "Locked by %s on %s" $d.LockedBy (.Time $d.LockedAt)}}{{else}}{{.T "Lock the device: it cannot be removed, moved, renamed or given another device policy until it is unlocked"}}{{end}}">{{template "icon" "lock"}}{{if $d.Locked}}{{.T "Unlock"}}{{else}}{{.T "Lock"}}{{end}}</button></form>{{end}}
     </div>
     {{if $d.Name}}<p class="small muted">{{.T "Hostname"}}: <span class="mono">{{$d.RealHostname}}</span></p>{{end}}
     <div class="tags" aria-label="{{.T "Tags"}}">
@@ -172,21 +173,23 @@
 {{template "fieldspanel" (fieldsctx . (printf "/devices/%d/fields" .Data.D.ID) .Data.Fields)}}
 <section class="panel">
   <h2>{{.T "Name and site"}}</h2>
+  {{if $d.Locked}}<p class="small lock-note">{{template "icon" "lock"}}{{.T "This device is locked. Unlock it first."}}</p>{{end}}
   <form method="post" action="/devices/{{$d.ID}}/name" class="row">
     <label>{{.T "Display name"}} <small>{{.T "empty = the hostname"}}</small><input name="name" value="{{$d.Name}}" maxlength="100" placeholder="{{$d.RealHostname}}"></label>
-    <button class="secondary">{{.T "Save"}}</button>
+    <button class="secondary"{{if $d.Locked}} disabled{{end}}>{{.T "Save"}}</button>
   </form>
   <p class="small muted">{{.T "The console shows this name instead of the hostname. The agent never changes it; at installation it can be given with DEVICENAME= (MSI) or --name (Linux)."}}</p>
   {{if .Data.Sites}}<form method="post" action="/devices/{{$d.ID}}/move" class="row mt" data-confirm="{{.T "Move this device? The policies of the new site and customer apply to it at once."}}">
     <label>{{.T "Site"}}<select name="site" required>{{range .Data.Sites}}<option value="{{.ID}}"{{if eq .ID $d.SiteID}} selected{{end}}>{{.Customer}} / {{.Name}}</option>{{end}}</select></label>
-    <button class="secondary">{{.T "Move"}}</button>
+    <button class="secondary"{{if $d.Locked}} disabled{{end}}>{{.T "Move"}}</button>
   </form>{{end}}
 </section>
 <section class="panel">
   <h2>{{.T "Remove device"}}</h2>
   <p class="small muted">{{.T "If the computer is online, its agent uninstalls itself and Windows Update gets its own settings back. An offline computer can no longer connect; uninstall the agent there by hand."}}</p>
+  {{if $d.Locked}}<p class="small lock-note">{{template "icon" "lock"}}{{.T "This device is locked. Unlock it first."}}</p>{{end}}
   <div class="actionbar">
-    <form method="post" action="/devices/{{$d.ID}}/delete" data-confirm="{{.T "Remove this device? If it is online, the agent uninstalls itself from the computer (Windows Update gets its own settings back)."}}"><button class="danger">{{template "icon" "trash"}}{{.T "Remove device"}}</button></form>
+    <form method="post" action="/devices/{{$d.ID}}/delete" data-confirm="{{.T "Remove this device? If it is online, the agent uninstalls itself from the computer (Windows Update gets its own settings back)."}}"><button class="danger"{{if $d.Locked}} disabled{{end}}>{{template "icon" "trash"}}{{.T "Remove device"}}</button></form>
   </div>
 </section>
 {{end}}

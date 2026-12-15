@@ -14,7 +14,8 @@
       <td>{{with .Source}}{{if $.User.IsAdmin}}<a href="/policies/{{.Policy.ID}}">{{.Policy.Name}}</a>{{else}}{{.Policy.Name}}{{end}} <span class="small muted">({{if eq .Level "device"}}{{$.T "assigned to the device"}}{{else if eq .Level "tag"}}{{$.T "assigned to a tag of the device"}}{{else if eq .Level "site"}}{{$.T "assigned to the site"}}{{else}}{{$.T "assigned to the customer"}}{{end}})</span>{{else}}<span class="muted">{{$.T "built-in defaults"}}</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{if .Data.CanChange}}
+  {{if and .Data.CanChange $d.Locked}}<p class="small lock-note mt">{{template "icon" "lock"}}{{.T "This device is locked. Unlock it first."}}</p>
+  {{else if .Data.CanChange}}
   <form method="post" action="/devices/{{$d.ID}}/policy" class="row mt">
     <label>{{.T "Policy of this device"}}<select name="policy">
       <option value="0">{{.T "none (site or customer policy)"}}</option>
