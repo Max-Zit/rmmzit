@@ -27,7 +27,7 @@ func ParseFSMode(s string) (uint32, error) {
 }
 
 // ownerRE is a user or group name, or a number.
-var ownerRE = regexp.MustCompile(`^(?:[a-z_][a-z0-9_.-]{0,31}|[0-9]{1,10})$`)
+var ownerRE = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_.@-]{0,63}\$?|[0-9]{1,10})$`)
 
 var errOwner = errors.New("not a valid owner; use user:group, user or :group")
 

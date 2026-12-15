@@ -50,8 +50,8 @@
           <div class="pop-body">
             {{if .Dir}}<a class="btn secondary sm" href="/devices/{{$d.ID}}/files/zip?path={{$p}}">{{template "icon" "download"}}{{$.T "Download as ZIP"}}</a>{{else}}<a class="btn secondary sm" href="/devices/{{$d.ID}}/files/download?path={{$p}}">{{template "icon" "download"}}{{$.T "Download"}}</a>{{end}}
             <form method="post" action="/devices/{{$d.ID}}/files/rename" class="row"><input type="hidden" name="path" value="{{$p}}"><input name="name" value="{{.Name}}" required maxlength="255" aria-label="{{$.T "New name"}}"><button class="secondary sm">{{$.T "Rename"}}</button></form>
-            {{if and $.Data.Perms (not .Link)}}<details class="perm"><summary class="btn secondary sm">{{$.T "Permissions…"}}</summary>
-              <form method="post" action="/devices/{{$d.ID}}/files/chmod" class="stack"><input type="hidden" name="path" value="{{$p}}">{{template "permfields" ($.Data.ChmodPerms $ .)}}<div><button class="primary sm">{{$.T "Change"}}</button>{{if .Dir}} <small class="muted">{{$.T "The folder's contents are not changed."}}</small>{{end}}</div></form>
+            {{if and $.Data.Perms (not .Link) ($.Data.Chmodable .)}}<details class="perm"><summary class="btn secondary sm">{{$.T "Permissions…"}}</summary>
+              <form method="post" action="/devices/{{$d.ID}}/files/chmod" class="stack"><input type="hidden" name="path" value="{{$p}}"><input type="hidden" name="owner_was" value="{{($.Data.ChmodPerms $ .).Owner}}">{{template "permfields" ($.Data.ChmodPerms $ .)}}<div><button class="primary sm">{{$.T "Change"}}</button>{{if .Dir}} <small class="muted">{{$.T "The folder's contents are not changed."}}</small>{{end}}</div></form>
             </details>{{end}}
             <form method="post" action="/devices/{{$d.ID}}/files/delete" data-confirm="{{$.T "Delete this permanently from the computer?"}}"><input type="hidden" name="path" value="{{$p}}">{{if .Dir}}<input type="hidden" name="recursive" value="1">{{end}}<button class="danger sm">{{template "icon" "trash"}}{{if .Dir}}{{$.T "Delete folder and its contents"}}{{else}}{{$.T "Delete"}}{{end}}</button></form>
           </div>
@@ -75,4 +75,4 @@
   <option value="custom"{{if eq .Sel "custom"}} selected{{end}}>{{.P.T "Custom…"}}</option>
 </select></label>
 <label data-custom-field>{{.P.T "Custom permissions"}} <small>{{.P.T "octal, such as 0644"}}</small><input name="mode_custom" class="mono" value="{{.Custom}}" inputmode="numeric" pattern="0?[0-7]{3}" maxlength="4" placeholder="0644" autocomplete="off"></label>
-<label>{{.P.T "Owner"}} <small>{{.P.T "optional: user:group, user or :group"}}</small><input name="owner" class="mono" value="{{.Owner}}" maxlength="65" placeholder="user:group" autocomplete="off" spellcheck="false"></label>{{end}}
+<label>{{.P.T "Owner"}} <small>{{.P.T "optional: user:group, user or :group"}}</small><input name="owner" class="mono" value="{{.Owner}}" maxlength="131" placeholder="user:group" autocomplete="off" spellcheck="false"></label>{{end}}

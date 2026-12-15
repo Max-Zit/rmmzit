@@ -83,7 +83,11 @@
   // for the choice "custom" (without JavaScript the field stays visible).
   function syncCustom(sel) {
     var f = sel.form && sel.form.querySelector("[data-custom-field]");
-    if (f) f.hidden = sel.value !== "custom";
+    if (!f) return;
+    f.hidden = sel.value !== "custom";
+    // A hidden field is neither checked nor sent (a bad value left there
+    // would silently stop the form).
+    Array.prototype.forEach.call(f.querySelectorAll("input"), function (i) { i.disabled = f.hidden; });
   }
   Array.prototype.forEach.call(document.querySelectorAll("select[data-custom]"), syncCustom);
 

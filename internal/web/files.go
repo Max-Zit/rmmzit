@@ -474,7 +474,13 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 	}
 	p := r.FormValue("path")
 	dir := winParent(p)
-	mode, owner, err := permArgs(d, r.FormValue("mode"), r.FormValue("mode_custom"), r.FormValue("owner"))
+	// The form fills in the current owner: only a changed one is sent, so
+	// a change of the mode alone never looks the owner up again.
+	owner := strings.TrimSpace(r.FormValue("owner"))
+	if owner == strings.TrimSpace(r.FormValue("owner_was")) {
+		owner = ""
+	}
+	mode, owner, err := permArgs(d, r.FormValue("mode"), r.FormValue("mode_custom"), owner)
 	if err == nil && mode == "" && owner == "" {
 		err = uiErr("Choose permissions or an owner.")
 	}
@@ -521,4 +527,10 @@ func (d *filesData) ChmodPerms(p *Page, e proto.FSEntry) permFields {
 		f.Owner = e.Owner + ":" + e.Group
 	}
 	return f
+}
+
+// Chmodable: the entry is a plain file or folder (never a device or pipe:
+// the agent refuses those, the form is not offered).
+func (d *filesData) Chmodable(e proto.FSEntry) bool {
+	return e.Mode == "" || e.Mode[0] == '-' || e.Mode[0] == 'd'
 }
