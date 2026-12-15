@@ -37,6 +37,12 @@
   <li>Karta <b>Aktualizace</b> zařízení ukazuje poslední hledání a případnou chybu.</li>
 </ul>
 
+<h2 id="server-update">Aktualizace serveru se nezdařila</h2>
+<p>Před aktualizací server zálohuje svou databázi a program; pokud se nová verze nespustí, vrátí se ke staré a <a href="/settings/version">Nastavení → Aktualizace RMMZit</a> ukáže proč. Podívejte se do protokolu pomocníka v <a href="/settings/diagnostics">Nastavení → Diagnostika</a>, nebo na serveru: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>Instalace balíčku smí trvat nejvýše 15 minut; trvá-li déle, zastaví se a vrátí se stará verze.</li>
+  <li>Appliance aktualizované z 0.19 nebo starší na 0.20–0.22, jejichž účet správce nikdy nezměnil první heslo, se mohly uprostřed instalace na 30 minut zastavit a zůstat napůl aktualizované. Restartujte appliance a pak znovu nainstalujte nejnovější verzi: dokončí přerušenou instalaci.</li>
+</ul>
 <h2 id="email">E-maily s upozorněními nepřicházejí</h2>
 <p>Použijte <b>Odeslat testovací e-mail</b> v <a href="/settings/monitoring">Nastavení → Monitorování a upozornění</a>; zpráva ukáže odpověď serveru. Heslo se posílá jen přes STARTTLS nebo TLS.</p>
 

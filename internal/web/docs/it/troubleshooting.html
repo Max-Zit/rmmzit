@@ -37,6 +37,12 @@
   <li>La scheda <b>Aggiornamenti</b> del dispositivo mostra l'ultima ricerca ed eventualmente il suo errore.</li>
 </ul>
 
+<h2 id="server-update">Un aggiornamento del server non è riuscito</h2>
+<p>Prima di un aggiornamento il server salva il database e il programma; se la nuova versione non si avvia, torna a quella precedente e <a href="/settings/version">Impostazioni → Aggiornamenti di RMMZit</a> mostra il motivo. Guardate il log dell'helper in <a href="/settings/diagnostics">Impostazioni → Diagnostica</a>, oppure sul server: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>L'installazione del pacchetto può durare al massimo 15 minuti; se dura di più viene interrotta e torna la versione precedente.</li>
+  <li>Le appliance aggiornate da 0.19 o precedente a 0.20–0.22 il cui account amministratore non ha mai cambiato la prima password potevano fermarsi per 30 minuti a metà installazione e restare aggiornate a metà. Riavviate l'appliance, poi installate di nuovo la versione più recente: completa l'installazione interrotta.</li>
+</ul>
 <h2 id="email">Le email di avviso non arrivano</h2>
 <p>Usa <b>Invia un'email di prova</b> in <a href="/settings/monitoring">Impostazioni → Monitoraggio e avvisi</a>; il messaggio mostra la risposta del server. Una password viene inviata solo tramite STARTTLS o TLS.</p>
 

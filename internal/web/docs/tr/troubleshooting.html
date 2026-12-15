@@ -37,6 +37,12 @@
   <li>Cihazın <b>Güncellemeler</b> sekmesi son aramayı ve varsa hatasını gösterir.</li>
 </ul>
 
+<h2 id="server-update">Bir sunucu güncellemesi başarısız oldu</h2>
+<p>Güncellemeden önce sunucu veritabanını ve programını yedekler; yeni sürüm başlamazsa eskisine döner ve <a href="/settings/version">Ayarlar → RMMZit güncellemeleri</a> nedenini gösterir. Yardımcının günlüğüne <a href="/settings/diagnostics">Ayarlar → Tanılama</a> altında ya da sunucuda bakın: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>Paketin kurulumu en fazla 15 dakika sürebilir; daha uzun sürerse durdurulur ve eski sürüm geri gelir.</li>
+  <li>0.19 veya daha eskisinden 0.20–0.22'ye güncellenen ve yönetici hesabı ilk parolasını hiç değiştirmemiş appliance'lar kurulumun ortasında 30 dakika takılıp yarı güncellenmiş kalabiliyordu. Appliance'ı yeniden başlatın, sonra en yeni sürümü tekrar kurun: yarıda kalan kurulumu tamamlar.</li>
+</ul>
 <h2 id="email">Uyarı e-postaları gelmiyor</h2>
 <p><a href="/settings/monitoring">Ayarlar → İzleme ve uyarılar</a> altında <b>Test e-postası gönder</b>'i kullanın; ileti sunucunun yanıtını gösterir. Parola yalnızca STARTTLS veya TLS üzerinden gönderilir.</p>
 

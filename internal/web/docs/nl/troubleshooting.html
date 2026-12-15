@@ -37,6 +37,12 @@
   <li>Het tabblad <b>Updates</b> van het apparaat toont de laatste zoekopdracht en eventueel de fout.</li>
 </ul>
 
+<h2 id="server-update">Een serverupdate is mislukt</h2>
+<p>Voor een update maakt de server een back-up van zijn database en programma; start de nieuwe versie niet, dan gaat hij terug naar de oude en <a href="/settings/version">Instellingen → RMMZit-updates</a> toont waarom. Bekijk het logboek van de helper onder <a href="/settings/diagnostics">Instellingen → Diagnose</a>, of op de server: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>Het installeren van het pakket mag hoogstens 15 minuten duren; duurt het langer, dan wordt het gestopt en komt de oude versie terug.</li>
+  <li>Appliances die van 0.19 of ouder naar 0.20–0.22 zijn bijgewerkt en waarvan het beheerdersaccount het eerste wachtwoord nooit heeft gewijzigd, konden midden in de installatie 30 minuten blijven hangen en half bijgewerkt blijven. Herstart de appliance en installeer daarna opnieuw de nieuwste versie: die maakt de onderbroken installatie af.</li>
+</ul>
 <h2 id="email">Waarschuwingsmails komen niet aan</h2>
 <p>Gebruik <b>Testmail verzenden</b> onder <a href="/settings/monitoring">Instellingen → Bewaking en waarschuwingen</a>; het bericht toont het antwoord van de server. Een wachtwoord wordt alleen via STARTTLS of TLS verzonden.</p>
 

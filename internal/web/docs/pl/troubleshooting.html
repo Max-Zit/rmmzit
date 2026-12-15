@@ -37,6 +37,12 @@
   <li>Karta <b>Aktualizacje</b> urządzenia pokazuje ostatnie wyszukiwanie i ewentualny błąd.</li>
 </ul>
 
+<h2 id="server-update">Aktualizacja serwera nie powiodła się</h2>
+<p>Przed aktualizacją serwer tworzy kopię zapasową bazy danych i programu; jeśli nowa wersja się nie uruchomi, wraca do starej, a <a href="/settings/version">Ustawienia → Aktualizacje RMMZit</a> pokazują przyczynę. Zajrzyj do dziennika pomocnika w <a href="/settings/diagnostics">Ustawienia → Diagnostyka</a> albo na serwerze: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>Instalacja pakietu może trwać najwyżej 15 minut; jeśli trwa dłużej, zostaje przerwana i wraca stara wersja.</li>
+  <li>Appliance zaktualizowane z 0.19 lub starszej do 0.20–0.22, których konto administratora nigdy nie zmieniło pierwszego hasła, mogły zatrzymać się w połowie instalacji na 30 minut i pozostać zaktualizowane w połowie. Uruchom appliance ponownie, a potem zainstaluj ponownie najnowszą wersję: dokończy przerwaną instalację.</li>
+</ul>
 <h2 id="email">E-maile z alertami nie docierają</h2>
 <p>Użyj <b>Wyślij testowy e-mail</b> w <a href="/settings/monitoring">Ustawienia → Monitorowanie i alerty</a>; komunikat pokazuje odpowiedź serwera. Hasło jest wysyłane tylko przez STARTTLS lub TLS.</p>
 

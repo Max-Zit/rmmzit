@@ -37,6 +37,12 @@
   <li>Kartica <b>Ažuriranja</b> uređaja pokazuje poslednju pretragu i njenu grešku, ako je ima.</li>
 </ul>
 
+<h2 id="server-update">Ažuriranje servera nije uspelo</h2>
+<p>Pre ažuriranja server pravi rezervnu kopiju baze i programa; ako se nova verzija ne pokrene, vraća se na staru, a <a href="/settings/version">Podešavanja → RMMZit ažuriranja</a> pokazuju zašto. Pogledajte log pomoćnika pod <a href="/settings/diagnostics">Podešavanja → Dijagnostika</a> ili na serveru: <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>Instalacija paketa sme da traje najviše 15 minuta; ako traje duže, prekida se i vraća se stara verzija.</li>
+  <li>Appliance-i ažurirani sa 0.19 ili starije na 0.20–0.22, čiji administratorski nalog nikad nije promenio prvu lozinku, mogli su da stanu usred instalacije na 30 minuta i ostanu napola ažurirani. Restartujte appliance, pa ponovo instalirajte najnoviju verziju: ona završava prekinutu instalaciju.</li>
+</ul>
 <h2 id="email">Upozorenja e-poštom ne stižu</h2>
 <p>Koristite <b>Pošalji probnu poruku</b> u <a href="/settings/monitoring">Podešavanja → Nadzor i upozorenja</a>; poruka pokazuje odgovor servera. Lozinka se šalje samo preko STARTTLS-a ili TLS-a.</p>
 

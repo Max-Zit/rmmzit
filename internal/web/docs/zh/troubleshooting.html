@@ -37,6 +37,12 @@
   <li>设备的<b>更新</b>选项卡显示上次搜索及其错误（如果有）。</li>
 </ul>
 
+<h2 id="server-update">服务器更新失败</h2>
+<p>更新前，服务器会备份其数据库和程序；如果新版本无法启动，它会回到旧版本，并在 <a href="/settings/version">设置 → RMMZit 更新</a> 中显示原因。请在 <a href="/settings/diagnostics">设置 → 诊断</a> 中查看助手的日志，或在服务器上运行：<code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>。</p>
+<ul>
+  <li>安装软件包最多可用 15 分钟；超过时会被停止，并恢复旧版本。</li>
+  <li>从 0.19 或更早版本更新到 0.20–0.22、且管理员账户从未更改初始密码的设备（appliance）可能会在安装中途停住 30 分钟，并停留在更新了一半的状态。请重启该设备，然后再次安装最新版本：它会完成中断的安装。</li>
+</ul>
 <h2 id="email">收不到警报邮件</h2>
 <p>在<a href="/settings/monitoring">设置 → 监控与警报</a>中使用<b>发送测试邮件</b>；消息会显示服务器的响应。密码只通过 STARTTLS 或 TLS 发送。</p>
 

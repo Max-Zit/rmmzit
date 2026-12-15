@@ -37,6 +37,12 @@
   <li>L'onglet <b>Mises à jour</b> de l'appareil affiche la dernière recherche et son erreur, s'il y en a une.</li>
 </ul>
 
+<h2 id="server-update">Une mise à jour du serveur a échoué</h2>
+<p>Avant une mise à jour, le serveur sauvegarde sa base de données et son programme ; si la nouvelle version ne démarre pas, il revient à l'ancienne et <a href="/settings/version">Paramètres → Mises à jour de RMMZit</a> indique pourquoi. Consultez le journal de l'assistant sous <a href="/settings/diagnostics">Paramètres → Diagnostic</a>, ou sur le serveur : <code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>.</p>
+<ul>
+  <li>L'installation du paquet peut durer au plus 15 minutes ; au-delà, elle est arrêtée et l'ancienne version revient.</li>
+  <li>Les appliances mises à jour de 0.19 ou antérieure vers 0.20–0.22 dont le compte administrateur n'a jamais changé son premier mot de passe pouvaient rester bloquées 30 minutes au milieu de l'installation et rester à moitié mises à jour. Redémarrez l'appliance, puis installez à nouveau la version la plus récente : elle termine l'installation interrompue.</li>
+</ul>
 <h2 id="email">Les e-mails d'alerte n'arrivent pas</h2>
 <p>Utilisez <b>Envoyer un e-mail de test</b> dans <a href="/settings/monitoring">Paramètres → Surveillance et alertes</a> ; le message affiche la réponse du serveur. Un mot de passe n'est envoyé que via STARTTLS ou TLS.</p>
 
