@@ -21,6 +21,9 @@ import (
 // maxListing limits one folder listing.
 const maxListing = 5000
 
+// maxListingBytes keeps a listing well below the message limit (8 MB).
+const maxListingBytes = 6 << 20
+
 func init() {
 	register(proto.KindFSDrives, func(ctx context.Context, _ json.RawMessage) (any, error) { return drives() })
 	register(proto.KindFSList, fsList)
@@ -100,8 +103,9 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	out := proto.FSListing{Path: p}
 	names := newNameCache()
+	size := 0 // about the bytes of the answer so far
 	for _, de := range des {
-		if len(out.Entries) >= maxListing {
+		if len(out.Entries) >= maxListing || size > maxListingBytes {
 			out.Truncated = true
 			break
 		}
@@ -115,6 +119,8 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 			e.Link = de.Type()&os.ModeSymlink != 0 || isLink(info)
 			fillPerms(&e, filepath.Join(p, de.Name()), info, names)
 		}
+		// Names may hold characters JSON escapes in six bytes.
+		size += 6*(len(e.Name)+len(e.Target)) + len(e.Owner) + len(e.Group) + 120
 		out.Entries = append(out.Entries, e)
 	}
 	sort.Slice(out.Entries, func(i, j int) bool {
