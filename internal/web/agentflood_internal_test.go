@@ -218,3 +218,29 @@ func TestZipEntryName(t *testing.T) {
 		}
 	}
 }
+
+// A message whose start names a pending result but which decodes as
+// something else (JSON takes the last of duplicate keys) gets no free pass.
+func TestAwaitedNeedsRealResult(t *testing.T) {
+	c := &agentConn{pending: map[string]chan proto.Result{"abc": make(chan proto.Result, 1)}}
+	for _, tc := range []struct {
+		raw  string
+		pass bool
+	}{
+		{`{"t":"result","d":{"id":"abc","ok":true}}`, true},
+		{`{"t":"result","d":{"id":"abc"},"t":"heartbeat","d":{}}`, false},
+		{`{"t":"result","d":{"id":"abc"},"d":{"id":"other"}}`, false},
+	} {
+		id := c.awaitedID([]byte(tc.raw))
+		if id != "abc" {
+			t.Fatalf("%s: prefix not seen as awaited (%q)", tc.raw, id)
+		}
+		var env proto.Envelope
+		if err := json.Unmarshal([]byte(tc.raw), &env); err != nil {
+			t.Fatal(err)
+		}
+		if got := isResultFor(env, id); got != tc.pass {
+			t.Fatalf("%s: pass %v, want %v", tc.raw, got, tc.pass)
+		}
+	}
+}

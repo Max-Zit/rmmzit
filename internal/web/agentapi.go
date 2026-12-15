@@ -336,9 +336,12 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		// Charged by size before decoding: a large message costs work even
 		// when it is dropped (a result the server waits for is refunded).
 		now := s.now()
-		if !c.admit(now, len(data)) && !c.awaited(data) {
-			c.dropped(s, d, now, "")
-			continue
+		freeID := ""
+		if !c.admit(now, len(data)) {
+			if freeID = c.awaitedID(data); freeID == "" {
+				c.dropped(s, d, now, "")
+				continue
+			}
 		}
 		if typ != websocket.MessageText {
 			continue
@@ -346,6 +349,12 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		var env proto.Envelope
 		if err := json.Unmarshal(data, &env); err != nil {
 			_ = ws.Close(websocket.StatusUnsupportedData, "bad message")
+			return
+		}
+		// Let in only as an awaited result: the prefix was checked, but JSON
+		// takes the last of duplicate keys, so the decoded type must agree.
+		if freeID != "" && !isResultFor(env, freeID) {
+			_ = ws.Close(websocket.StatusPolicyViolation, "bad message")
 			return
 		}
 		if extra := typeCost(env.Type); extra > 0 && !c.take(now, extra) {
@@ -568,16 +577,33 @@ var resultPrefix = []byte(`{"t":"result","d":{"id":"`)
 // server waits for: such a result passes even when the budget is used up
 // (a download right after a flood of results nobody asked for). Looking at
 // the start of the message costs nothing, so made-up IDs gain nothing.
-func (c *agentConn) awaited(data []byte) bool {
+func (c *agentConn) awaited(data []byte) bool { return c.awaitedID(data) != "" }
+
+// awaitedID is the command ID of a result the server waits for, or "".
+func (c *agentConn) awaitedID(data []byte) string {
 	rest, ok := bytes.CutPrefix(data, resultPrefix)
 	if !ok {
-		return false
+		return ""
 	}
 	id, _, ok := bytes.Cut(rest[:min(len(rest), 100)], []byte{'"'})
 	if !ok {
-		return false
+		return ""
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.pending[string(id)] != nil
+	if c.pending[string(id)] == nil {
+		return ""
+	}
+	return string(id)
+}
+
+// isResultFor: the decoded message is the result of command id.
+func isResultFor(env proto.Envelope, id string) bool {
+	if env.Type != proto.TypeResult {
+		return false
+	}
+	var r struct {
+		ID string `json:"id"`
+	}
+	return json.Unmarshal(env.Data, &r) == nil && r.ID == id
 }
