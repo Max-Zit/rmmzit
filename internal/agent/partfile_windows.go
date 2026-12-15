@@ -162,6 +162,12 @@ const (
 // profile) could be deleted and made anew between the check and the open
 // of the root, pointing anywhere. A plain (unelevated) run, such as a
 // test, skips the check. A variable for tests.
+// Accepted: folders above the junction are not checked; one a user may
+// rename could be swapped in the moment before the root is opened. That
+// needs a junction made by SYSTEM below a folder a user may rename, which
+// Windows does not make by itself; checking every folder above would
+// refuse the mount folders administrators make under C:\ (they inherit
+// Modify for Authenticated Users there).
 var fixedInPlace = func(path string) bool {
 	if !privileged() {
 		return true
