@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -15,12 +16,14 @@ import (
 // Uploads and deletes in the file manager work in folders a user may own,
 // while the agent runs as SYSTEM. Every step goes through an os.Root: it
 // walks the path one folder at a time and refuses junctions and links on
-// the way. A user can thus not redirect the agent by turning one of their
-// own folders into a junction (for example to \RPC Control, where an
-// object-manager link can point at any file). The root starts at the
-// drive, or at the deepest folder on the way that is a junction or mount
-// point made by SYSTEM or Administrators (a volume mounted in a folder,
-// C:\ClusterStorage\Volume1): those a user cannot make. A path through a
+// the way (noLinkOnWay adds the links os.Root would follow). A user can
+// thus not redirect the agent by turning one of their own folders into a
+// junction (for example to \RPC Control, where an object-manager link can
+// point at any file). The root starts at the drive, or at the deepest
+// folder on the way that is a junction or mount point made by SYSTEM or
+// Administrators in a folder only they can change (a volume mounted in a
+// folder, C:\ClusterStorage\Volume1): those a user cannot make or
+// replace. A path through a
 // junction a user made cannot be changed from the console; its real path
 // can.
 
@@ -68,8 +71,8 @@ func rootFor(p string) (string, error) {
 		if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 {
 			continue
 		}
-		if !reparseTrusted(cur) {
-			break // a user's junction: the root refuses it
+		if !reparseTrusted(cur) || !fixedInPlace(cur) {
+			break // a user's junction (or one a user can replace): the root refuses it
 		}
 		base = cur
 	}
@@ -86,7 +89,12 @@ func inVolume(p string) (*os.Root, string, error) {
 	if err != nil {
 		return nil, "", rootErr(err)
 	}
-	return r, strings.TrimPrefix(p[len(base):], `\`), nil
+	rel := strings.TrimPrefix(p[len(base):], `\`)
+	if err := noLinkOnWay(r, rel); err != nil {
+		_ = r.Close()
+		return nil, "", err
+	}
+	return r, rel, nil
 }
 
 // inSameRoot opens the root for a and returns a and b relative to it; b
@@ -103,7 +111,111 @@ func inSameRoot(a, b string) (*os.Root, string, string, error) {
 	if err != nil {
 		return nil, "", "", rootErr(err)
 	}
-	return r, strings.TrimPrefix(a[len(base):], `\`), strings.TrimPrefix(b[len(base):], `\`), nil
+	ra, rb := strings.TrimPrefix(a[len(base):], `\`), strings.TrimPrefix(b[len(base):], `\`)
+	for _, rel := range []string{ra, rb} {
+		if err := noLinkOnWay(r, rel); err != nil {
+			_ = r.Close()
+			return nil, "", "", err
+		}
+	}
+	return r, ra, rb, nil
+}
+
+// noLinkOnWay refuses a path when a folder on the way inside the root is a
+// link or junction. os.Root itself refuses only links that leave the root
+// (all junctions, absolute links); a relative symbolic link that stays
+// inside it (C:\Users\bob\old -> ..\..\Windows, root C:\) it follows. The
+// last element is not checked (it is never followed). A user could still
+// swap a folder for such a link between this check and the action, but
+// making a symbolic link needs Developer Mode or
+// SeCreateSymbolicLinkPrivilege, which a plain user does not have, so that
+// window is accepted.
+func noLinkOnWay(r *os.Root, rel string) error {
+	parts := strings.Split(rel, `\`)
+	for i := 1; i < len(parts); i++ {
+		fi, err := r.Lstat(strings.Join(parts[:i], `\`))
+		if err != nil {
+			return rootErr(err)
+		}
+		// Go reports links and junctions as not a folder; other reparse
+		// points (OneDrive folders, for example) stay folders.
+		if !fi.IsDir() && (isLink(fi) || fi.Mode()&os.ModeSymlink != 0) {
+			return errThroughLink
+		}
+	}
+	return nil
+}
+
+// Rights that let someone delete or rename an entry (and make another in
+// its place): delete on the entry itself, delete child on the folder that
+// holds it, and changing permissions or owner on either.
+const (
+	replaceRights      = windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL
+	replaceChildRights = 0x40 | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL // 0x40: FILE_DELETE_CHILD
+)
+
+// fixedInPlace reports whether no user can replace the junction or mount
+// point at path: neither it nor the folder that holds it lets anyone but
+// SYSTEM, Administrators or TrustedInstaller delete or rename it. Its
+// owner is checked by reparseTrusted. Without this, a SYSTEM junction in a
+// user's folder (the "Application Data" compatibility junctions in a
+// profile) could be deleted and made anew between the check and the open
+// of the root, pointing anywhere. A plain (unelevated) run, such as a
+// test, skips the check. A variable for tests.
+var fixedInPlace = func(path string) bool {
+	if !privileged() {
+		return true
+	}
+	return !othersMay(filepath.Dir(path), replaceChildRights) && !othersMay(path, replaceRights)
+}
+
+// othersMay reports whether the file or folder at path (a junction itself,
+// not its target) is not owned by SYSTEM, Administrators or
+// TrustedInstaller, or gives someone else one of the rights. Any error
+// counts as yes.
+func othersMay(path string, rights uint32) bool {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return true
+	}
+	h, err := windows.CreateFile(p, windows.READ_CONTROL, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return true
+	}
+	defer windows.CloseHandle(h)
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return true
+	}
+	owner, _, err := sd.Owner()
+	if err != nil || !adminSID(owner) {
+		return true
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil || dacl == nil {
+		return true
+	}
+	for i := uint16(0); i < dacl.AceCount; i++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, uint32(i), &ace); err != nil {
+			return true
+		}
+		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) // #nosec G103 -- the SID follows the ACE header
+		if aceGives(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask), sid, rights) {
+			return true
+		}
+	}
+	return false
+}
+
+// aceGives reports an allow entry that gives someone other than SYSTEM,
+// Administrators or TrustedInstaller one of the rights on the entry
+// itself. Inherit-only entries apply to what is created inside, and
+// CREATOR OWNER there is only a template.
+func aceGives(aceType, flags byte, mask uint32, sid *windows.SID, rights uint32) bool {
+	return aceType == windows.ACCESS_ALLOWED_ACE_TYPE && flags&windows.INHERIT_ONLY_ACE == 0 &&
+		mask&rights != 0 && !adminSID(sid) && !sid.IsWellKnown(windows.WinCreatorOwnerSid)
 }
 
 // makeDir creates a folder for the file manager (not through a link).
