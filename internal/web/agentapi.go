@@ -338,7 +338,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		now := s.now()
 		freeID := ""
 		if !c.admit(now, len(data)) {
-			if freeID = c.awaitedID(data); freeID == "" {
+			// Only a text frame can be the awaited result.
+			if typ == websocket.MessageText {
+				freeID = c.awaitedID(data)
+			}
+			if freeID == "" {
 				c.dropped(s, d, now, "")
 				continue
 			}
