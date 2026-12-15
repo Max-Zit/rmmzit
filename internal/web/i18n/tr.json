@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Cihazın kilidi açıldı.",
   "Sort by name": "Ada göre sırala",
   "Sort by the date added": "Eklenme tarihine göre sırala",
-  "Sort by last seen": "Son görülmeye göre sırala"
+  "Sort by last seen": "Son görülmeye göre sırala",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Bu ilke, kilitli bir cihazın kendi ilkesi. Önce cihazın kilidini açın.",
+  "this policy is the own policy of a locked device; unlock the device first": "bu ilke, kilitli bir cihazın kendi ilkesi; önce cihazın kilidini açın"
 }

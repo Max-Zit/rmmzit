@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Устройство разблокировано.",
   "Sort by name": "Сортировать по имени",
   "Sort by the date added": "Сортировать по дате добавления",
-  "Sort by last seen": "Сортировать по последней активности"
+  "Sort by last seen": "Сортировать по последней активности",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Эта политика — собственная политика заблокированного устройства. Сначала разблокируйте устройство.",
+  "this policy is the own policy of a locked device; unlock the device first": "эта политика — собственная политика заблокированного устройства; сначала разблокируйте устройство"
 }

@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Il dispositivo è sbloccato.",
   "Sort by name": "Ordina per nome",
   "Sort by the date added": "Ordina per data di aggiunta",
-  "Sort by last seen": "Ordina per ultimo contatto"
+  "Sort by last seen": "Ordina per ultimo contatto",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Questa policy è la policy propria di un dispositivo bloccato. Sbloccate prima il dispositivo.",
+  "this policy is the own policy of a locked device; unlock the device first": "questa policy è la policy propria di un dispositivo bloccato; sbloccate prima il dispositivo"
 }

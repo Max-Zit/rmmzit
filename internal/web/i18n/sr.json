@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Uređaj je otključan.",
   "Sort by name": "Sortiraj po imenu",
   "Sort by the date added": "Sortiraj po datumu dodavanja",
-  "Sort by last seen": "Sortiraj po poslednjem javljanju"
+  "Sort by last seen": "Sortiraj po poslednjem javljanju",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Ova polisa je sopstvena polisa zaključanog uređaja. Prvo otključajte uređaj.",
+  "this policy is the own policy of a locked device; unlock the device first": "ova polisa je sopstvena polisa zaključanog uređaja; prvo otključajte uređaj"
 }

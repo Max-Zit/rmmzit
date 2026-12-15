@@ -74,6 +74,9 @@ func TestDeviceLock(t *testing.T) {
 	refused("device policy removal", admin.post("/devices/"+id+"/policy", "policy", "0"))
 	refused("policy assignment", admin.post("/policies/"+pid+"/assign", "target", "device:"+id))
 	refused("policy removal", admin.post("/policies/"+pid+"/unassign", "target", "device:"+id))
+	if r := admin.post("/policies/"+pid+"/delete"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, "This policy is the own policy of a locked device") {
+		t.Fatalf("deleting the policy of a locked device: %d %s", r.code, r.loc)
+	}
 	// API.
 	if c, body := apiCall(e, apiTok, "PUT", "/api/v1/devices/"+id+"/name", `{"name":"API"}`); c != http.StatusConflict || !strings.Contains(body, lockedMsg) {
 		t.Fatalf("API rename of a locked device: %d %s", c, body)

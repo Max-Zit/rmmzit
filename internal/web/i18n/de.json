@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Das Gerät ist entsperrt.",
   "Sort by name": "Nach Name sortieren",
   "Sort by the date added": "Nach Hinzufügedatum sortieren",
-  "Sort by last seen": "Nach zuletzt gesehen sortieren"
+  "Sort by last seen": "Nach zuletzt gesehen sortieren",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Diese Richtlinie ist die eigene Richtlinie eines gesperrten Geräts. Entsperren Sie zuerst das Gerät.",
+  "this policy is the own policy of a locked device; unlock the device first": "diese Richtlinie ist die eigene Richtlinie eines gesperrten Geräts; entsperren Sie zuerst das Gerät"
 }

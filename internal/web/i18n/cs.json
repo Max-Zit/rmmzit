@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Zařízení je odemčené.",
   "Sort by name": "Seřadit podle názvu",
   "Sort by the date added": "Seřadit podle data přidání",
-  "Sort by last seen": "Seřadit podle posledního kontaktu"
+  "Sort by last seen": "Seřadit podle posledního kontaktu",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Tato zásada je vlastní zásadou zamčeného zařízení. Nejprve zařízení odemkněte.",
+  "this policy is the own policy of a locked device; unlock the device first": "tato zásada je vlastní zásadou zamčeného zařízení; nejprve zařízení odemkněte"
 }

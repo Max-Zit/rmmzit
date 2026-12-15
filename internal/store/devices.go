@@ -407,3 +407,15 @@ func (s *Store) DeleteDevice(ctx context.Context, id int64) error {
 func (d *Device) IsWindows() bool {
 	return d.OS == "" || strings.Contains(d.OS, "Windows")
 }
+
+// DeleteDeviceAnyway deletes a device even if it was locked meanwhile:
+// its agent has already uninstalled itself (removeDevice checked the lock
+// before asking it).
+func (s *Store) DeleteDeviceAnyway(ctx context.Context, id int64) error {
+	defer s.scopesChanged()
+	if _, err := s.db.Exec(ctx, `DELETE FROM devices WHERE id=$1`, id); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type='device' AND target_id=$1`, id)
+	return err
+}

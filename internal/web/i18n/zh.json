@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "设备已解锁。",
   "Sort by name": "按名称排序",
   "Sort by the date added": "按添加日期排序",
-  "Sort by last seen": "按最后在线时间排序"
+  "Sort by last seen": "按最后在线时间排序",
+  "This policy is the own policy of a locked device. Unlock the device first.": "此策略是某台锁定设备自己的策略。请先解锁该设备。",
+  "this policy is the own policy of a locked device; unlock the device first": "此策略是某台锁定设备自己的策略；请先解锁该设备"
 }

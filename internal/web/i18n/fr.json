@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "L'appareil est déverrouillé.",
   "Sort by name": "Trier par nom",
   "Sort by the date added": "Trier par date d'ajout",
-  "Sort by last seen": "Trier par dernière activité"
+  "Sort by last seen": "Trier par dernière activité",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Cette stratégie est la stratégie propre d'un appareil verrouillé. Déverrouillez d'abord l'appareil.",
+  "this policy is the own policy of a locked device; unlock the device first": "cette stratégie est la stratégie propre d'un appareil verrouillé ; déverrouillez d'abord l'appareil"
 }

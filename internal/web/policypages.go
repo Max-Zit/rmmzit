@@ -522,7 +522,10 @@ func (s *Server) handlePolicyDelete(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), "Only an administrator may delete a policy with remote desktop or BitLocker settings.")
 		return
 	}
-	if err := s.store.DeletePolicy(r.Context(), p.ID); err != nil {
+	if err := s.store.DeletePolicy(r.Context(), p.ID); errors.Is(err, store.ErrPolicyOfLockedDevice) {
+		s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), "This policy is the own policy of a locked device. Unlock the device first.")
+		return
+	} else if err != nil {
 		s.serverError(w, r, err)
 		return
 	}

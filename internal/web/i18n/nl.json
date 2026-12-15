@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "Het apparaat is ontgrendeld.",
   "Sort by name": "Sorteren op naam",
   "Sort by the date added": "Sorteren op datum toegevoegd",
-  "Sort by last seen": "Sorteren op laatst gezien"
+  "Sort by last seen": "Sorteren op laatst gezien",
+  "This policy is the own policy of a locked device. Unlock the device first.": "Dit beleid is het eigen beleid van een vergrendeld apparaat. Ontgrendel eerst het apparaat.",
+  "this policy is the own policy of a locked device; unlock the device first": "dit beleid is het eigen beleid van een vergrendeld apparaat; ontgrendel eerst het apparaat"
 }

@@ -77,9 +77,22 @@ func (s *Store) SavePolicy(ctx context.Context, p *Policy) error {
 }
 
 // DeletePolicy removes a policy and its assignments.
+// ErrPolicyOfLockedDevice: the policy is the own policy of a locked device.
+var ErrPolicyOfLockedDevice = errors.New("this policy is the own policy of a locked device; unlock the device first")
+
 func (s *Store) DeletePolicy(ctx context.Context, id int64) error {
 	defer s.scopesChanged()
-	_, err := s.db.Exec(ctx, `DELETE FROM policies WHERE id=$1`, id)
+	// A locked device keeps its own policy: deleting it would change the
+	// device's policy behind the lock.
+	tag, err := s.db.Exec(ctx, `DELETE FROM policies WHERE id=$1 AND NOT EXISTS (
+		SELECT 1 FROM policy_assignments a JOIN devices d ON a.target_type='device' AND d.id=a.target_id
+		WHERE a.policy_id=$1 AND d.locked_at IS NOT NULL)`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		var exists bool
+		if s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policies WHERE id=$1)`, id).Scan(&exists) == nil && exists {
+			return ErrPolicyOfLockedDevice
+		}
+	}
 	return err
 }
 

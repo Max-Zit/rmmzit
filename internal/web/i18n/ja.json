@@ -1896,5 +1896,7 @@
   "The device is unlocked.": "デバイスのロックを解除しました。",
   "Sort by name": "名前で並べ替え",
   "Sort by the date added": "追加日で並べ替え",
-  "Sort by last seen": "最終接続で並べ替え"
+  "Sort by last seen": "最終接続で並べ替え",
+  "This policy is the own policy of a locked device. Unlock the device first.": "このポリシーは、ロックされたデバイス自身のポリシーです。先にデバイスのロックを解除してください。",
+  "this policy is the own policy of a locked device; unlock the device first": "このポリシーは、ロックされたデバイス自身のポリシーです。先にデバイスのロックを解除してください"
 }
