@@ -88,6 +88,19 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		return fail("cannot keep the current program, nothing was changed: %v", err)
 	}
 	h.prune(bdir)
+	if format == "deb" {
+		// An installation that was stopped half-way (also by someone else)
+		// makes apt refuse everything until dpkg has finished it.
+		if out, err := h.Run(ctx, "dpkg", "--audit"); err == nil && len(strings.TrimSpace(string(out))) > 0 {
+			h.logf("finishing an interrupted package installation first")
+			cctx, ccancel := context.WithTimeout(ctx, 5*time.Minute)
+			_, err := h.Run(cctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a")
+			ccancel()
+			if err != nil {
+				return fail("an earlier package installation was interrupted and cannot be finished (dpkg --configure -a: %v); nothing was changed", err)
+			}
+		}
+	}
 	h.logf("installing %s", f.Name)
 	// The installation has its own limit: a package script that hangs must
 	// not leave the rollback without time.

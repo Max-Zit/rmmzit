@@ -260,3 +260,28 @@ func TestTimeZoneAndNetwork(t *testing.T) {
 		t.Fatalf("gateway outside the network: %+v", r)
 	}
 }
+
+// A package left half-installed (dpkg --audit names it) is finished with
+// dpkg --configure -a before the new one is installed.
+func TestUpdateFinishesInterruptedDpkg(t *testing.T) {
+	h, fs := newHelper(t)
+	src, done := releaseServer(t, "0.4.0", []byte("new package"))
+	defer done()
+	_ = os.WriteFile(filepath.Join(h.Root, "etc/rmmzit/server.env"), []byte("RMMZIT_DB=postgres://cz:pw@localhost/cz\nRMMZIT_UPDATE_SOURCE="+src+"\n"), 0o600)
+	h.Healthy = func(context.Context) error { return nil }
+	var order []string
+	h.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		line := name + " " + strings.Join(args, " ")
+		if strings.Contains(line, "dpkg --configure -a") || strings.Contains(line, "apt-get install") {
+			order = append(order, line)
+		}
+		if name == "dpkg" && len(args) == 1 && args[0] == "--audit" {
+			return []byte("The following packages are only half configured\n rmmzit-server\n"), nil
+		}
+		return fs.run(ctx, name, args...)
+	}
+	r := h.submit(t, Request{Action: ActionUpdate, Version: "0.4.0"})
+	if r.Status != "done" || len(order) != 2 || !strings.Contains(order[0], "dpkg --configure -a") || !strings.Contains(order[1], "apt-get install") {
+		t.Fatalf("result %+v, order %v", r, order)
+	}
+}
