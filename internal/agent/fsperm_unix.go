@@ -109,20 +109,23 @@ func resolveID(s string, lookup func(string) (string, error)) (int, error) {
 
 // applyUpload sets mode and owner of the finished upload on its open part
 // file, before it gets its name. What is not given is taken from the file
-// it replaces (a regular file, not a link); a new file stays 0600 root.
+// it replaces (a regular file, not a link; read through the safely walked
+// folder like the other write operations); a new file stays 0600 root.
 func applyUpload(f *os.File, target string, plan permPlan) error {
-	if st, err := os.Lstat(target); err == nil && st.Mode().IsRegular() {
-		if s, ok := st.Sys().(*syscall.Stat_t); ok {
+	if dfd, name, err := openParent(target); err == nil {
+		var st unix.Stat_t
+		if unix.Fstatat(dfd, name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil && st.Mode&unix.S_IFMT == unix.S_IFREG {
 			if plan.mode < 0 {
-				plan.mode = int(st.Mode().Perm())
+				plan.mode = int(st.Mode & 0o777)
 			}
 			if plan.uid < 0 {
-				plan.uid = int(s.Uid)
+				plan.uid = int(st.Uid)
 			}
 			if plan.gid < 0 {
-				plan.gid = int(s.Gid)
+				plan.gid = int(st.Gid)
 			}
 		}
+		_ = unix.Close(dfd)
 	}
 	return applyPlan(f, plan)
 }
@@ -164,15 +167,30 @@ func applyPlan(f *os.File, plan permPlan) error {
 var errNotFileOrFolder = errors.New("permissions can be changed for files and folders only, not for links or devices")
 
 // chmodPath changes mode and owner of a file or folder, never through a
-// symbolic link and never opening a device or pipe.
-// The folder that holds it is walked like the other write operations
-// (openParent): a user's link on the way is refused.
+// symbolic link, never opening a device or pipe (opening some devices
+// does something, such as arming a watchdog) and never through a second
+// name of a file (a hard link a user made to a file elsewhere). The folder
+// that holds it is walked like the other write operations (openParent): a
+// user's link on the way is refused.
 func chmodPath(p string, plan permPlan) error {
 	dfd, name, err := openParent(p)
 	if err != nil {
 		return err
 	}
 	defer unix.Close(dfd)
+	var before unix.Stat_t
+	if err := unix.Fstatat(dfd, name, &before, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return &os.PathError{Op: "stat", Path: p, Err: err}
+	}
+	switch before.Mode & unix.S_IFMT {
+	case unix.S_IFDIR:
+	case unix.S_IFREG:
+		if before.Nlink > 1 {
+			return errHardLink
+		}
+	default:
+		return errNotFileOrFolder
+	}
 	fd, err := unix.Openat(dfd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ELOOP) {
 		return errNotFileOrFolder
@@ -182,22 +200,31 @@ func chmodPath(p string, plan permPlan) error {
 	}
 	f := os.NewFile(uintptr(fd), p)
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if !st.Mode().IsRegular() && !st.IsDir() {
-		return errNotFileOrFolder
+	if st.Dev != before.Dev || st.Ino != before.Ino || st.Nlink != before.Nlink {
+		return errors.New("the file was changed on the computer; try again")
 	}
 	return applyPlan(f, plan)
 }
 
-// maxTarget limits the shown target of a symbolic link.
-const maxTarget = 512
+var errHardLink = errors.New("this file has other names (hard links); change it at its real place")
 
+// maxTarget limits the shown target of a symbolic link.
+const maxTarget = 200
+
+// cutTarget shortens a link target and replaces control characters (a
+// user picks the target; escaped, each would take six bytes of the answer).
 func cutTarget(t string) string {
 	if len(t) > maxTarget {
 		t = t[:maxTarget] + "…"
 	}
-	return strings.ToValidUTF8(t, "?")
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return '?'
+		}
+		return r
+	}, strings.ToValidUTF8(t, "?"))
 }

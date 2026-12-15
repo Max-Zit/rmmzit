@@ -106,6 +106,15 @@ func TestChmod(t *testing.T) {
 	if _, err := call(t, proto.KindFSChmod, proto.FSChmod{Path: lnk, Mode: "0777"}); err == nil || modeOf(t, f) != 0o644 {
 		t.Fatalf("chmod through a link: %v %v", err, modeOf(t, f))
 	}
+	// A file with a second name (hard link) is refused: the other name may
+	// be a file elsewhere that a user linked into their folder.
+	hl := filepath.Join(dir, "hl")
+	if err := os.Link(f, hl); err == nil {
+		if _, err := call(t, proto.KindFSChmod, proto.FSChmod{Path: hl, Mode: "0600"}); err == nil || modeOf(t, f) != 0o644 {
+			t.Fatalf("chmod of a hard link: %v %v", err, modeOf(t, f))
+		}
+		os.Remove(hl)
+	}
 	for _, a := range []proto.FSChmod{
 		{Path: f},
 		{Path: f, Mode: "4755"},
