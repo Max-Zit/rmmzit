@@ -489,6 +489,8 @@
     var sel = window.getSelection();
     if (!sel || sel.isCollapsed) focusInput();
   });
+  // A button released outside the window sends no mouseup here.
+  window.addEventListener("blur", function () { mouseDown = false; });
   screenEl.addEventListener("focus", function () { if (!mouseDown) focusInput(); });
 
   function selectionText() { var s = window.getSelection(); return s && !s.isCollapsed ? s.toString() : ""; }
@@ -536,7 +538,12 @@
   }
   input.addEventListener("keydown", onKey);
   // Keys pressed while a selection keeps the focus on the screen.
-  screenEl.addEventListener("keydown", function (ev) { if (ev.target === screenEl) onKey(ev); });
+  screenEl.addEventListener("keydown", function (ev) {
+    if (ev.target !== screenEl) return;
+    // A dead key starts an accented letter: the input composes it.
+    if (ev.key === "Dead") { focusInput(); return; }
+    onKey(ev);
+  });
   // Text from an input method (IME) or dictation arrives as input events.
   input.addEventListener("input", function (ev) {
     if (ev.isComposing) return;
