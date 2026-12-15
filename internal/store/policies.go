@@ -119,6 +119,9 @@ func (s *Store) Assign(ctx context.Context, targetType string, targetID, policyI
 		SELECT $1::text, $2::bigint, $3::bigint, $4::text, $5::timestamptz WHERE `+notLockedDevice+`
 		ON CONFLICT (target_type, target_id) DO UPDATE SET policy_id=EXCLUDED.policy_id, assigned_by=EXCLUDED.assigned_by, assigned_at=EXCLUDED.assigned_at`,
 		targetType, targetID, policyID, by, s.now())
+	if isFK(err) {
+		return ErrNotFound // the policy was deleted meanwhile
+	}
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrDeviceLocked
 	}

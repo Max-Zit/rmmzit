@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,9 +94,17 @@ func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 	}
 }
 
-// apiBody decodes a JSON request body strictly.
+// apiBody decodes a JSON request body strictly. A NUL character (\u0000)
+// is refused: PostgreSQL cannot store it in text.
 func apiBody(r *http.Request, v any) error {
-	dec := json.NewDecoder(r.Body)
+	data, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	if err != nil {
+		return apiErr(http.StatusBadRequest, "bad JSON: %v", err)
+	}
+	if bytes.Contains(data, []byte(`\u0000`)) || bytes.IndexByte(data, 0) >= 0 {
+		return apiErr(http.StatusBadRequest, "a value holds a NUL character")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
 		return apiErr(http.StatusBadRequest, "bad JSON: %v", err)

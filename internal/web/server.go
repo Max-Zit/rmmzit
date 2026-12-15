@@ -528,7 +528,7 @@ func (s *Server) Handler() http.Handler {
 
 	// /api/ takes only API tokens (no session cookies), so it needs no CSRF check.
 	api := s.APIHandler()
-	console := s.csrf(s.loadSession(mux))
+	console := s.csrf(noNUL(s.loadSession(mux)))
 	return s.secure(s.forwarded(s.aclCheck(s.MgmtACL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			api.ServeHTTP(w, r)
@@ -713,4 +713,34 @@ func (s *Server) auditAs(r *http.Request, user, action, target, format string, a
 	if err := s.store.Audit(r.Context(), user, clientIP(r), action, target, detail); err != nil {
 		s.log.Error("audit log write failed", "action", action, "err", err)
 	}
+}
+
+// noNUL refuses form and query values with a NUL character: PostgreSQL
+// cannot store one in text, so the request would fail later with an
+// internal error (ZAP found it on many pages).
+func noNUL(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bad := hasNUL(r.URL.Query())
+		if !bad && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+			if err := r.ParseForm(); err == nil {
+				bad = hasNUL(r.PostForm)
+			}
+		}
+		if bad {
+			http.Error(w, "a value holds a NUL character", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func hasNUL(v url.Values) bool {
+	for _, vs := range v {
+		for _, s := range vs {
+			if strings.IndexByte(s, 0) >= 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
