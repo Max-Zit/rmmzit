@@ -98,6 +98,7 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 		return nil, friendly(err)
 	}
 	out := proto.FSListing{Path: p}
+	names := newNameCache()
 	for _, de := range des {
 		if len(out.Entries) >= maxListing {
 			out.Truncated = true
@@ -111,6 +112,7 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 			}
 			e.Hidden = hidden(info)
 			e.Link = de.Type()&os.ModeSymlink != 0 || isLink(info)
+			fillPerms(&e, filepath.Join(p, de.Name()), info, names)
 		}
 		out.Entries = append(out.Entries, e)
 	}

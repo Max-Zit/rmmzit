@@ -314,6 +314,8 @@ table.files details.pop[open] > .pop-body { position: static; box-shadow: none; 
 .fline > details.pop { margin-left: auto; }
 .fline > details.pop[open] { flex-basis: 100%; text-align: right; }
 table.files td.fname { min-width: 180px; }
+.ftarget { min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.files td.fowner { max-width: 26ch; overflow-wrap: anywhere; }
 
 /* ---- remote desktop */
 .rd { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; position: relative; }

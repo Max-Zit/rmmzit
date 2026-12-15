@@ -107,6 +107,14 @@ type FSEntry struct {
 	Hidden   bool      `json:"hidden,omitempty"`
 	// Link: a symbolic link or junction (not followed when a folder is zipped).
 	Link bool `json:"link,omitempty"`
+	// Linux and macOS: Mode like "drwxr-xr-x", Owner and Group names (the
+	// number when unknown) and the Target of a symbolic link.
+	Mode   string `json:"mode,omitempty"`
+	Owner  string `json:"owner,omitempty"`
+	Group  string `json:"group,omitempty"`
+	Target string `json:"target,omitempty"`
+	// Windows: Owner (DOMAIN\name) and Attrs, the letters R, H and S.
+	Attrs string `json:"attrs,omitempty"`
 }
 
 // FSListing is the answer of fs.list.

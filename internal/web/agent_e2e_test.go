@@ -252,6 +252,10 @@ func TestFileManager(t *testing.T) {
 	if r.code != http.StatusOK || !strings.Contains(r.body, "hello.txt") {
 		t.Fatalf("listing: %d %s", r.code, r.body)
 	}
+	// Permissions and owner columns: the Windows agent sends the owner account.
+	if !strings.Contains(r.body, ">Permissions</th>") || !regexp.MustCompile(`class="hide-sm fowner">[^<—]+\\[^<]+</td>`).MatchString(r.body) {
+		t.Fatalf("listing lacks the owner: %s", r.body)
+	}
 	r = admin.get(base + "/download?path=" + url.QueryEscape(filepath.Join(work, "hello.txt")))
 	if r.code != http.StatusOK || r.body != "hello from the agent" {
 		t.Fatalf("download: %d %q", r.code, r.body)

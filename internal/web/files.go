@@ -123,6 +123,41 @@ type filesData struct {
 // Join is the full path of an entry.
 func (d *filesData) Join(name string) string { return winJoin(d.Path, name) }
 
+// Octal turns an ls-style mode ("-rwsr-xr-x") into its octal value
+// ("4755"; "0644" without special bits), "" when it is not one.
+func (d *filesData) Octal(mode string) string {
+	if len(mode) != 10 {
+		return ""
+	}
+	var v, special int
+	for i := range 9 {
+		c := mode[i+1]
+		bit := 1 << (8 - i)
+		switch {
+		case c == '-':
+		case c == "rwxrwxrwx"[i]:
+			v |= bit
+		case i%3 == 2 && (c == 's' || c == 't'):
+			v |= bit
+			special |= 1 << (2 - i/3)
+		case i%3 == 2 && (c == 'S' || c == 'T'):
+			special |= 1 << (2 - i/3)
+		default:
+			return ""
+		}
+	}
+	return fmt.Sprintf("%d%03o", special, v)
+}
+
+// Owner is the owner shown in the listing: user:group (Linux, macOS) or
+// the account (Windows).
+func (d *filesData) Owner(e proto.FSEntry) string {
+	if e.Group != "" {
+		return e.Owner + ":" + e.Group
+	}
+	return e.Owner
+}
+
 // deviceForFiles loads the device and checks the role.
 func (s *Server) deviceForFiles(w http.ResponseWriter, r *http.Request) *store.Device {
 	d := s.deviceFor(w, r)
