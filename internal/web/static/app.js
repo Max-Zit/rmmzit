@@ -76,7 +76,16 @@
 
   document.addEventListener("change", function (ev) {
     if (ev.target.matches("select[data-autosubmit]")) ev.target.form.submit();
+    if (ev.target.matches("select[data-custom]")) syncCustom(ev.target);
   });
+
+  // A select with data-custom shows its form's [data-custom-field] only
+  // for the choice "custom" (without JavaScript the field stays visible).
+  function syncCustom(sel) {
+    var f = sel.form && sel.form.querySelector("[data-custom-field]");
+    if (f) f.hidden = sel.value !== "custom";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("select[data-custom]"), syncCustom);
 
   document.addEventListener("submit", function (ev) {
     var b = ev.submitter;
