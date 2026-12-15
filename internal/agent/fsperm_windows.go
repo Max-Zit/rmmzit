@@ -57,3 +57,15 @@ func fillPerms(e *proto.FSEntry, full string, fi os.FileInfo, c *nameCache) {
 		e.Owner = sid // an account that no longer exists
 	}
 }
+
+// Windows agents set no mode or owner (checkPermArgs refuses them).
+func planPerms(mode, owner string) (permPlan, error) {
+	if mode != "" || owner != "" {
+		return noPlan, errPermsUnix
+	}
+	return noPlan, nil
+}
+
+func applyUpload(*os.File, string, permPlan) error { return nil }
+
+func chmodPath(string, permPlan) error { return errPermsUnix }

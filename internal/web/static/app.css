@@ -316,6 +316,12 @@ table.files details.pop[open] > .pop-body { position: static; box-shadow: none; 
 table.files td.fname { min-width: 180px; }
 .ftarget { min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.files td.fowner { max-width: 26ch; overflow-wrap: anywhere; }
+/* The file input comes last in the upload form (the server reads the
+   other fields first) but is shown first. */
+form.upload .pick { order: -1; }
+details.perm > summary { list-style: none; cursor: pointer; }
+details.perm > summary::-webkit-details-marker { display: none; }
+details.perm[open] > form { margin-top: 10px; gap: 12px; }
 
 /* ---- remote desktop */
 .rd { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; position: relative; }

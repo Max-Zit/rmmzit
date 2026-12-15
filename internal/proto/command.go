@@ -87,7 +87,14 @@ const (
 	KindFSMkdir  = "fs.mkdir"
 	KindFSRename = "fs.rename"
 	KindFSDelete = "fs.delete"
+	// KindFSChmod changes permissions and owner (Linux and macOS agents,
+	// FSChmodVersion and newer).
+	KindFSChmod = "fs.chmod"
 )
+
+// FSChmodVersion is the first agent version that knows fs.chmod and the
+// Mode and Owner of an upload (older agents ignore them).
+const FSChmodVersion = "0.23.0"
 
 // FSChunk is the size of one read or write.
 const FSChunk = 1 << 20
@@ -156,6 +163,19 @@ type FSWrite struct {
 	Data      []byte `json:"data"`
 	Final     bool   `json:"final"`
 	Overwrite bool   `json:"overwrite"`
+	// Mode ("0644") and Owner ("user:group", "user" or ":group") of the
+	// file, Linux and macOS only. Without them a replaced file keeps the
+	// old file's mode and owner and a new file is 0600 root.
+	Mode  string `json:"mode,omitempty"`
+	Owner string `json:"owner,omitempty"`
+}
+
+// FSChmod changes the mode and/or owner of a file or folder (never
+// through a symbolic link, never recursive).
+type FSChmod struct {
+	Path  string `json:"path"`
+	Mode  string `json:"mode,omitempty"`
+	Owner string `json:"owner,omitempty"`
 }
 
 // FSRename moves or renames.

@@ -31,10 +31,11 @@
     </details>
     <a class="btn secondary sm" href="/devices/{{$d.ID}}/files/zip?path={{.Path}}">{{template "icon" "download"}}{{$.T "Download this folder (ZIP)"}}</a>
     <details class="pop"><summary class="btn secondary sm">{{template "icon" "upload"}}{{$.T "Upload file"}}</summary>
-      <form method="post" action="/devices/{{$d.ID}}/files/upload" enctype="multipart/form-data" class="stack">
+      <form method="post" action="/devices/{{$d.ID}}/files/upload" enctype="multipart/form-data" class="stack upload">
         <input type="hidden" name="dir" value="{{.Path}}">
-        <input type="file" name="file" required aria-label="{{$.T "File"}}">
         <label class="check"><input type="checkbox" name="overwrite" value="1">{{$.T "Replace a file with the same name"}}</label>
+        {{if $.Data.Perms}}{{template "permfields" ($.Data.UploadPerms $)}}{{else if $.Data.PermsOld}}<small class="muted">{{$.T "Update the agent to 0.23 or newer to set permissions."}}</small>{{end}}
+        {{/* The file comes last: the server reads the fields before it. */}}<input type="file" name="file" required aria-label="{{$.T "File"}}" class="pick">
         <div><button class="primary sm">{{$.T "Upload"}}</button> <small class="muted">{{$.T "up to 4 GB"}}</small></div>
       </form>
     </details>
@@ -49,6 +50,9 @@
           <div class="pop-body">
             {{if .Dir}}<a class="btn secondary sm" href="/devices/{{$d.ID}}/files/zip?path={{$p}}">{{template "icon" "download"}}{{$.T "Download as ZIP"}}</a>{{else}}<a class="btn secondary sm" href="/devices/{{$d.ID}}/files/download?path={{$p}}">{{template "icon" "download"}}{{$.T "Download"}}</a>{{end}}
             <form method="post" action="/devices/{{$d.ID}}/files/rename" class="row"><input type="hidden" name="path" value="{{$p}}"><input name="name" value="{{.Name}}" required maxlength="255" aria-label="{{$.T "New name"}}"><button class="secondary sm">{{$.T "Rename"}}</button></form>
+            {{if and $.Data.Perms (not .Link)}}<details class="perm"><summary class="btn secondary sm">{{$.T "Permissions…"}}</summary>
+              <form method="post" action="/devices/{{$d.ID}}/files/chmod" class="stack"><input type="hidden" name="path" value="{{$p}}">{{template "permfields" ($.Data.ChmodPerms $ .)}}<div><button class="primary sm">{{$.T "Change"}}</button>{{if .Dir}} <small class="muted">{{$.T "The folder's contents are not changed."}}</small>{{end}}</div></form>
+            </details>{{end}}
             <form method="post" action="/devices/{{$d.ID}}/files/delete" data-confirm="{{$.T "Delete this permanently from the computer?"}}"><input type="hidden" name="path" value="{{$p}}">{{if .Dir}}<input type="hidden" name="recursive" value="1">{{end}}<button class="danger sm">{{template "icon" "trash"}}{{if .Dir}}{{$.T "Delete folder and its contents"}}{{else}}{{$.T "Delete"}}{{end}}</button></form>
           </div>
         </details>
@@ -64,3 +68,11 @@
 {{end}}
 <p class="small muted">{{if $d.IsWindows}}{{.T "Every file operation is done by the agent as SYSTEM and written to the audit log with your name."}}{{else}}{{.T "Every file operation is done by the agent as root and written to the audit log with your name."}}{{end}}</p>
 {{end}}
+
+{{define "permfields"}}<label>{{.P.T "Permissions"}}<select name="mode" data-custom>
+  <option value="">{{.P.T .Keep}}</option>
+  {{range .Presets}}<option{{if eq . $.Sel}} selected{{end}}>{{.}}</option>{{end}}
+  <option value="custom"{{if eq .Sel "custom"}} selected{{end}}>{{.P.T "Custom…"}}</option>
+</select></label>
+<label data-custom-field>{{.P.T "Custom permissions"}} <small>{{.P.T "octal, such as 0644"}}</small><input name="mode_custom" class="mono" value="{{.Custom}}" inputmode="numeric" pattern="0?[0-7]{3}" maxlength="4" placeholder="0644" autocomplete="off"></label>
+<label>{{.P.T "Owner"}} <small>{{.P.T "optional: user:group, user or :group"}}</small><input name="owner" class="mono" value="{{.Owner}}" maxlength="65" placeholder="user:group" autocomplete="off" spellcheck="false"></label>{{end}}

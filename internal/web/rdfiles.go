@@ -78,7 +78,7 @@ func (s *Server) handleRDUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		target := winJoin(dir, name)
-		n, err := s.uploadTo(r, d, target, part, true)
+		n, err := s.uploadTo(r, d, target, part, true, "", "")
 		if err != nil {
 			s.audit(r, "file.upload.failed", "device:"+strconv.FormatInt(d.ID, 10), "paste of %s to %q failed after %d bytes: %v", target, d.Hostname, n, err)
 			answer(http.StatusBadGateway, rdUploadResult{Error: "Upload failed: " + err.Error()})

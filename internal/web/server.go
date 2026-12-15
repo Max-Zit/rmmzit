@@ -378,6 +378,7 @@ func (s *Server) Handler() http.Handler {
 	app("POST /devices/{id}/files/mkdir", s.handleFileMkdir)
 	app("POST /devices/{id}/files/rename", s.handleFileRename)
 	app("POST /devices/{id}/files/delete", s.handleFileDelete)
+	app("POST /devices/{id}/files/chmod", s.handleFileChmod)
 	app("GET /devices/{id}/services", s.handleServices)
 	app("POST /devices/{id}/services", s.handleServiceControl)
 	app("GET /devices/{id}/processes", s.handleProcesses)

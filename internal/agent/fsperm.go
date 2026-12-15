@@ -1,9 +1,14 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
-	"strings"
+
 	"time"
+
+	"github.com/max-zit/rmmzit/internal/proto"
 )
 
 // Permissions and owners in the file manager's listing.
@@ -86,12 +91,61 @@ func modeString(m os.FileMode) string {
 	return string(b)
 }
 
-// maxTarget limits the shown target of a symbolic link.
-const maxTarget = 512
+// Setting permissions and owner (uploads and fs.chmod).
 
-func cutTarget(t string) string {
-	if len(t) > maxTarget {
-		t = t[:maxTarget] + "…"
+var errPermsUnix = errors.New("permissions can be set on Linux and macOS only")
+
+// permPlan is what an upload or fs.chmod applies; -1 leaves a value as
+// it is.
+type permPlan struct{ mode, uid, gid int }
+
+var noPlan = permPlan{-1, -1, -1}
+
+// checkPermArgs checks the syntax of a mode and owner from the console.
+func checkPermArgs(mode, owner string) error {
+	if mode == "" && owner == "" {
+		return nil
 	}
-	return strings.ToValidUTF8(t, "?")
+	if isWindows {
+		return errPermsUnix
+	}
+	if mode != "" {
+		if _, err := proto.ParseFSMode(mode); err != nil {
+			return err
+		}
+	}
+	if owner != "" {
+		if _, _, err := proto.SplitFSOwner(owner); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fsChmod(ctx context.Context, raw json.RawMessage) (any, error) {
+	var a proto.FSChmod
+	if err := args(raw, &a); err != nil {
+		return nil, err
+	}
+	p, err := cleanPath(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	if a.Mode == "" && a.Owner == "" {
+		return nil, errors.New("choose permissions or an owner")
+	}
+	if err := checkPermArgs(a.Mode, a.Owner); err != nil {
+		return nil, err
+	}
+	if protected(p) {
+		return nil, errors.New("the permissions of this folder cannot be changed from the console")
+	}
+	if agentFile(p) {
+		return nil, errAgentFile
+	}
+	plan, err := planPerms(a.Mode, a.Owner)
+	if err != nil {
+		return nil, err
+	}
+	return nil, friendly(chmodPath(p, plan))
 }

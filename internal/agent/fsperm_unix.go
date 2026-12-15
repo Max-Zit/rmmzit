@@ -3,9 +3,12 @@
 package agent
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/user"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -43,4 +46,155 @@ func fillPerms(e *proto.FSEntry, full string, fi os.FileInfo, c *nameCache) {
 			e.Target = cutTarget(t)
 		}
 	}
+}
+
+// planPerms resolves a checked mode and owner; an unknown user or group
+// is an error before any data is written.
+func planPerms(mode, owner string) (permPlan, error) {
+	plan := noPlan
+	if mode != "" {
+		m, err := proto.ParseFSMode(mode)
+		if err != nil {
+			return plan, err
+		}
+		plan.mode = int(m)
+	}
+	if owner == "" {
+		return plan, nil
+	}
+	u, g, err := proto.SplitFSOwner(owner)
+	if err != nil {
+		return plan, err
+	}
+	if u != "" {
+		if plan.uid, err = resolveID(u, func(n string) (string, error) {
+			x, err := user.Lookup(n)
+			if err != nil {
+				return "", err
+			}
+			return x.Uid, nil
+		}); err != nil {
+			return plan, fmt.Errorf("unknown user %q", u)
+		}
+	}
+	if g != "" {
+		if plan.gid, err = resolveID(g, func(n string) (string, error) {
+			x, err := user.LookupGroup(n)
+			if err != nil {
+				return "", err
+			}
+			return x.Gid, nil
+		}); err != nil {
+			return plan, fmt.Errorf("unknown group %q", g)
+		}
+	}
+	return plan, nil
+}
+
+// resolveID takes a number as it is and looks a name up.
+func resolveID(s string, lookup func(string) (string, error)) (int, error) {
+	if s[0] >= '0' && s[0] <= '9' {
+		n, err := strconv.ParseUint(s, 10, 32)
+		return int(n), err
+	}
+	id, err := lookup(s)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.ParseUint(id, 10, 32)
+	return int(n), err
+}
+
+// applyUpload sets mode and owner of the finished upload on its open part
+// file, before it gets its name. What is not given is taken from the file
+// it replaces (a regular file, not a link); a new file stays 0600 root.
+func applyUpload(f *os.File, target string, plan permPlan) error {
+	if st, err := os.Lstat(target); err == nil && st.Mode().IsRegular() {
+		if s, ok := st.Sys().(*syscall.Stat_t); ok {
+			if plan.mode < 0 {
+				plan.mode = int(st.Mode().Perm())
+			}
+			if plan.uid < 0 {
+				plan.uid = int(s.Uid)
+			}
+			if plan.gid < 0 {
+				plan.gid = int(s.Gid)
+			}
+		}
+	}
+	return applyPlan(f, plan)
+}
+
+// applyPlan changes the owner first (a change of owner may clear mode
+// bits), then the mode. An owner that is already right is not set again.
+func applyPlan(f *os.File, plan permPlan) error {
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if s, ok := st.Sys().(*syscall.Stat_t); ok {
+		if plan.uid == int(s.Uid) {
+			plan.uid = -1
+		}
+		if plan.gid == int(s.Gid) {
+			plan.gid = -1
+		}
+	}
+	if plan.uid >= 0 || plan.gid >= 0 {
+		if err := f.Chown(plan.uid, plan.gid); err != nil {
+			return err
+		}
+	}
+	if plan.mode >= 0 {
+		m := os.FileMode(plan.mode) // #nosec G115 -- 0o777 at most (ParseFSMode, Perm)
+		if st.IsDir() {
+			// Like chmod(1) with a number: a folder keeps its setuid and
+			// setgid bits (new files there keep the folder's group).
+			m |= st.Mode() & (os.ModeSetuid | os.ModeSetgid)
+		}
+		if err := f.Chmod(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var errNotFileOrFolder = errors.New("permissions can be changed for files and folders only, not for links or devices")
+
+// chmodPath changes mode and owner of a file or folder, never through a
+// symbolic link and never opening a device or pipe.
+func chmodPath(p string, plan permPlan) error {
+	li, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	if !li.Mode().IsRegular() && !li.IsDir() {
+		return errNotFileOrFolder
+	}
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- chosen by the technician; never through a link
+	if errors.Is(err, syscall.ELOOP) {
+		return errNotFileOrFolder
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(li, st) || !st.Mode().IsRegular() && !st.IsDir() {
+		return errors.New("the file was changed on the computer; try again")
+	}
+	return applyPlan(f, plan)
+}
+
+// maxTarget limits the shown target of a symbolic link.
+const maxTarget = 512
+
+func cutTarget(t string) string {
+	if len(t) > maxTarget {
+		t = t[:maxTarget] + "…"
+	}
+	return strings.ToValidUTF8(t, "?")
 }

@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,6 +119,9 @@ type filesData struct {
 	List    *proto.FSListing
 	Err     string
 	Offline bool
+	// Perms: mode and owner can be set (Linux or macOS, new agent);
+	// PermsOld: they could after an agent update.
+	Perms, PermsOld bool
 }
 
 // Join is the full path of an entry.
@@ -179,6 +183,10 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fd := &filesData{D: d, Path: strings.TrimSpace(r.FormValue("path"))}
+	if !d.IsWindows() {
+		fd.PermsOld = tooOldFor(d, proto.FSChmodVersion)
+		fd.Perms = !fd.PermsOld
+	}
 	lang := s.lang(r, userFrom(r))
 	if fd.Path == "" {
 		var drives []proto.FSDrive
@@ -277,6 +285,7 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	var dir string
 	overwrite := false
+	var mode, custom, owner string
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
@@ -292,6 +301,18 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(io.LimitReader(part, 4096))
 			dir = string(b)
 			continue
+		case "mode", "mode_custom", "owner":
+			// The form puts these before the file.
+			b, _ := io.ReadAll(io.LimitReader(part, 128))
+			switch part.FormName() {
+			case "mode":
+				mode = string(b)
+			case "mode_custom":
+				custom = string(b)
+			default:
+				owner = string(b)
+			}
+			continue
 		case "overwrite":
 			overwrite = true
 			continue
@@ -304,21 +325,26 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 			s.redirect(w, r, s.filesURL(d, dir), "Choose a folder and a file with a valid name.")
 			return
 		}
+		mode, owner, err := permArgs(d, mode, custom, owner)
+		if err != nil {
+			s.redirect(w, r, s.filesURL(d, dir), err.Error())
+			return
+		}
 		target := winJoin(dir, name)
-		n, err := s.uploadTo(r, d, target, part, overwrite)
+		n, err := s.uploadTo(r, d, target, part, overwrite, mode, owner)
 		if err != nil {
 			s.audit(r, "file.upload.failed", "device:"+strconv.FormatInt(d.ID, 10), "upload of %s to %q failed after %d bytes: %v", target, d.Hostname, n, err)
 			s.redirect(w, r, s.filesURL(d, dir), "Upload failed: "+err.Error())
 			return
 		}
-		s.audit(r, "file.upload", "device:"+strconv.FormatInt(d.ID, 10), "uploaded %s (%d bytes) to %q", target, n, d.Hostname)
+		s.audit(r, "file.upload", "device:"+strconv.FormatInt(d.ID, 10), "uploaded %s (%d bytes) to %q%s", target, n, d.Hostname, permNote(mode, owner))
 		s.redirect(w, r, s.filesURL(d, dir), "File uploaded.")
 		return
 	}
 }
 
 // uploadTo sends a file to the agent in chunks.
-func (s *Server) uploadTo(r *http.Request, d *store.Device, target string, src io.Reader, overwrite bool) (int64, error) {
+func (s *Server) uploadTo(r *http.Request, d *store.Device, target string, src io.Reader, overwrite bool, mode, owner string) (int64, error) {
 	buf := make([]byte, proto.FSChunk)
 	var off int64
 	for {
@@ -331,7 +357,7 @@ func (s *Server) uploadTo(r *http.Request, d *store.Device, target string, src i
 		}
 		final := rerr != nil
 		if err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSWrite,
-			proto.FSWrite{Path: target, Offset: off, Data: buf[:n], Final: final, Overwrite: overwrite}, nil, fsTimeout); err != nil {
+			proto.FSWrite{Path: target, Offset: off, Data: buf[:n], Final: final, Overwrite: overwrite, Mode: mode, Owner: owner}, nil, fsTimeout); err != nil {
 			return off, err
 		}
 		off += int64(n)
@@ -390,4 +416,109 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, "file.delete", "device:"+strconv.FormatInt(d.ID, 10), "deleted %s (recursive %v) on %q", p, rec, d.Hostname)
 	}
 	s.fsDone(w, r, d, winParent(p), err, "Deleted.")
+}
+
+// Permissions and owner (Linux and macOS agents from proto.FSChmodVersion).
+
+// permPresets are the modes offered in the upload and permission forms.
+var permPresets = []string{"0600", "0640", "0644", "0700", "0750", "0755"}
+
+// permArgs reads mode and owner from a form: mode is a preset, "" (keep)
+// or "custom" with the octal value in custom.
+func permArgs(d *store.Device, mode, custom, owner string) (string, string, error) {
+	mode, owner = strings.TrimSpace(mode), strings.TrimSpace(owner)
+	if mode == "custom" {
+		if mode = strings.TrimSpace(custom); mode == "" {
+			return "", "", errors.New("permissions must be 3 or 4 octal digits, such as 0644")
+		}
+	}
+	if mode == "" && owner == "" {
+		return "", "", nil
+	}
+	if d.IsWindows() {
+		return "", "", uiErr("Permissions can be set on Linux and macOS only.")
+	}
+	if tooOldFor(d, proto.FSChmodVersion) {
+		// Older agents would ignore them without a word.
+		return "", "", uiErr("Update the agent to 0.23 or newer to set permissions.")
+	}
+	if mode != "" {
+		if _, err := proto.ParseFSMode(mode); err != nil {
+			return "", "", err
+		}
+	}
+	if owner != "" {
+		if _, _, err := proto.SplitFSOwner(owner); err != nil {
+			return "", "", err
+		}
+	}
+	return mode, owner, nil
+}
+
+// permNote is the audit text of a mode and owner.
+func permNote(mode, owner string) string {
+	s := ""
+	if mode != "" {
+		s += ", mode " + mode
+	}
+	if owner != "" {
+		s += ", owner " + owner
+	}
+	return s
+}
+
+func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
+	d := s.deviceForFiles(w, r)
+	if d == nil {
+		return
+	}
+	p := r.FormValue("path")
+	dir := winParent(p)
+	mode, owner, err := permArgs(d, r.FormValue("mode"), r.FormValue("mode_custom"), r.FormValue("owner"))
+	if err == nil && mode == "" && owner == "" {
+		err = uiErr("Choose permissions or an owner.")
+	}
+	if err != nil {
+		s.fsDone(w, r, d, dir, err, "")
+		return
+	}
+	err = s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSChmod, proto.FSChmod{Path: p, Mode: mode, Owner: owner}, nil, fsTimeout)
+	if err == nil {
+		s.audit(r, "file.chmod", "device:"+strconv.FormatInt(d.ID, 10), "changed permissions of %s on %q%s", p, d.Hostname, permNote(mode, owner))
+	}
+	s.fsDone(w, r, d, dir, err, "Permissions changed.")
+}
+
+// permFields feeds the permission fields of the upload and permission
+// forms.
+type permFields struct {
+	P       *Page
+	Keep    string // label of the "do not change" choice
+	Presets []string
+	Sel     string // chosen preset, "custom" or ""
+	Custom  string
+	Owner   string
+}
+
+// UploadPerms are the fields of the upload form.
+func (d *filesData) UploadPerms(p *Page) permFields {
+	return permFields{P: p, Keep: "Keep / default", Presets: permPresets}
+}
+
+// ChmodPerms are the fields of an entry's permission form, filled in
+// with its mode and owner. A mode with setuid, setgid or sticky bits is
+// not filled in: those cannot be set from the console.
+func (d *filesData) ChmodPerms(p *Page, e proto.FSEntry) permFields {
+	f := permFields{P: p, Keep: "Do not change", Presets: permPresets}
+	if o := d.Octal(e.Mode); strings.HasPrefix(o, "0") {
+		if slices.Contains(permPresets, o) {
+			f.Sel = o
+		} else {
+			f.Sel, f.Custom = "custom", o
+		}
+	}
+	if e.Group != "" {
+		f.Owner = e.Owner + ":" + e.Group
+	}
+	return f
 }

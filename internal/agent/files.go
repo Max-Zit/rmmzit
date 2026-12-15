@@ -29,6 +29,7 @@ func init() {
 	register(proto.KindFSMkdir, fsMkdir)
 	register(proto.KindFSRename, fsRename)
 	register(proto.KindFSDelete, fsDelete)
+	register(proto.KindFSChmod, fsChmod)
 }
 
 // cleanPath accepts only absolute local paths (C:\… on Windows, /… elsewhere):
@@ -182,7 +183,22 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 	if agentFile(p) {
 		return nil, errAgentFile
 	}
+	if err := checkPermArgs(a.Mode, a.Owner); err != nil {
+		return nil, err
+	}
+	// Mode and owner are resolved with the first chunk (an unknown user
+	// stops the upload before any data is written) and applied with the
+	// last.
 	part := p + partSuffix
+	plan := noPlan
+	if a.Offset == 0 || a.Final {
+		if plan, err = planPerms(a.Mode, a.Owner); err != nil {
+			if a.Offset > 0 {
+				dropPart(part)
+			}
+			return nil, err
+		}
+	}
 	if a.Offset == 0 {
 		if st, err := os.Stat(p); err == nil {
 			if st.IsDir() {
@@ -211,6 +227,11 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	if err == nil {
 		_, err = f.WriteAt(a.Data, a.Offset)
+	}
+	if err == nil && a.Final {
+		// On the open part file, so the file never has its name with
+		// other permissions.
+		err = applyUpload(f, p, plan)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
