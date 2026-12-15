@@ -456,6 +456,7 @@ func (s *Server) Handler() http.Handler {
 	app("POST /devices/{id}/delete", s.handleDeviceDelete)
 	app("POST /devices/{id}/name", s.handleDeviceRename)
 	app("POST /devices/{id}/move", s.handleDeviceMove)
+	app("POST /devices/{id}/lock", s.handleDeviceLock)
 	app("GET /account", s.handleAccount)
 	app("POST /account/password", s.handleAccountPassword)
 	app("POST /account/recovery", s.handleAccountRecovery)

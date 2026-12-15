@@ -37,7 +37,15 @@ type Device struct {
 	Connected    bool
 	InventoryAt  *time.Time
 	Inventory    *proto.Inventory
+	LockedAt     *time.Time // locked (padlock): no removing, moving, renaming or device policy change
+	LockedBy     string
 }
+
+// Locked reports a locked device.
+func (d *Device) Locked() bool { return d.LockedAt != nil }
+
+// ErrDeviceLocked refuses a change to a locked device.
+var ErrDeviceLocked = errors.New("the device is locked")
 
 // Online reports a device seen within the window.
 func (d *Device) Online(now time.Time, window time.Duration) bool {
@@ -111,14 +119,16 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 const DeviceLabel = `COALESCE(NULLIF(d.name, ''), d.hostname)`
 
 const deviceCols = `d.id, d.site_id, x.name, x.customer_id, c.name, d.agent_id::text, ` + DeviceLabel + `, d.name, d.hostname, d.os, d.os_version, d.os_build,
-	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at`
+	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
+	d.locked_at, COALESCE(d.locked_by, '')`
 
 const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
 
 func scanDevice(row interface{ Scan(...any) error }, extra ...any) (*Device, error) {
 	d := &Device{}
 	dst := []any{&d.ID, &d.SiteID, &d.Site, &d.CustomerID, &d.Customer, &d.AgentID, &d.Hostname, &d.Name, &d.RealHostname, &d.OS, &d.OSVersion, &d.OSBuild,
-		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt}
+		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
+		&d.LockedAt, &d.LockedBy}
 	return d, row.Scan(append(dst, extra...)...)
 }
 
@@ -256,11 +266,48 @@ func CleanDeviceName(name string) string {
 
 // RenameDevice sets the display name of a device (empty = the hostname).
 func (s *Store) RenameDevice(ctx context.Context, id int64, name string) error {
-	tag, err := s.db.Exec(ctx, `UPDATE devices SET name=$2 WHERE id=$1`, id, CleanDeviceName(name))
+	tag, err := s.db.Exec(ctx, `UPDATE devices SET name=$2 WHERE id=$1 AND locked_at IS NULL`, id, CleanDeviceName(name))
 	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
+		return s.lockedOrMissing(ctx, id)
 	}
 	return err
+}
+
+// lockedOrMissing tells why a change to a device changed no row.
+func (s *Store) lockedOrMissing(ctx context.Context, id int64) error {
+	locked, err := s.DeviceLocked(ctx, id)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return ErrDeviceLocked
+	}
+	return ErrNotFound
+}
+
+// DeviceLocked reports whether a device is locked now.
+func (s *Store) DeviceLocked(ctx context.Context, id int64) (bool, error) {
+	var locked bool
+	err := s.db.QueryRow(ctx, `SELECT locked_at IS NOT NULL FROM devices WHERE id=$1`, id).Scan(&locked)
+	return locked, notFound(err)
+}
+
+// LockDevice locks (by user by) or unlocks a device; it reports whether
+// the state changed.
+func (s *Store) LockDevice(ctx context.Context, id int64, lock bool, by string) (bool, error) {
+	q, args := `UPDATE devices SET locked_at=$2, locked_by=$3 WHERE id=$1 AND locked_at IS NULL`, []any{id, s.now(), by}
+	if !lock {
+		q, args = `UPDATE devices SET locked_at=NULL, locked_by=NULL WHERE id=$1 AND locked_at IS NOT NULL`, []any{id}
+	}
+	tag, err := s.db.Exec(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		_, err := s.DeviceLocked(ctx, id) // ErrNotFound for a missing device
+		return false, err
+	}
+	return true, nil
 }
 
 // MoveDevice puts a device into another site. The policies of the old site
@@ -276,11 +323,14 @@ func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) (dropped strin
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE devices SET site_id=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID)
+	tag, err := tx.Exec(ctx, `UPDATE devices SET site_id=$2 WHERE id=$1 AND locked_at IS NULL AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID)
 	if err != nil {
 		return "", err
 	}
 	if tag.RowsAffected() == 0 {
+		if locked, _ := s.DeviceLocked(ctx, id); locked {
+			return "", ErrDeviceLocked
+		}
 		return "", ErrNotFound
 	}
 	err = tx.QueryRow(ctx, `DELETE FROM policy_assignments a USING policies p
@@ -318,15 +368,16 @@ func (s *Store) SameHostname(ctx context.Context, u *User) (map[int64]int, error
 	return out, rows.Err()
 }
 
-// DeleteDevice removes a device; its agent can no longer connect.
+// DeleteDevice removes a device; its agent can no longer connect. A
+// locked device stays (ErrDeviceLocked).
 func (s *Store) DeleteDevice(ctx context.Context, id int64) error {
 	defer s.scopesChanged()
-	tag, err := s.db.Exec(ctx, `DELETE FROM devices WHERE id=$1`, id)
+	tag, err := s.db.Exec(ctx, `DELETE FROM devices WHERE id=$1 AND locked_at IS NULL`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return s.lockedOrMissing(ctx, id)
+	}
 	if err == nil {
 		_, err = s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type='device' AND target_id=$1`, id)
-	}
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
 	}
 	return err
 }

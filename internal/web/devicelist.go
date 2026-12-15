@@ -350,13 +350,21 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 			s.redirectErr(w, r, back, errAdminParts)
 			return
 		}
-		n := s.bulkMove(r, devs, x)
-		s.audit(r, "devices.bulk", "devices", "move to site %q of %q: %d of %d chosen devices (device list)", x.Name, x.Customer, n, len(devs))
+		n, locked := s.bulkMove(r, devs, x)
+		s.audit(r, "devices.bulk", "devices", "move to site %q of %q: %d of %d chosen devices, %d locked skipped (device list)", x.Name, x.Customer, n, len(devs), locked)
+		if locked > 0 {
+			s.redirectErr(w, r, back, uiErrf("%d locked devices were skipped (unlock them first). The other chosen devices were moved.", locked))
+			return
+		}
 		s.redirect(w, r, back, "The devices were moved. The policies of their new site and customer apply now.")
 		return
 	case "delete":
-		n := s.bulkRemove(r, devs)
-		s.audit(r, "devices.bulk", "devices", "removed %d of %d chosen devices (device list)", n, len(devs))
+		n, locked := s.bulkRemove(r, devs)
+		s.audit(r, "devices.bulk", "devices", "removed %d of %d chosen devices, %d locked skipped (device list)", n, len(devs), locked)
+		if locked > 0 {
+			s.redirectErr(w, r, back, uiErrf("%d locked devices were skipped (unlock them first). The other chosen devices were removed.", locked))
+			return
+		}
 		s.redirect(w, r, back, "Devices removed. Agents that were online uninstall themselves; uninstall the others by hand.")
 		return
 	}

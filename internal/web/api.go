@@ -81,6 +81,8 @@ func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 				writeJSON(w, ae.code, map[string]string{"error": ae.msg})
 			case errors.Is(err, store.ErrNotFound):
 				writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+			case errors.Is(err, store.ErrDeviceLocked):
+				writeJSON(w, http.StatusConflict, map[string]string{"error": errLocked.Error()})
 			default:
 				s.log.Error("api", "path", r.URL.Path, "err", err)
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
@@ -155,12 +157,16 @@ type apiDeviceJSON struct {
 	AgentVersion string            `json:"agent_version,omitempty"`
 	Online       bool              `json:"online"`
 	LastSeen     *time.Time        `json:"last_seen,omitempty"`
+	Locked       bool              `json:"locked"`
+	LockedBy     string            `json:"locked_by,omitempty"`
+	LockedAt     *time.Time        `json:"locked_at,omitempty"`
 	CustomFields map[string]string `json:"custom_fields,omitempty"`
 }
 
 func (s *Server) deviceJSON(d *store.Device) apiDeviceJSON {
 	return apiDeviceJSON{ID: d.ID, Name: d.Hostname, Hostname: d.RealHostname, CustomerID: d.CustomerID, Customer: d.Customer, SiteID: d.SiteID, Site: d.Site,
-		OS: d.OS, OSVersion: d.OSVersion, AgentVersion: d.AgentVersion, Online: s.Connected(d.ID), LastSeen: d.LastSeenAt}
+		OS: d.OS, OSVersion: d.OSVersion, AgentVersion: d.AgentVersion, Online: s.Connected(d.ID), LastSeen: d.LastSeenAt,
+		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt}
 }
 
 type apiTaskJSON struct {

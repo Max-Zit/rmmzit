@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,7 +53,7 @@ func (s *Server) handleDeviceRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.RenameDevice(r.Context(), d.ID, name); err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, to, err)
 		return
 	}
 	if name == "" {
@@ -92,7 +93,7 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 	}
 	dropped, err := s.store.MoveDevice(r.Context(), d.ID, x.ID)
 	if err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, to, err)
 		return
 	}
 	s.audit(r, "device.move", deviceTarget(d), "moved %q from site %q of %q to site %q of %q", d.Hostname, d.Site, d.Customer, x.Name, x.Customer)
@@ -101,8 +102,14 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeDevice removes a device; an online agent is asked to uninstall
-// itself first. removing reports that it answered.
+// itself first. removing reports that it answered. A locked device stays,
+// and its agent is not asked (store.ErrDeviceLocked).
 func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, err error) {
+	if locked, err := s.store.DeviceLocked(r.Context(), d.ID); err != nil {
+		return false, err
+	} else if locked {
+		return false, store.ErrDeviceLocked
+	}
 	// An online agent uninstalls itself first (and gives Windows Update its
 	// own settings back); an offline one is removed by hand.
 	removing = s.call(r.Context(), d.ID, s.issuer(r), proto.KindAgentRemove, nil, nil, 15*time.Second) == nil
@@ -119,8 +126,8 @@ func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, 
 }
 
 // bulkRemove removes the chosen devices, eight at a time (each online
-// agent gets up to 15 seconds to answer).
-func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed int) {
+// agent gets up to 15 seconds to answer). Locked devices are skipped.
+func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed, locked int) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
@@ -129,26 +136,35 @@ func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed int)
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			if _, err := s.removeDevice(r, d); err != nil {
-				s.log.Warn("device list remove", "device", d.ID, "err", err)
-				return
-			}
+			_, err := s.removeDevice(r, d)
 			mu.Lock()
-			removed++
-			mu.Unlock()
+			defer mu.Unlock()
+			switch {
+			case errors.Is(err, store.ErrDeviceLocked):
+				locked++
+			case err != nil:
+				s.log.Warn("device list remove", "device", d.ID, "err", err)
+			default:
+				removed++
+			}
 		}()
 	}
 	wg.Wait()
-	return removed
+	return removed, locked
 }
 
-// bulkMove moves the chosen devices into one site.
-func (s *Server) bulkMove(r *http.Request, devs []*store.Device, x *store.Site) (moved int) {
+// bulkMove moves the chosen devices into one site; locked devices are
+// skipped.
+func (s *Server) bulkMove(r *http.Request, devs []*store.Device, x *store.Site) (moved, locked int) {
 	for _, d := range devs {
 		if d.SiteID == x.ID {
 			continue
 		}
 		dropped, err := s.store.MoveDevice(r.Context(), d.ID, x.ID)
+		if errors.Is(err, store.ErrDeviceLocked) {
+			locked++
+			continue
+		}
 		if err != nil {
 			s.log.Warn("device list move", "device", d.ID, "err", err)
 			continue
@@ -157,7 +173,7 @@ func (s *Server) bulkMove(r *http.Request, devs []*store.Device, x *store.Site) 
 		s.auditDroppedPolicy(r, d, dropped)
 		moved++
 	}
-	return moved
+	return moved, locked
 }
 
 // auditDroppedPolicy records that a moved device left the device policy of

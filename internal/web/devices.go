@@ -132,7 +132,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	removing, err := s.removeDevice(r, d)
 	if err != nil {
-		s.serverError(w, r, err)
+		s.deviceChangeFailed(w, r, "/devices/"+strconv.FormatInt(d.ID, 10), err)
 		return
 	}
 	msg := "Device removed. It was offline or did not answer: uninstall the agent on the machine."
