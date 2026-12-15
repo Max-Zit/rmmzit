@@ -53,8 +53,16 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 		fail(errStepUpBlocked)
 		return false
 	}
+	// The attempt is counted before the check, so parallel requests of one
+	// session cannot all be checked before the first failures are counted.
+	n, ok := s.guard.stepReserve(x.Hash)
+	if !ok {
+		fail(errStepUpBlocked)
+		return false
+	}
 	res, err := check()
 	if err != nil {
+		s.guard.stepRelease(x.Hash)
 		s.serverError(w, r, err)
 		return false
 	}
@@ -63,11 +71,12 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 		s.guard.stepClear(x.Hash)
 		return true
 	case stepSignInAgain:
+		s.guard.stepRelease(x.Hash)
 		fail(errSignInAgain)
 		return false
 	}
 	s.guard.fail(ctx, ip, u.Username, reason)
-	if s.guard.stepFail(x.Hash) >= stepUpMax {
+	if n >= stepUpMax {
 		_ = s.store.DeleteSession(ctx, x.Hash)
 		s.guard.stepClear(x.Hash)
 		s.audit(r, "session.end", "user:"+u.Username, "session ended after %d wrong confirmations (%s)", stepUpMax, reason)
@@ -79,13 +88,26 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	return false
 }
 
-// stepFail counts a wrong step-up answer of a session and returns the
-// count; stepClear forgets them (a right answer, or the session ended).
-func (g *loginGuard) stepFail(session string) int {
+// stepReserve counts a step-up attempt of a session before it is checked
+// and returns the count; false once stepUpMax are counted. A right answer
+// clears them (stepClear), an attempt that was not an answer is given
+// back (stepRelease).
+func (g *loginGuard) stepReserve(session string) (int, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if len(g.steps[session]) >= stepUpMax {
+		return len(g.steps[session]), false
+	}
 	g.steps[session] = append(g.steps[session], g.now())
-	return len(g.steps[session])
+	return len(g.steps[session]), true
+}
+
+func (g *loginGuard) stepRelease(session string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if l := g.steps[session]; len(l) > 0 {
+		g.steps[session] = l[:len(l)-1]
+	}
 }
 
 func (g *loginGuard) stepClear(session string) {
