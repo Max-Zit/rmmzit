@@ -214,7 +214,13 @@ type patchOverviewData struct {
 	Counts patchCounts
 	Filter string
 	CSV    string // this list as CSV
+	// Hidden: rows not shown on the page (more than maxPatchRows; the CSV
+	// has them all).
+	Hidden int
 }
+
+// maxPatchRows is how many devices the Updates page shows.
+const maxPatchRows = 2000
 
 func (s *Server) handlePatchOverview(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.PatchOverview(r.Context(), userFrom(r))
@@ -234,6 +240,10 @@ func (s *Server) handlePatchOverview(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("format") == "csv" {
 		s.patchCSV(w, r, pd)
 		return
+	}
+	if len(pd.Rows) > maxPatchRows {
+		pd.Hidden = len(pd.Rows) - maxPatchRows
+		pd.Rows = pd.Rows[:maxPatchRows]
 	}
 	pd.CSV = "/updates?format=csv"
 	if pd.Filter != "" {

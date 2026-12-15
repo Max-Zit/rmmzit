@@ -20,7 +20,7 @@
     <a href="/updates?show=stale" class="{{if eq .Data.Filter "stale"}}on{{end}}">{{.T "Not searched for 7 days"}}</a>
   </nav>
   {{if .Data.Rows}}
-  <p class="mt"><a class="btn ghost sm" href="{{.Data.CSV}}" download>{{template "icon" "download"}}{{.T "Export as CSV"}}</a> <span class="small muted">{{.T "%d devices" (len .Data.Rows)}}</span>{{if .Data.Filter}} · <a class="small" href="/devices?updates={{.Data.Filter}}">{{.T "Show these devices in the device list"}}</a>{{end}}</p>
+  <p class="mt"><a class="btn ghost sm" href="{{.Data.CSV}}" download>{{template "icon" "download"}}{{.T "Export as CSV"}}</a> <span class="small muted">{{.T "%d devices" (len .Data.Rows)}}</span>{{if .Data.Hidden}} <span class="small muted">· {{.T "%d more only in the CSV" .Data.Hidden}}</span>{{end}}{{if .Data.Filter}} · <a class="small" href="/devices?updates={{.Data.Filter}}">{{.T "Show these devices in the device list"}}</a>{{end}}</p>
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Device"}}</th><th class="hide-sm">{{.T "Customer"}}</th><th class="num">{{.T "Missing"}}</th><th class="num">{{.T "Security"}}</th><th>{{.T "State"}}</th><th class="hide-sm">{{.T "Searched"}}</th></tr></thead>
     <tbody>{{range .Data.Rows}}<tr>
