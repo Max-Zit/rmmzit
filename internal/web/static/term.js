@@ -469,19 +469,33 @@
   input.setAttribute("autocomplete", "off"); input.setAttribute("autocapitalize", "off"); input.setAttribute("spellcheck", "false");
   root.appendChild(input);
   function focusInput() { input.focus({ preventScroll: true }); }
-  input.addEventListener("focus", function () { focused = true; dirty[y] = true; schedule(); });
-  input.addEventListener("blur", function () { focused = false; dirty[y] = true; schedule(); });
-  screenEl.addEventListener("mouseup", function () {
+  // Focus changes only restyle the cursor cell: replacing its row would
+  // drop a selection that starts on that row.
+  function cursorStyle() {
+    var el = rowsEl.querySelector(".tcur, .tcur-off");
+    if (el) { el.classList.toggle("tcur", focused); el.classList.toggle("tcur-off", !focused); }
+  }
+  input.addEventListener("focus", function () { focused = true; cursorStyle(); });
+  input.addEventListener("blur", function () { focused = false; cursorStyle(); });
+  // A mouse press must not move the focus to the hidden input: Firefox
+  // ends the text selection when it does. The input gets the focus on
+  // mouseup when nothing was selected; with a selection the screen keeps
+  // the focus and handles the keys itself (copy, or typing goes on).
+  var mouseDown = false;
+  screenEl.addEventListener("mousedown", function (ev) { if (ev.button === 0) mouseDown = true; });
+  document.addEventListener("mouseup", function () {
+    if (!mouseDown) return;
+    mouseDown = false;
     var sel = window.getSelection();
     if (!sel || sel.isCollapsed) focusInput();
   });
-  screenEl.addEventListener("focus", focusInput);
+  screenEl.addEventListener("focus", function () { if (!mouseDown) focusInput(); });
 
   function selectionText() { var s = window.getSelection(); return s && !s.isCollapsed ? s.toString() : ""; }
   var keys = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D", Home: "H", End: "F" };
   var tilde = { Insert: 2, Delete: 3, PageUp: 5, PageDown: 6, F5: 15, F6: 17, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24 };
   var ss3 = { F1: "P", F2: "Q", F3: "R", F4: "S" };
-  input.addEventListener("keydown", function (ev) {
+  function onKey(ev) {
     if (ev.isComposing || ev.keyCode === 229) return;
     var k = ev.key, ctrl = ev.ctrlKey, alt = ev.altKey, shift = ev.shiftKey;
     var altGr = ctrl && alt && k.length === 1; // Windows reports AltGr as Ctrl+Alt
@@ -517,8 +531,12 @@
       ev.preventDefault();
       send(out);
       screenEl.scrollTop = screenEl.scrollHeight;
+      if (ev.currentTarget !== input) focusInput();
     }
-  });
+  }
+  input.addEventListener("keydown", onKey);
+  // Keys pressed while a selection keeps the focus on the screen.
+  screenEl.addEventListener("keydown", function (ev) { if (ev.target === screenEl) onKey(ev); });
   // Text from an input method (IME) or dictation arrives as input events.
   input.addEventListener("input", function (ev) {
     if (ev.isComposing) return;
@@ -531,10 +549,13 @@
     if (mode.paste) text = "\x1b[200~" + text.replace(/\x1b\[20[01]~/g, "") + "\x1b[201~";
     send(text);
   }
-  input.addEventListener("paste", function (ev) {
+  function onPaste(ev) {
     ev.preventDefault();
     pasteText(ev.clipboardData && ev.clipboardData.getData("text/plain"));
-  });
+    focusInput();
+  }
+  input.addEventListener("paste", onPaste);
+  screenEl.addEventListener("paste", function (ev) { if (ev.target === screenEl) onPaste(ev); });
   document.getElementById("term-paste").addEventListener("click", function () {
     var t = window.prompt(T("paste"));
     if (t) pasteText(t);
