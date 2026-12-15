@@ -943,7 +943,7 @@
   "Connect again": "Połącz ponownie",
   "the terminal did not connect": "terminal się nie połączył",
   "The terminal is available on Linux devices. On Windows, use Scripts.": "Terminal jest dostępny na urządzeniach z Linuksem. W Windows użyj Skryptów.",
-  "A root shell on the device. Click the terminal to type; copy by selecting text, paste with Ctrl+Shift+V or Send text. The start and the end of the session are written to the audit log.": "Powłoka root na urządzeniu. Kliknij terminal, aby pisać; kopiuj, zaznaczając tekst, wklejaj Ctrl+Shift+V lub Wyślij tekst. Początek i koniec sesji są zapisywane w dzienniku audytu.",
+  "A root shell on the device. Click the terminal to type; to copy, select text and press Ctrl+C (with nothing selected it interrupts the command) or Ctrl+Shift+C; paste with Ctrl+V or Send text. The start and the end of the session are written to the audit log.": "Powłoka root na urządzeniu. Kliknij terminal, aby pisać; aby skopiować, zaznacz tekst i naciśnij Ctrl+C (bez zaznaczenia przerywa polecenie) lub Ctrl+Shift+C; wklejaj przez Ctrl+V lub Wyślij tekst. Początek i koniec sesji są zapisywane w dzienniku audytu.",
   "remote desktop is not possible: the desktop of this computer runs on Wayland, which does not let a background service see the screen or control it. Sign in with an X11 (Xorg) session, or use the Terminal": "pulpit zdalny nie jest możliwy: pulpit tego komputera działa w Wayland, który nie pozwala usłudze w tle widzieć ekranu ani nim sterować. Zaloguj się w sesji X11 (Xorg) lub użyj Terminala",
   "no graphical desktop is running on this computer: use the Terminal": "na tym komputerze nie działa pulpit graficzny: użyj Terminala",
   "(Windows computers)": "(komputery z Windows)",

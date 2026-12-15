@@ -943,7 +943,7 @@
   "Connect again": "Připojit znovu",
   "the terminal did not connect": "terminál se nepřipojil",
   "The terminal is available on Linux devices. On Windows, use Scripts.": "Terminál je dostupný na zařízeních s Linuxem. Ve Windows použijte Skripty.",
-  "A root shell on the device. Click the terminal to type; copy by selecting text, paste with Ctrl+Shift+V or Send text. The start and the end of the session are written to the audit log.": "Root shell na zařízení. Klikněte do terminálu a pište; kopírujte výběrem textu, vkládejte pomocí Ctrl+Shift+V nebo Odeslat text. Začátek a konec relace se zapisují do auditního protokolu.",
+  "A root shell on the device. Click the terminal to type; to copy, select text and press Ctrl+C (with nothing selected it interrupts the command) or Ctrl+Shift+C; paste with Ctrl+V or Send text. The start and the end of the session are written to the audit log.": "Root shell na zařízení. Klikněte do terminálu a pište; pro kopírování označte text a stiskněte Ctrl+C (bez výběru přeruší příkaz) nebo Ctrl+Shift+C; vkládejte pomocí Ctrl+V nebo Odeslat text. Začátek a konec relace se zapisují do protokolu auditu.",
   "remote desktop is not possible: the desktop of this computer runs on Wayland, which does not let a background service see the screen or control it. Sign in with an X11 (Xorg) session, or use the Terminal": "vzdálená plocha není možná: plocha tohoto počítače běží na Waylandu, který nedovolí službě na pozadí vidět obrazovku ani ji ovládat. Přihlaste se v relaci X11 (Xorg) nebo použijte Terminál",
   "no graphical desktop is running on this computer: use the Terminal": "na tomto počítači neběží grafická plocha: použijte Terminál",
   "(Windows computers)": "(počítače s Windows)",

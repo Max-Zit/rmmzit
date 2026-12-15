@@ -910,7 +910,7 @@
   "Connect again": "Poveži ponovo",
   "the terminal did not connect": "terminal se nije povezao",
   "The terminal is available on Linux devices. On Windows, use Scripts.": "Terminal je dostupan na Linux uređajima. Na Windows-u koristite Skripte.",
-  "A root shell on the device. Click the terminal to type; copy by selecting text, paste with Ctrl+Shift+V or Send text. The start and the end of the session are written to the audit log.": "Root shell na uređaju. Kliknite na terminal da kucate; kopirajte označavanjem teksta, nalepite sa Ctrl+Shift+V ili Pošalji tekst. Početak i kraj sesije upisuju se u dnevnik aktivnosti.",
+  "A root shell on the device. Click the terminal to type; to copy, select text and press Ctrl+C (with nothing selected it interrupts the command) or Ctrl+Shift+C; paste with Ctrl+V or Send text. The start and the end of the session are written to the audit log.": "Root shell na uređaju. Kliknite na terminal da kucate; da kopirate, označite tekst i pritisnite Ctrl+C (bez označenog teksta prekida komandu) ili Ctrl+Shift+C; nalepite sa Ctrl+V ili Pošalji tekst. Početak i kraj sesije upisuju se u dnevnik aktivnosti.",
   "remote desktop is not possible: the desktop of this computer runs on Wayland, which does not let a background service see the screen or control it. Sign in with an X11 (Xorg) session, or use the Terminal": "Udaljena radna površina nije moguća: radna površina ovog računara radi na Wayland-u, koji ne dozvoljava servisu u pozadini da vidi ekran ili upravlja njime. Prijavite se u X11 (Xorg) sesiju ili koristite Terminal.",
   "no graphical desktop is running on this computer: use the Terminal": "Na ovom računaru ne radi grafička radna površina: koristite Terminal.",
   "(Windows computers)": "(Windows računari)",

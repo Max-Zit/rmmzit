@@ -943,7 +943,7 @@
   "Connect again": "再接続",
   "the terminal did not connect": "ターミナルが接続しませんでした",
   "The terminal is available on Linux devices. On Windows, use Scripts.": "ターミナルは Linux デバイスで利用できます。Windows では「スクリプト」を使用してください。",
-  "A root shell on the device. Click the terminal to type; copy by selecting text, paste with Ctrl+Shift+V or Send text. The start and the end of the session are written to the audit log.": "デバイス上の root シェルです。ターミナルをクリックすると入力できます。テキストを選択するとコピー、Ctrl+Shift+V または「テキストを送信」で貼り付けます。セッションの開始と終了は監査ログに記録されます。",
+  "A root shell on the device. Click the terminal to type; to copy, select text and press Ctrl+C (with nothing selected it interrupts the command) or Ctrl+Shift+C; paste with Ctrl+V or Send text. The start and the end of the session are written to the audit log.": "デバイス上の root シェルです。ターミナルをクリックして入力します。コピーするにはテキストを選択して Ctrl+C（選択がないとコマンドを中断します）または Ctrl+Shift+C を押し、Ctrl+V または［テキストを送信］で貼り付けます。セッションの開始と終了は監査ログに記録されます。",
   "remote desktop is not possible: the desktop of this computer runs on Wayland, which does not let a background service see the screen or control it. Sign in with an X11 (Xorg) session, or use the Terminal": "リモートデスクトップは利用できません: このコンピューターのデスクトップは Wayland で動作しており、バックグラウンドサービスが画面を表示・操作することを許可しません。X11（Xorg）セッションでサインインするか、ターミナルを使用してください",
   "no graphical desktop is running on this computer: use the Terminal": "このコンピューターではグラフィカルデスクトップが実行されていません: ターミナルを使用してください",
   "(Windows computers)": "（Windows コンピューター）",
