@@ -119,26 +119,34 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	// Roll back: the previous program and the database as it was. It runs
 	// to the end even when the request's context is gone (stop signal).
 	h.logf("update failed (%v); rolling back to %s", ierr, installed)
-	ctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
-	defer rcancel()
-	_, _ = h.Run(ctx, "systemctl", "stop", "rmmzit-server")
-	rb := []string{}
-	if format == "deb" && ictx.Err() != nil {
-		// dpkg was stopped half-way: let it finish, or every later apt run
-		// (OS updates too) refuses until someone does it by hand.
-		cctx, ccancel := context.WithTimeout(ctx, 5*time.Minute)
-		if _, err := h.Run(cctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a"); err != nil {
-			h.logf("rollback: dpkg --configure -a: %v", err)
-		}
-		ccancel()
+	// Each step has its own time, so a slow one cannot leave the database
+	// restore without time (it would stop after DROP OWNED).
+	base := context.WithoutCancel(ctx)
+	step := func(d time.Duration, name string, args ...string) error {
+		sctx, cancel := context.WithTimeout(base, d)
+		defer cancel()
+		_, err := h.Run(sctx, name, args...)
+		return err
 	}
+	_ = step(2*time.Minute, "systemctl", "stop", "rmmzit-server")
+	rb := []string{}
 	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
 		rb = append(rb, "program: "+err.Error())
 	}
-	if err := restoreFn(ctx, legacy.Lookup(env, "DB"), dump); err != nil {
+	dctx, dcancel := context.WithTimeout(base, rollbackRestoreTime)
+	if err := restoreFn(dctx, legacy.Lookup(env, "DB"), dump); err != nil {
 		rb = append(rb, "database: "+err.Error())
 	}
-	_, _ = h.Run(ctx, "systemctl", "start", "rmmzit-server")
+	dcancel()
+	_ = step(2*time.Minute, "systemctl", "start", "rmmzit-server")
+	if format == "deb" && ictx.Err() != nil {
+		// dpkg was stopped half-way: let it finish (after the old version
+		// is back), or every later apt run, OS updates too, refuses until
+		// someone does it by hand.
+		if err := step(5*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a"); err != nil {
+			h.logf("rollback: dpkg --configure -a: %v", err)
+		}
+	}
 	res.Status = "rolled-back"
 	res.Message = fmt.Sprintf("the update to %s failed (%v); version %s is running again", req.Version, ierr, installed)
 	if len(rb) > 0 {
@@ -341,3 +349,7 @@ func (h *Helper) installTimeout() time.Duration {
 	}
 	return 15 * time.Minute
 }
+
+// rollbackRestoreTime is how long the database restore of a rollback may
+// take (the helper unit's TimeoutStopSec leaves room for it).
+const rollbackRestoreTime = 30 * time.Minute

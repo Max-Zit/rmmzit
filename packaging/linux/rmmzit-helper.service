@@ -8,11 +8,11 @@ Type=oneshot
 # and the program, installs, and rolls back if the console does not start.
 ExecStart=/usr/bin/rmmzit-server --helper --data-dir /var/lib/rmmzit
 # The helper limits each step itself (installation 15 min, start check 5 min,
-# rollback 10 min); the unit only catches a helper that is stuck. On a stop
+# database restore 30 min); the unit only catches a helper that is stuck. On a stop
 # only the helper gets SIGTERM (KillMode=mixed): it stops the installation
 # and finishes the rollback before the rest is killed.
 TimeoutStartSec=90min
-TimeoutStopSec=15min
+TimeoutStopSec=45min
 KillMode=mixed
 # Sandbox that leaves apt/dpkg working (the helper installs packages, whose
 # scripts may load modules or set kernel values, so those stay open).
