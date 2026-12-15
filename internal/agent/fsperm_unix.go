@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/max-zit/rmmzit/internal/proto"
 )
 
@@ -163,28 +165,29 @@ var errNotFileOrFolder = errors.New("permissions can be changed for files and fo
 
 // chmodPath changes mode and owner of a file or folder, never through a
 // symbolic link and never opening a device or pipe.
+// The folder that holds it is walked like the other write operations
+// (openParent): a user's link on the way is refused.
 func chmodPath(p string, plan permPlan) error {
-	li, err := os.Lstat(p)
+	dfd, name, err := openParent(p)
 	if err != nil {
 		return err
 	}
-	if !li.Mode().IsRegular() && !li.IsDir() {
-		return errNotFileOrFolder
-	}
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- chosen by the technician; never through a link
-	if errors.Is(err, syscall.ELOOP) {
+	defer unix.Close(dfd)
+	fd, err := unix.Openat(dfd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ELOOP) {
 		return errNotFileOrFolder
 	}
 	if err != nil {
-		return err
+		return &os.PathError{Op: "open", Path: p, Err: err}
 	}
+	f := os.NewFile(uintptr(fd), p)
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(li, st) || !st.Mode().IsRegular() && !st.IsDir() {
-		return errors.New("the file was changed on the computer; try again")
+	if !st.Mode().IsRegular() && !st.IsDir() {
+		return errNotFileOrFolder
 	}
 	return applyPlan(f, plan)
 }
