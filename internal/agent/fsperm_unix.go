@@ -59,6 +59,9 @@ func planPerms(mode, owner string) (permPlan, error) {
 		if err != nil {
 			return plan, err
 		}
+		if m > 0o777 { // ParseFSMode already refuses this; the check keeps the conversion bounded
+			return plan, errors.New("invalid file mode")
+		}
 		plan.mode = int(m)
 	}
 	if owner == "" {
@@ -96,14 +99,14 @@ func planPerms(mode, owner string) (permPlan, error) {
 // resolveID takes a number as it is and looks a name up.
 func resolveID(s string, lookup func(string) (string, error)) (int, error) {
 	if s[0] >= '0' && s[0] <= '9' {
-		n, err := strconv.ParseUint(s, 10, 32)
+		n, err := strconv.ParseUint(s, 10, 31) // 31 bits: always fits a non-negative int (also on 32-bit builds)
 		return int(n), err
 	}
 	id, err := lookup(s)
 	if err != nil {
 		return 0, err
 	}
-	n, err := strconv.ParseUint(id, 10, 32)
+	n, err := strconv.ParseUint(id, 10, 31)
 	return int(n), err
 }
 
