@@ -8,6 +8,7 @@
 [![Website](https://img.shields.io/badge/website-rmmzit.com-4f46e5)](https://rmmzit.com/)
 [![Docker image](https://github.com/Max-Zit/rmmzit/actions/workflows/docker.yml/badge.svg)](https://github.com/Max-Zit/rmmzit/pkgs/container/rmmzit)
 [![Go Report Card](https://goreportcard.com/badge/github.com/max-zit/rmmzit)](https://goreportcard.com/report/github.com/max-zit/rmmzit)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18233/badge)](https://www.bestpractices.dev/projects/18233)
 
 **Remote monitoring and management for Windows and Linux computers, from one web console on your own server.** A free, open-source alternative to commercial RMM tools for IT departments and service providers.
 
