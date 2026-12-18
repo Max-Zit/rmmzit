@@ -218,7 +218,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"scripts.output", "tasks.idempotency"}
+var apiFeatures = []string{"devices.isolate", "scripts.output", "tasks.idempotency"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the

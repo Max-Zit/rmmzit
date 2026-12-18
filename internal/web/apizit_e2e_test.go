@@ -74,7 +74,7 @@ func TestAPIZitInfo(t *testing.T) {
 	if w.Code != http.StatusOK || anon.Product != "rmmzit" || anon.APIVersion != 1 || strings.Join(jsonKeys(t, w.Body.String()), ",") != "api_version,features,product,version" {
 		t.Fatalf("anonymous: %d %s", w.Code, w.Body.String())
 	}
-	for _, f := range []string{"scripts.output", "tasks.idempotency"} {
+	for _, f := range []string{"devices.isolate", "scripts.output", "tasks.idempotency"} {
 		if !strings.Contains(strings.Join(anon.Features, ","), f) {
 			t.Fatalf("feature %s missing: %v", f, anon.Features)
 		}
