@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -61,6 +62,9 @@ func (x SecuritySettings) validateTwoFactor() error {
 // passwordOnly tells why a password sign-in from this request needs no
 // second factor ("" = it needs one). r.RemoteAddr is the real client
 // address: Server.forwarded has already taken it from a trusted proxy.
+// A request from a trusted proxy that named no client (RemoteAddr is
+// still the proxy) is never from a trusted network: a proxy that does not
+// send the headers must not lift the second factor for everyone behind it.
 func (s *Server) passwordOnly(r *http.Request) string {
 	if s.DevNo2FA {
 		return "password only, development mode"
@@ -72,6 +76,9 @@ func (s *Server) passwordOnly(r *http.Request) string {
 	case twoFATrusted:
 		a, ok := netacl.AddrOf(r.RemoteAddr)
 		if !ok {
+			return ""
+		}
+		if _, via := r.Context().Value(proxyPeerKey{}).(netip.Addr); !via && s.Trusted.Has(a) {
 			return ""
 		}
 		nets, err := netacl.Parse(x.TwoFactorNets)
@@ -170,6 +177,33 @@ type twoFAChange struct {
 	Nets string // as entered, for the form after an error
 }
 
+// loopbackNets are the server itself.
+var loopbackNets = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+
+// checkTrustedNets refuses trusted networks with the server itself or a
+// trusted proxy in them: sign-ins through a proxy on the server, or through
+// a proxy that sends no client address, would all come from there.
+func (s *Server) checkTrustedNets(r *http.Request, nets []netip.Prefix) error {
+	n, err := s.Network(r.Context())
+	if err != nil {
+		return err
+	}
+	proxies, _ := netacl.Parse(n.TrustedProxies)
+	for _, p := range nets {
+		for _, l := range loopbackNets {
+			if p.Overlaps(l) {
+				return uiErrf("%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.", p.String())
+			}
+		}
+		for _, q := range proxies {
+			if p.Overlaps(q) {
+				return uiErrf("%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.", p.String(), q.String())
+			}
+		}
+	}
+	return nil
+}
+
 // handleSecurity2FA changes the two-factor mode. Administrators only (the
 // route), confirmed with the administrator's own code (or the password
 // when the account has no second factor), audited with old and new.
@@ -188,6 +222,10 @@ func (s *Server) handleSecurity2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if nets, err := netacl.Parse(x.TwoFactorNets); err == nil {
+		if err := s.checkTrustedNets(r, nets); err != nil {
+			fail(err)
+			return
+		}
 		x.TwoFactorNets = netacl.Strings(nets)
 	}
 	if x.TwoFactor == "" {

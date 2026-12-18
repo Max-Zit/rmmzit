@@ -437,3 +437,46 @@ func TestStepUpDirectoryWithoutFactor(t *testing.T) {
 		t.Fatalf("old single sign-on: %d %q", r.code, mode())
 	}
 }
+
+// Trusted networks and proxies (review finding 3): a request from a
+// trusted proxy that names no client is not from a trusted network, and
+// trusted networks with the server itself or a trusted proxy in them are
+// refused.
+func TestTwoFactorTrustedProxyNoClient(t *testing.T) {
+	e := newEnv(t)
+	admin, sec := e.setupAdmin("192.168.1.10")
+	if r := admin.post("/settings/network", "mgmt_listen", ":8443", "agent_listen", ":8444",
+		"mgmt_allowed", "192.168.0.0/16\n10.0.0.0/8", "trusted_proxies", "10.0.0.5"); r.code != http.StatusSeeOther {
+		t.Fatalf("save trusted proxy: %d %s", r.code, r.body)
+	}
+	for _, nets := range []string{"127.0.0.1", "10.8.0.0/24\n::1", "127.0.0.0/16", "::/1", "10.0.0.0/24", "10.0.0.5"} {
+		e.advance(31 * time.Second)
+		r := admin.post("/settings/security/2fa", "two_factor", "trusted", "two_factor_networks", nets, "confirm", e.code(sec))
+		if r.code != http.StatusBadRequest || !strings.Contains(r.body, "cannot be a trusted network") {
+			t.Errorf("%q: %d", nets, r.code)
+		}
+	}
+	e.advance(31 * time.Second)
+	if r := admin.post("/settings/security/2fa", "two_factor", "trusted", "two_factor_networks", "10.8.0.0/24\n10.1.0.0/16", "confirm", e.code(sec)); r.code != http.StatusSeeOther {
+		t.Fatalf("valid networks refused: %d %s", r.code, r.body)
+	}
+
+	// Saved before this check (or the proxy added later): the proxy is in a
+	// trusted network, but without a client address it does not count.
+	e.trustedMode(t, "10.0.0.0/8")
+	for _, x := range []struct{ ip, xff, want string }{
+		{"10.0.0.5", "", "/login/2fa"},
+		{"10.0.0.5", "10.8.0.7", "/"},
+		{"10.0.0.5", "192.168.1.70", "/login/2fa"},
+		{"10.1.2.3", "", "/"},
+	} {
+		var hdr map[string]string
+		if x.xff != "" {
+			hdr = map[string]string{"X-Forwarded-For": x.xff}
+		}
+		r := e.client(x.ip).do(http.MethodPost, "/login", url.Values{"username": {"admin"}, "password": {"admin password 123"}}, hdr)
+		if loc, _, _ := strings.Cut(r.loc, "?"); loc != x.want {
+			t.Errorf("from %s for %q: %d %s, want %s", x.ip, x.xff, r.code, loc, x.want)
+		}
+	}
+}
