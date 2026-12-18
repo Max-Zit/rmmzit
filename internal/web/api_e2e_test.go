@@ -115,6 +115,20 @@ func TestAPI(t *testing.T) {
 	if task.Status != "done" || task.Result != "exit code 0" {
 		t.Fatalf("task ended %s: %s", task.Status, task.Result)
 	}
+	// The task names its script run; the run's output is readable.
+	var withRun struct {
+		RunID int64 `json:"run_id"`
+	}
+	_ = json.Unmarshal([]byte(body), &withRun)
+	if withRun.RunID == 0 {
+		t.Fatalf("no run_id: %s", body)
+	}
+	if c, body = apiCall(e, rw, "GET", "/api/v1/script-runs/"+itoa(withRun.RunID), ""); c != http.StatusOK || !strings.Contains(body, "api-ok") || strings.Contains(body, "echo api-ok") {
+		t.Fatalf("script run: %d %s", c, body)
+	}
+	if c, _ := apiCall(e, ro, "GET", "/api/v1/script-runs/"+itoa(withRun.RunID), ""); c != http.StatusForbidden {
+		t.Fatalf("read-only token read script output: %d", c)
+	}
 	if !strings.Contains(admin.get("/audit?q=task.queue").body, "API token") {
 		t.Fatal("audit names the token")
 	}

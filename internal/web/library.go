@@ -163,6 +163,9 @@ func (s *Server) runJob(jr store.JobRun) {
 	if errors.Is(context.Cause(base), errTaskCancelled) {
 		status, out = "cancelled", outcome(false, out.Link, "stopped from the console")
 	}
+	if task != nil && runID != nil {
+		s.linkRun(ctx, task.ID, *runID)
+	}
 	if err := s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, runID); err != nil {
 		s.log.Warn("jobs: cannot store a result", "job", jr.JobID, "device", jr.DeviceID, "err", err)
 	}

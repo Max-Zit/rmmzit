@@ -66,3 +66,8 @@ func (s *Store) ScriptRuns(ctx context.Context, deviceID int64, limit int) ([]Sc
 	}
 	return out, rows.Err()
 }
+
+// ScriptRunByID loads one run by its ID alone (the API checks the device).
+func (s *Store) ScriptRunByID(ctx context.Context, id int64) (*ScriptRun, error) {
+	return scanScriptRun(s.db.QueryRow(ctx, `SELECT `+scriptCols+` FROM script_runs WHERE id=$1`, id))
+}

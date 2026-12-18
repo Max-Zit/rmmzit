@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
@@ -130,7 +131,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{}
+var apiFeatures = []string{"scripts.output"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -208,6 +209,7 @@ func (s *Server) APIHandler() http.Handler {
 	read("GET /api/v1/alerts", s.apiAlerts)
 	write("GET /api/v1/software", s.apiSoftware)
 	write("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
+	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)
 	write("GET /api/v1/jobs/{id}", s.apiJob)
 	admin("GET /api/v1/policies", s.apiPolicies)
 	admin("POST /api/v1/policies/{id}/assign", s.apiPolicyAssign)
@@ -257,11 +259,12 @@ type apiTaskJSON struct {
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	JobID      *int64     `json:"job_id,omitempty"`
+	RunID      *int64     `json:"run_id,omitempty"` // the script run (GET /api/v1/script-runs/{id})
 }
 
 func taskJSON(t *store.DeviceTask) apiTaskJSON {
 	return apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
-		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID}
+		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID}
 }
 
 // ---- calls
@@ -528,6 +531,43 @@ func (s *Server) apiTaskCancel(r *http.Request, u *store.User) (int, any, error)
 		return 0, nil, err
 	}
 	return http.StatusAccepted, taskJSON(t), nil
+}
+
+// apiMaxOutput is the most script output one answer carries.
+const apiMaxOutput = 1 << 20
+
+// capOutput cuts s to at most n bytes on a character boundary; it reports
+// whether it cut.
+func capOutput(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n], true
+}
+
+// apiScriptRun is the outcome and output of a script run (never the
+// script). Every read is audited.
+func (s *Server) apiScriptRun(r *http.Request, u *store.User) (int, any, error) {
+	id, err := apiID(r, "id")
+	if err != nil {
+		return 0, nil, err
+	}
+	run, err := s.store.ScriptRunByID(r.Context(), id)
+	if err != nil {
+		return 0, nil, err
+	}
+	d, err := s.store.Device(r.Context(), run.DeviceID)
+	if err != nil || !u.SeesCustomer(d.CustomerID) {
+		return 0, nil, store.ErrNotFound
+	}
+	out, cut := capOutput(run.Output, apiMaxOutput)
+	s.audit(r, "script.output", deviceTarget(d), "script output read via API: run #%d on %q", run.ID, d.Hostname)
+	return http.StatusOK, map[string]any{"id": run.ID, "device_id": run.DeviceID, "shell": run.Shell, "started_at": run.StartedAt,
+		"duration_ms": run.Duration.Milliseconds(), "exit_code": run.ExitCode, "timed_out": run.TimedOut, "truncated": run.Truncated || cut,
+		"output": out, "error": run.Error}, nil
 }
 
 func (s *Server) apiAlerts(r *http.Request, u *store.User) (int, any, error) {

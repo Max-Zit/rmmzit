@@ -364,6 +364,13 @@ type scriptTask struct {
 	Timeout int    `json:"timeout"`
 }
 
+// linkRun stores which script run a task made (for the API's run_id).
+func (s *Server) linkRun(ctx context.Context, taskID, runID int64) {
+	if err := s.store.SetTaskRun(context.WithoutCancel(ctx), taskID, runID); err != nil {
+		s.log.Warn("tasks: cannot link the script run", "task", taskID, "run", runID, "err", err)
+	}
+}
+
 func taskScript(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask) (taskOutcome, error) {
 	var a scriptTask
 	if err := taskArgs(t, &a); err != nil {
@@ -373,6 +380,7 @@ func taskScript(s *Server, ctx context.Context, d *store.Device, t *store.Device
 	if err != nil {
 		return taskOutcome{}, err
 	}
+	s.linkRun(ctx, t.ID, run.ID)
 	s.taskAudit(ctx, t, d, "script.run", "%s", scriptAudit(d, run))
 	link := s.deviceURL(d, "/scripts/"+strconv.FormatInt(run.ID, 10))
 	switch {

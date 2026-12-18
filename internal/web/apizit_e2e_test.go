@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/max-zit/rmmzit/internal/store"
 )
 
 // apiCallH is apiCall with extra request headers; it returns the response.
@@ -71,7 +73,7 @@ func TestAPIZitInfo(t *testing.T) {
 	if w.Code != http.StatusOK || anon.Product != "rmmzit" || anon.APIVersion != 1 || strings.Join(jsonKeys(t, w.Body.String()), ",") != "api_version,features,product,version" {
 		t.Fatalf("anonymous: %d %s", w.Code, w.Body.String())
 	}
-	for _, f := range []string{} {
+	for _, f := range []string{"scripts.output"} {
 		if !strings.Contains(strings.Join(anon.Features, ","), f) {
 			t.Fatalf("feature %s missing: %v", f, anon.Features)
 		}
@@ -108,5 +110,86 @@ func TestAPIZitInfo(t *testing.T) {
 	var stored string
 	if err := e.st.GetSetting(context.Background(), "instance_id", &stored); err != nil || stored != a.InstanceID {
 		t.Fatalf("instance id not in the settings: %q %v", stored, err)
+	}
+}
+
+// GET /api/v1/script-runs/{id}: technician tokens of the device's customer
+// only (others 404, read-only 403), output capped, every read audited.
+func TestAPIScriptRuns(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	d := e.device(t, "run-host", "Microsoft Windows 11 Pro")
+	other, _ := e.st.CreateCustomer(ctx, "Other Ltd", "")
+	admin.post("/users", "username", "techb", "password", "techb password 1", "role", "technician", "customers", itoa(other))
+	rw := storeToken(t, e, "admin", "FullZit", "technician")
+	ro := storeToken(t, e, "admin", "reader", "readonly")
+	techB := storeToken(t, e, "techb", "other tool", "technician")
+
+	code := 3
+	run := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "powershell", Script: "Get-Secret -Name x", StartedAt: e.clock(),
+		Duration: 1500 * time.Millisecond, ExitCode: &code, Output: "hello output"}
+	if err := e.st.AddScriptRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/script-runs/" + itoa(run.ID)
+
+	w := apiCallH(e, rw, "GET", path, "")
+	var got struct {
+		ID         int64  `json:"id"`
+		DeviceID   int64  `json:"device_id"`
+		Shell      string `json:"shell"`
+		DurationMS int64  `json:"duration_ms"`
+		ExitCode   *int   `json:"exit_code"`
+		Truncated  bool   `json:"truncated"`
+		Output     string `json:"output"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != http.StatusOK || got.ID != run.ID || got.DeviceID != d.ID || got.Shell != "powershell" || got.DurationMS != 1500 ||
+		got.ExitCode == nil || *got.ExitCode != 3 || got.Truncated || got.Output != "hello output" {
+		t.Fatalf("run: %d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "Get-Secret") || strings.Join(jsonKeys(t, w.Body.String()), ",") !=
+		"device_id,duration_ms,error,exit_code,id,output,shell,started_at,timed_out,truncated" {
+		t.Fatalf("answer fields: %s", w.Body.String())
+	}
+	es, _ := e.st.AuditEntries(ctx, store.AuditFilter{Limit: 50})
+	n := 0
+	for _, x := range es {
+		if x.Action == "script.output" {
+			n++
+			if !strings.Contains(x.Username, `API token "FullZit"`) || !strings.Contains(x.Detail, "script output read via API") || x.Target != "device:"+itoa(d.ID) {
+				t.Fatalf("audit entry: %+v", x)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d audit entries", n)
+	}
+
+	if w := apiCallH(e, ro, "GET", path, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("read-only token: %d", w.Code)
+	}
+	if w := apiCallH(e, techB, "GET", path, ""); w.Code != http.StatusNotFound {
+		t.Fatalf("other customer's technician: %d", w.Code)
+	}
+	if w := apiCallH(e, rw, "GET", "/api/v1/script-runs/999999", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("missing run: %d", w.Code)
+	}
+	if w := apiCallH(e, rw, "GET", "/api/v1/script-runs/x", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad id: %d", w.Code)
+	}
+
+	// A huge output is cut to 1 MiB and marked.
+	big := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "cmd", Script: "x", StartedAt: e.clock(), ExitCode: &code,
+		Output: strings.Repeat("y", 1<<20+500)}
+	if err := e.st.AddScriptRun(ctx, big); err != nil {
+		t.Fatal(err)
+	}
+	w = apiCallH(e, rw, "GET", "/api/v1/script-runs/"+itoa(big.ID), "")
+	got.Output, got.Truncated = "", false
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != http.StatusOK || len(got.Output) != 1<<20 || !got.Truncated {
+		t.Fatalf("cap: %d, %d bytes, truncated %v", w.Code, len(got.Output), got.Truncated)
 	}
 }

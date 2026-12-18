@@ -26,17 +26,18 @@ type DeviceTask struct {
 	ResultArgs []string
 	Link       string
 	JobID      *int64
+	RunID      *int64 // the stored script run of a script or job task
 }
 
 // Active reports whether the task is still queued or running.
 func (t *DeviceTask) Active() bool { return t.Status == "queued" || t.Status == "running" }
 
-const taskCols = `id, device_id, kind, title, title_args, args, status, created_by, created_at, started_at, finished_at, expires_at, result, result_args, link, job_id`
+const taskCols = `id, device_id, kind, title, title_args, args, status, created_by, created_at, started_at, finished_at, expires_at, result, result_args, link, job_id, run_id`
 
 func scanTask(row interface{ Scan(...any) error }) (*DeviceTask, error) {
 	var t DeviceTask
 	if err := row.Scan(&t.ID, &t.DeviceID, &t.Kind, &t.Title, &t.TitleArgs, &t.Args, &t.Status, &t.CreatedBy, &t.CreatedAt, &t.StartedAt, &t.FinishedAt,
-		&t.ExpiresAt, &t.Result, &t.ResultArgs, &t.Link, &t.JobID); err != nil {
+		&t.ExpiresAt, &t.Result, &t.ResultArgs, &t.Link, &t.JobID, &t.RunID); err != nil {
 		return nil, notFound(err)
 	}
 	return &t, nil
@@ -112,7 +113,7 @@ func (s *Store) ClaimTasks(ctx context.Context, devices []int64) ([]DeviceTask, 
 		  AND NOT EXISTS (SELECT 1 FROM device_tasks r WHERE r.device_id=t.device_id AND r.status='running' AND r.job_id IS NULL)
 		ORDER BY t.device_id, t.id)
 		UPDATE device_tasks x SET status='running', started_at=$2 FROM c WHERE x.id=c.id AND x.status='queued'
-		RETURNING x.id, x.device_id, x.kind, x.title, x.title_args, x.args, x.status, x.created_by, x.created_at, x.started_at, x.finished_at, x.expires_at, x.result, x.result_args, x.link, x.job_id`,
+		RETURNING x.id, x.device_id, x.kind, x.title, x.title_args, x.args, x.status, x.created_by, x.created_at, x.started_at, x.finished_at, x.expires_at, x.result, x.result_args, x.link, x.job_id, x.run_id`,
 		devices, now)
 }
 
@@ -130,6 +131,12 @@ func (s *Store) UserByName(ctx context.Context, username string) (*User, error) 
 func (s *Store) FinishTask(ctx context.Context, id int64, status, result string, resultArgs []string, link string) error {
 	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET status=$2, result=$3, result_args=$6, link=$4, finished_at=$5 WHERE id=$1 AND status='running'`,
 		id, status, result, link, s.now(), nonNil(resultArgs))
+	return err
+}
+
+// SetTaskRun links a task to its stored script run.
+func (s *Store) SetTaskRun(ctx context.Context, taskID, runID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET run_id=$2 WHERE id=$1`, taskID, runID)
 	return err
 }
 
