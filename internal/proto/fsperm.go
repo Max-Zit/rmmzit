@@ -46,7 +46,7 @@ func SplitFSOwner(s string) (user, group string, err error) {
 			return "", "", errOwner
 		}
 		if x[0] >= '0' && x[0] <= '9' {
-			if _, err := strconv.ParseUint(x, 10, 32); err != nil {
+			if _, err := strconv.ParseUint(x, 10, 31); err != nil { // the agent takes ids up to 2^31-1
 				return "", "", errOwner
 			}
 		}
