@@ -111,6 +111,8 @@ type securityData struct {
 	X      SecuritySettings
 	Blocks []store.Block
 	Users  []string // throttled usernames
+	// TwoFA is the two-factor form: the saved mode, or what was entered.
+	TwoFA *twoFAChange
 }
 
 func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
@@ -118,12 +120,19 @@ func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) showSecurity(w http.ResponseWriter, r *http.Request, status int, x SecuritySettings, errMsg string) {
+	s.showSecurityForm(w, r, status, x, nil, errMsg)
+}
+
+func (s *Server) showSecurityForm(w http.ResponseWriter, r *http.Request, status int, x SecuritySettings, tf *twoFAChange, errMsg string) {
 	blocks, err := s.store.Blocks(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: &securityData{X: x, Blocks: blocks, Users: s.guard.throttledUsers(r.Context())}}
+	if tf == nil {
+		tf = &twoFAChange{Mode: x.twoFAMode(), Nets: strings.Join(x.TwoFactorNets, "\n")}
+	}
+	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: &securityData{X: x, Blocks: blocks, Users: s.guard.throttledUsers(r.Context()), TwoFA: tf}}
 	if errMsg != "" {
 		p.Error = translate(s.lang(r, userFrom(r)), errMsg)
 	}
@@ -132,10 +141,12 @@ func (s *Server) showSecurity(w http.ResponseWriter, r *http.Request, status int
 
 func (s *Server) handleSecuritySave(w http.ResponseWriter, r *http.Request) {
 	num := func(k string) int { n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue(k))); return n }
-	x := SecuritySettings{SessionHours: num("session_hours"), IdleMinutes: num("idle_minutes"), MaxAttempts: num("max_attempts"),
-		WindowMinutes: num("window_minutes"), BlockMinutes: num("block_minutes")}
+	// The two-factor setting has its own form (handleSecurity2FA) and stays.
+	x := s.security(r.Context())
+	x.SessionHours, x.IdleMinutes, x.MaxAttempts = num("session_hours"), num("idle_minutes"), num("max_attempts")
+	x.WindowMinutes, x.BlockMinutes = num("window_minutes"), num("block_minutes")
 	if err := x.Validate(); err != nil {
-		s.showSecurity(w, r, http.StatusBadRequest, x, err.Error())
+		s.showSecurity(w, r, http.StatusBadRequest, x, s.errText(r, err))
 		return
 	}
 	if err := s.store.SetSetting(r.Context(), settingSecurity, x); err != nil {

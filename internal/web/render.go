@@ -94,6 +94,10 @@ type Page struct {
 	// Activity tab shows the number).
 	activeTasks func(deviceID int64) int
 	// CSRF-free forms post back to the same origin; nothing else needed.
+
+	// DevNo2FAIgnored and TwoFAMode: notes for administrators (twofactor.go).
+	DevNo2FAIgnored bool
+	TwoFAMode       string
 }
 
 // T translates a text for the page language.
@@ -272,6 +276,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	p.Version = s.Version
 	p.DevNo2FA = s.DevNo2FA && !s.DevNoBanner
+	if p.User != nil && p.User.IsAdmin() {
+		p.DevNo2FAIgnored = s.DevNo2FAIgnored
+		p.TwoFAMode = s.twoFABanner(r)
+	}
 	p.Asset = assetVersion
 	p.Path = r.URL.RequestURI()
 	p.Update = s.updateNoticeFor(r, p.User)

@@ -304,9 +304,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusUnauthorized, "login", p)
 		return
 	}
-	if s.DevNo2FA {
+	// Two-factor sign-in off, a trusted network, or development mode: the
+	// password is enough, also for accounts that have an authenticator.
+	if how := s.passwordOnly(r); how != "" {
 		x := &store.Session{UserID: u.ID, IP: ip, UserAgent: r.UserAgent()}
-		if s.finishLogin(w, r, x, u, "password only, development mode") {
+		if s.finishLogin(w, r, x, u, how) {
 			http.Redirect(w, r, d.Next, http.StatusSeeOther)
 		}
 		return

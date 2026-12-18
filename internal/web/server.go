@@ -79,9 +79,12 @@ type Server struct {
 	// SetupTokenFile holds the one-time token the first-run setup asks for.
 	SetupTokenFile string
 	// DevNo2FA skips the second factor (development and lab servers only;
-	// the command refuses it without the embedded development database
+	// the command ignores it without the embedded development database
 	// unless RMMZIT_ALLOW_DEV_NO_2FA=1 is set too).
 	DevNo2FA bool
+	// DevNo2FAIgnored: the server was started with --dev-no-2fa on a real
+	// database, where it does nothing; administrators see a note.
+	DevNo2FAIgnored bool
 	// DevNoBanner leaves out the console's warning about DevNo2FA (lab
 	// consoles used for screenshots).
 	DevNoBanner bool
@@ -286,6 +289,10 @@ type SecuritySettings struct {
 	MaxAttempts   int `json:"max_attempts"`
 	WindowMinutes int `json:"window_minutes"`
 	BlockMinutes  int `json:"block_minutes"`
+	// TwoFactor is when sign-in needs the second factor (twofactor.go):
+	// "" or "required", "trusted" (not from TwoFactorNets) or "off".
+	TwoFactor     string   `json:"two_factor,omitempty"`
+	TwoFactorNets []string `json:"two_factor_networks,omitempty"`
 }
 
 // DefaultSecurity: short sessions, as the console controls every machine.
@@ -305,7 +312,7 @@ func (x SecuritySettings) Validate() error {
 	case x.BlockMinutes < 1 || x.BlockMinutes > 10080:
 		return errors.New("the block must last 1–10080 minutes")
 	}
-	return nil
+	return x.validateTwoFactor()
 }
 
 func (s *Server) security(ctx context.Context) SecuritySettings {
@@ -510,6 +517,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /settings/channels", s.handleChannels)
 	admin("GET /settings/security", s.handleSecurity)
 	admin("POST /settings/security", s.handleSecuritySave)
+	admin("POST /settings/security/2fa", s.handleSecurity2FA)
 	admin("POST /settings/security/unblock", s.handleUnblock)
 	admin("POST /settings/security/unthrottle", s.handleUnthrottle)
 	admin("GET /settings/backup", s.handleBackupSettings)
