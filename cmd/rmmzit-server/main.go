@@ -65,7 +65,7 @@ func run() error {
 	mgmtListen := flag.String("mgmt-listen", "", "console address; overrides the saved setting (e.g. 127.0.0.1:8443)")
 	agentListen := flag.String("agent-listen", "", "agent endpoint address; overrides the saved setting (e.g. :8444)")
 	devHTTP := flag.String("dev-http", "", "also serve the console over plain HTTP on this loopback address (development only)")
-	devNo2FA := flag.Bool("dev-no-2fa", false, "sign in with the password only (development and lab tests only; shown as a warning in the console and audited)")
+	devNo2FA := flag.Bool("dev-no-2fa", false, "sign in with the password only (development and lab tests only: needs --dev-embedded-db or RMMZIT_ALLOW_DEV_NO_2FA=1, otherwise ignored; shown as a warning in the console and audited)")
 	devNoBanner := flag.Bool("dev-no-banner", false, "with --dev-no-2fa: leave out the red warning on the console pages (lab consoles for screenshots; still logged and audited)")
 	resetACL := flag.Bool("reset-allowlist", false, "allow the console again from the private networks (10/8, 172.16/12, 192.168/16, fc00::/7) and exit")
 	unblock := flag.String("unblock-ip", "", "lift the sign-in block of an address (or \"all\") and exit")
@@ -201,24 +201,25 @@ func run() error {
 	srv.Container = inContainer()
 	srv.RenameLegacyBackups(ctx)
 	removeLegacyDownloads(srv.DownloadsDir)
-	if *devNo2FA && !*devDB && legacy.Getenv("ALLOW_DEV_NO_2FA") != "1" {
-		// On a real database it needs a second, explicit switch, so it is
-		// never turned on by mistake (lab consoles set RMMZIT_ALLOW_DEV_NO_2FA=1).
-		return errors.New("--dev-no-2fa needs --dev-embedded-db (or RMMZIT_ALLOW_DEV_NO_2FA=1 on a lab server)")
+	// On a real database --dev-no-2fa needs a second, explicit switch, so it
+	// is never turned on by mistake (lab consoles set RMMZIT_ALLOW_DEV_NO_2FA=1);
+	// without it the flag is ignored, the server starts as configured.
+	dev2FA, err := planDevNo2FA(*devNo2FA, *devNoBanner, *devDB, legacy.Getenv("ALLOW_DEV_NO_2FA"))
+	if err != nil {
+		return err
 	}
-	if *devNo2FA {
+	if dev2FA.On {
 		// For development and lab tests only: the console shows a red warning
 		// on every page and the audit log records each start in this mode.
 		srv.DevNo2FA = true
 		log.Warn("TEST MODE: two-factor sign-in is switched off (--dev-no-2fa); never use this on a production server")
 		_ = st.Audit(ctx, "-", "local", "settings.2fa.off", "server", "server started with --dev-no-2fa: sign-in with the password only")
 	}
-	if *devNoBanner {
-		if !*devNo2FA {
-			return errors.New("--dev-no-banner only goes with --dev-no-2fa")
-		}
-		srv.DevNoBanner = true
+	if dev2FA.Ignored {
+		srv.DevNo2FAIgnored = true
+		log.Warn("--dev-no-2fa was ignored: it works only with --dev-embedded-db or RMMZIT_ALLOW_DEV_NO_2FA=1 (lab servers); two-factor sign-in is set in the console under Settings → Security")
 	}
+	srv.DevNoBanner = dev2FA.NoBanner
 	net0, err := srv.Network(ctx)
 	if err != nil {
 		return err

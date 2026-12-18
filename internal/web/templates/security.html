@@ -16,7 +16,21 @@
       <label>{{.T "Counting period (minutes)"}}<input type="number" name="window_minutes" value="{{.Data.X.WindowMinutes}}" min="1" max="1440" required></label>
       <label>{{.T "Block length (minutes)"}}<input type="number" name="block_minutes" value="{{.Data.X.BlockMinutes}}" min="1" max="10080" required><small>{{.T "Doubles for every repeated block within a day (up to 7 days)."}}</small></label>
     </div>
-    <p class="small muted">{{.T "Two-factor sign-in is always required. Sign-ins from the server itself (127.0.0.1) are never blocked."}}</p>
+    <p class="small muted">{{.T "Sign-ins from the server itself (127.0.0.1) are never blocked."}}</p>
+    <div><button class="primary">{{.T "Save"}}</button></div>
+  </form>
+</section>
+<section class="panel" id="two-factor">
+  <h2>{{.T "Two-factor sign-in"}}</h2>
+  <form method="post" action="/settings/security/2fa" class="stack">
+    {{with .Data.TwoFA}}
+    <label class="check"><input type="radio" name="two_factor" value="required" {{if eq .Mode "required"}}checked{{end}}> {{$.T "Required for everyone"}}</label>
+    <label class="check"><input type="radio" name="two_factor" value="trusted" {{if eq .Mode "trusted"}}checked{{end}}> {{$.T "Not required from trusted networks"}}</label>
+    <label>{{$.T "Trusted networks"}}<textarea name="two_factor_networks" rows="3" placeholder="10.8.0.0/24">{{.Nets}}</textarea><small>{{$.T "One network or address per line, at most 50. Sign-ins from these addresses need only the password; from everywhere else the code is still required. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network)."}}</small></label>
+    <label class="check"><input type="radio" name="two_factor" value="off" {{if eq .Mode "off"}}checked{{end}}> {{$.T "Off (password only)"}}</label>
+    {{end}}
+    <p class="small muted">{{.T "When the code is not required, users sign in with the password only, also those who set up an authenticator app. Single sign-on and API tokens are not affected."}}</p>
+    <label>{{if .User.TOTPEnabled}}{{.T "Your code from the app, to confirm"}}<input name="confirm" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code">{{else}}{{.T "Your password, to confirm"}}<input type="password" name="confirm" required autocomplete="current-password">{{end}}</label>
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>

@@ -167,6 +167,22 @@ func isCode(v string) bool {
 	return true
 }
 
+// checkOwnFactor verifies the strongest answer the account has: a code for
+// accounts with RMMZit's second factor, else the password of a local
+// account (two-factor sign-in off or not required from trusted networks);
+// a directory account without either confirms with a recent sign-in.
+func (s *Server) checkOwnFactor(r *http.Request, u *store.User, answer string) (stepResult, error) {
+	switch {
+	case u.TOTPEnabled:
+		return s.checkCode(r, u, answer)
+	case u.Source == "local":
+		return s.checkPassword(r, u, answer)
+	case s.freshSignIn(r):
+		return stepRight, nil
+	}
+	return stepSignInAgain, nil
+}
+
 // checkConfirm verifies the answer to "your password or a code": a code
 // for accounts with RMMZit's second factor, the password for local
 // accounts. Directory accounts have no password here; one without a

@@ -253,6 +253,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, storeErr(err))
 		return
 	}
+	// Other browsers no longer count as known (the epoch went up); this one does.
+	s.rememberBrowser(w, r, u.Username)
 	s.audit(r, "account.password", "user:"+u.Username, "password changed; other sessions ended")
 	s.redirect(w, r, "/account", "Password changed. Your other sessions were signed out.")
 }
@@ -289,6 +291,12 @@ func (s *Server) handleAccountSignout(w http.ResponseWriter, r *http.Request) {
 			n++
 		}
 	}
+	// Other browsers no longer count as known; this one does.
+	if err := s.store.BumpKnownEpoch(r.Context(), u.ID); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.rememberBrowser(w, r, u.Username)
 	s.audit(r, "account.signout", "user:"+u.Username, "signed out %d other sessions", n)
 	s.redirect(w, r, "/account", "Your other sessions were signed out.")
 }
@@ -306,14 +314,17 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	// An account of a directory also needs a recent sign-in there: the
 	// directory has just confirmed that the account still may use RMMZit
 	// (single sign-on without a second factor here has only that).
-	if !s.stepUp(w, r, "API token", errWrongCode, func() (stepResult, error) {
+	// A local account without one (two-factor sign-in off or not required
+	// from trusted networks) confirms with its password instead.
+	wrong, answer := errWrongCode, r.FormValue("code")
+	if !u.TOTPEnabled {
+		wrong, answer = errWrongPassword, r.FormValue("password")
+	}
+	if !s.stepUp(w, r, "API token", wrong, func() (stepResult, error) {
 		if u.Source != "local" && !s.freshSignIn(r) {
 			return stepSignInAgain, nil
 		}
-		if !u.TOTPEnabled {
-			return stepRight, nil
-		}
-		return s.checkCode(r, u, r.FormValue("code"))
+		return s.checkOwnFactor(r, u, answer)
 	}, s.accountFail(w, r)) {
 		return
 	}
