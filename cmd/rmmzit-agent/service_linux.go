@@ -146,6 +146,7 @@ func uninstallService() error {
 	_ = systemctl("daemon-reload")
 	if err := agent.Forget(agent.DefaultDir()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		fmt.Println("warning:", err)
+		logLine(agent.DefaultDir(), "uninstall: "+err.Error())
 	}
 	_ = os.Remove(linuxBin)
 	fmt.Println("The RMMZit agent is removed.")

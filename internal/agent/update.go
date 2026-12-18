@@ -93,7 +93,7 @@ func (a *Agent) fetchVerified(ctx context.Context, urlPath, path string, size in
 	if err != nil {
 		return err
 	}
-	hc := httpClient(pinnedTLS(a.Cfg.Fingerprint, cert))
+	hc := serverClient(a.Dir, a.Cfg.ServerURL, pinnedTLS(a.Cfg.Fingerprint, cert))
 	hc.Timeout = limit
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.Cfg.ServerURL+urlPath, nil)
 	if err != nil {

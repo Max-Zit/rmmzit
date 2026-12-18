@@ -35,26 +35,37 @@ func nftRuleset(p NetPolicy) string {
 	rule(&in, `iif "lo" accept`)
 	rule(&out, `oif "lo" accept`)
 	// The agent's channel: out to the server, only the answers back in.
+	// Only root's sockets may use it: the agent and its helpers (remote
+	// desktop, terminal) run as root; other users' programs may not.
 	for _, s := range p.Servers {
-		rule(&out, "%s daddr %s tcp dport %d accept", fam(s.Addr()), s.Addr(), s.Port())
+		rule(&out, "meta skuid 0 %s daddr %s tcp dport %d accept", fam(s.Addr()), s.Addr(), s.Port())
 		rule(&in, "%s saddr %s tcp sport %d ct state established accept", fam(s.Addr()), s.Addr(), s.Port())
 	}
-	// DNS to the computer's DNS servers.
+	// DNS to the computer's DNS servers (any program: resolvers and
+	// forwarders run as their own users). DNS itself can carry data; that
+	// channel is inherent to an isolation that keeps name resolution.
 	for _, d := range p.DNS {
 		for _, proto := range []string{"udp", "tcp"} {
 			rule(&out, "%s daddr %s %s dport 53 accept", fam(d), d, proto)
 			rule(&in, "%s saddr %s %s sport 53 ct state established accept", fam(d), d, proto)
 		}
 	}
-	// NTP and DHCP (v4 and v6).
-	rule(&out, "udp dport 123 accept")
-	rule(&in, "udp sport 123 ct state established accept")
+	// NTP only to the configured time servers (timesyncd, chrony and ntpd
+	// run as their own users).
+	for _, n := range p.NTP {
+		rule(&out, "%s daddr %s udp dport 123 accept", fam(n), n)
+		rule(&in, "%s saddr %s udp sport 123 ct state established accept", fam(n), n)
+	}
+	// DHCP (v4 and v6): the client ports 68 and 546 are privileged, so only
+	// root's DHCP clients (or networkd with its capability) can use them.
 	rule(&out, "udp sport 68 udp dport 67 accept")
 	rule(&in, "udp sport 67 udp dport 68 accept")
 	rule(&out, "udp sport 546 udp dport 547 accept")
 	rule(&in, "udp sport 547 udp dport 546 accept")
 	// IPv6 needs neighbour discovery; ICMP errors of allowed connections
-	// (such as "fragmentation needed") come back.
+	// come back, among them "fragmentation needed" (ICMP type 3 code 4) and
+	// "packet too big" (ICMPv6 type 2), so path-MTU discovery keeps the
+	// channel alive.
 	rule(&out, "icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept")
 	rule(&in, "icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept")
 	rule(&in, "ct state related meta l4proto { icmp, ipv6-icmp } accept")
@@ -136,7 +147,7 @@ var (
 	wfpLayerAcceptV6  = mustGUID("a3b42c97-9f04-4672-b87e-cee9c483257f") // FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6
 
 	wfpCondRemoteAddr = mustGUID("b235ae9a-1d64-49b8-a44c-5ff3d9095045") // FWPM_CONDITION_IP_REMOTE_ADDRESS
-	wfpCondRemotePort = mustGUID("c35a604d-d22b-4e1a-91b4-68f674ee674b") // FWPM_CONDITION_IP_REMOTE_PORT
+	wfpCondRemotePort = mustGUID("c35a604d-d22b-4e1a-91b4-68f674ee674b") // FWPM_CONDITION_IP_REMOTE_PORT (= ICMP code)
 	wfpCondLocalPort  = mustGUID("0c1ba1af-5765-453f-af22-a8f791ac775b") // FWPM_CONDITION_IP_LOCAL_PORT (= ICMP type)
 	wfpCondProtocol   = mustGUID("3971ef2b-623e-4f9a-8cb1-6e79b806b9a7") // FWPM_CONDITION_IP_PROTOCOL
 	wfpCondAppID      = mustGUID("d78e1e87-8644-4ea5-9437-d809ecefc971") // FWPM_CONDITION_ALE_APP_ID
@@ -153,6 +164,7 @@ const (
 )
 
 const (
+	ipprotoICMP   = 1
 	ipprotoTCP    = 6
 	ipprotoUDP    = 17
 	ipprotoICMPv6 = 58
@@ -218,10 +230,35 @@ func wfpRules(p NetPolicy, appID bool) []wfpRule {
 			}
 			add("DNS "+d.String(), connect, true, addr(d), rport(53)) // UDP and TCP
 		}
-		add("NTP", connect, true, proto(ipprotoUDP), rport(123))
+		// NTP only to the configured time servers.
+		for _, n := range p.NTP {
+			if n.Is6() != v6 {
+				continue
+			}
+			add("NTP "+n.String(), connect, true, addr(n), proto(ipprotoUDP), rport(123))
+		}
+		// DHCP: out only from the client port to the broadcast or multicast
+		// address of DHCP and to the adapters' DHCP servers (renewals).
+		dhcpTo := []netip.Addr{netip.AddrFrom4([4]byte{255, 255, 255, 255})}
+		client, server, name := uint16(68), uint16(67), "DHCP"
 		if v6 {
-			add("DHCPv6 out", connect, true, proto(ipprotoUDP), rport(547))
-			add("DHCPv6 in", accept, true, proto(ipprotoUDP), lport(546))
+			dhcpTo = []netip.Addr{netip.MustParseAddr("ff02::1:2")}
+			client, server, name = 546, 547, "DHCPv6"
+		}
+		for _, d := range p.DHCP {
+			if d.Is6() == v6 {
+				dhcpTo = append(dhcpTo, d)
+			}
+		}
+		for _, d := range dhcpTo {
+			add(name+" out "+d.String(), connect, true, addr(d), proto(ipprotoUDP), rport(server), lport(client))
+		}
+		add(name+" in", accept, true, proto(ipprotoUDP), lport(client), rport(server))
+		// Path-MTU discovery: "fragmentation needed" (ICMP type 3 code 4)
+		// and "packet too big" (ICMPv6 type 2) come in; for ICMP the local
+		// port condition is the type and the remote port the code.
+		if v6 {
+			add("ICMPv6 packet too big in", accept, true, proto(ipprotoICMPv6), lport(2))
 			// Neighbour discovery: router solicitation and advertisement,
 			// neighbour solicitation and advertisement, redirect.
 			for _, t := range []uint16{133, 134, 135, 136, 137} {
@@ -229,11 +266,154 @@ func wfpRules(p NetPolicy, appID bool) []wfpRule {
 				add(fmt.Sprintf("ICMPv6 type %d in", t), accept, true, proto(ipprotoICMPv6), lport(t))
 			}
 		} else {
-			add("DHCP out", connect, true, proto(ipprotoUDP), rport(67))
-			add("DHCP in", accept, true, proto(ipprotoUDP), lport(68))
+			add("ICMP fragmentation needed in", accept, true, proto(ipprotoICMP), lport(3), rport(4))
 		}
 		add("block all out", connect, false)
 		add("block all in", accept, false)
 	}
 	return rules
+}
+
+// ---- Reading the computer's configuration (plain text, tested everywhere)
+
+// parseW32TimeServers reads the NtpServer value of the Windows Time
+// service: "time.windows.com,0x9 pool.ntp.org,0x1".
+func parseW32TimeServers(v string) []string {
+	var out []string
+	for _, f := range strings.Fields(v) {
+		if name, _, _ := strings.Cut(f, ","); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// parseTimesyncd reads NTP= and FallbackNTP= of a timesyncd.conf (or a
+// networkd link state file); defaults are the commented FallbackNTP= of the
+// shipped file, which name the built-in servers.
+func parseTimesyncd(text string) (servers, defaults []string) {
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		commented := strings.HasPrefix(line, "#")
+		k, v, ok := strings.Cut(strings.TrimLeft(line, "#"), "=")
+		if !ok {
+			continue
+		}
+		switch k = strings.TrimSpace(k); {
+		case !commented && (k == "NTP" || k == "FallbackNTP"):
+			servers = append(servers, strings.Fields(v)...)
+		case commented && k == "FallbackNTP":
+			defaults = append(defaults, strings.Fields(v)...)
+		}
+	}
+	return servers, defaults
+}
+
+// parseNTPConf reads the server, pool and peer lines of a chrony or ntpd
+// configuration (no reference clocks 127.127.x.x).
+func parseNTPConf(text string) []string {
+	var out []string
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) >= 2 && (f[0] == "server" || f[0] == "pool" || f[0] == "peer") && !strings.HasPrefix(f[1], "127.127.") {
+			out = append(out, f[1])
+		}
+	}
+	return out
+}
+
+// parseDnsmasq reads the upstream servers of a dnsmasq configuration
+// ("server=192.0.2.1", "server=/example.com/192.0.2.1", "server=192.0.2.1#53";
+// other ports are left out) and its resolv-file= files.
+func parseDnsmasq(text string) (servers []netip.Addr, resolvFiles []string) {
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), "=")
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch strings.TrimSpace(k) {
+		case "server", "rev-server":
+			if i := strings.LastIndex(v, "/"); i >= 0 {
+				v = v[i+1:]
+			}
+			v, _, _ = strings.Cut(v, "@") // source address or interface
+			host, port, hasPort := strings.Cut(v, "#")
+			if hasPort && port != "53" {
+				continue
+			}
+			if a, err := netip.ParseAddr(host); err == nil {
+				servers = append(servers, a)
+			}
+		case "resolv-file":
+			if strings.HasPrefix(v, "/") {
+				resolvFiles = append(resolvFiles, v)
+			}
+		}
+	}
+	return servers, resolvFiles
+}
+
+// parseUnboundForward reads the forward-addr lines of an unbound
+// configuration ("forward-addr: 192.0.2.1", "...@53", "...#dns.example");
+// other ports than 53 are left out.
+func parseUnboundForward(text string) []netip.Addr {
+	var out []netip.Addr
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		k, v, ok := strings.Cut(strings.TrimSpace(sc.Text()), ":")
+		if !ok || strings.TrimSpace(k) != "forward-addr" {
+			continue
+		}
+		v, _, _ = strings.Cut(strings.TrimSpace(v), "#")
+		host, port, hasPort := strings.Cut(v, "@")
+		if hasPort && port != "53" {
+			continue
+		}
+		if a, err := netip.ParseAddr(strings.TrimSpace(host)); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// isTunnelAdapter tells a VPN or tunnel adapter of Windows by its
+// interface type (PPP 23, a virtual adapter 53 such as Wintun, a tunnel
+// 131) or by the name of well-known VPN software.
+func isTunnelAdapter(ifType uint32, description, friendlyName string) bool {
+	switch ifType {
+	case 23, 53, 131:
+		return true
+	}
+	s := strings.ToLower(description + " " + friendlyName)
+	for _, k := range []string{"wireguard", "wintun", "tap-windows", "tap-win32", "openvpn", "tailscale", "zerotier", "vpn",
+		"anyconnect", "fortinet", "forticlient", "pangp", "globalprotect", "juniper", "pulse secure", "sonicwall", "netextender", "nordlynx"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// isTunnelLink tells a VPN or tunnel interface of Linux: a tun/tap device
+// (it has tun_flags), a link type without a hardware layer (none 65534:
+// WireGuard, tun; PPP 512; IPIP 768, IP6IP6 769, SIT 776, GRE 778, IP6GRE
+// 823) or a well-known name.
+func isTunnelLink(name string, arphrd int, tunFlags bool) bool {
+	if tunFlags {
+		return true
+	}
+	switch arphrd {
+	case 65534, 512, 768, 769, 776, 778, 823:
+		return true
+	}
+	for _, p := range []string{"tun", "tap", "wg", "tailscale", "zt", "ppp", "ipsec", "vti", "nordlynx"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
 }

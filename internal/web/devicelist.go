@@ -410,8 +410,16 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "The devices were moved. The policies of their new site and customer apply now.")
 		return
 	case "delete":
-		n, locked := s.bulkRemove(r, devs)
-		s.audit(r, "devices.bulk", "devices", "removed %d of %d chosen devices, %d locked skipped (device list)", n, len(devs), locked)
+		n, locked, isolated := s.bulkRemove(r, devs)
+		s.audit(r, "devices.bulk", "devices", "removed %d of %d chosen devices, %d locked skipped, %d isolated skipped (device list)", n, len(devs), locked, isolated)
+		if isolated > 0 && locked > 0 {
+			s.redirectErr(w, r, back, uiErrf("%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.", locked, isolated))
+			return
+		}
+		if isolated > 0 {
+			s.redirectErr(w, r, back, uiErrf("%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.", isolated))
+			return
+		}
 		if locked > 0 {
 			s.redirectErr(w, r, back, uiErrf("%d locked devices were skipped (unlock them first). The other chosen devices were removed.", locked))
 			return

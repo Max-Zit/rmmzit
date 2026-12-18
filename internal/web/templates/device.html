@@ -47,7 +47,7 @@
 </div>
 {{template "devtabs" (devtabs . $d "overview")}}
 {{if $d.Isolated}}
-<div class="flash err update-note" role="status">{{template "icon" "shield"}}<span>{{.T "Isolated since %s: this computer can reach only this RMMZit server (and DNS, DHCP and NTP)." (.Time $d.IsolatedAt)}}</span>
+<div class="flash err update-note" role="status">{{template "icon" "shield"}}<span>{{.T "Isolated since %s: this computer can reach only this RMMZit server (and DNS, DHCP and NTP)." (.Time $d.IsolatedAt)}}{{with .Data.IsoError}} <b>{{$.T "Not in force on the computer: %s" .}}</b>{{end}}</span>
   {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/isolate" data-confirm="{{.T "Release %s from the network isolation? All its network traffic is allowed again." $d.Hostname}}"><input type="hidden" name="action" value="release"><button class="secondary sm">{{.T "Release"}}</button></form>{{end}}
 </div>
 {{end}}

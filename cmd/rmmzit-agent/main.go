@@ -6,6 +6,7 @@
 //	rmmzit-agent install      # register and start the Windows service (MSI does this itself)
 //	rmmzit-agent uninstall
 //	rmmzit-agent status | inventory | version
+//	rmmzit-agent isolation status | release   # local recovery (administrator/root)
 package main
 
 import (
@@ -51,6 +52,8 @@ commands:
   uninstall  stop and remove the service
   status     show the enrollment
   inventory  print the inventory of this machine as JSON
+  isolation  status | release: show or remove the network isolation of this
+             computer (administrator or root; for recovery without the console)
   licenses   print the license and the licenses of the built-in libraries
   version    print the version`)
 	return errors.New("no command")
@@ -150,6 +153,9 @@ func run(args []string) error {
 		return nil
 	case "forget":
 		if err := agent.Forget(*dir); err != nil {
+			// The uninstaller goes on (it ignores this step's result); the
+			// agent's log keeps what was left behind.
+			logLine(*dir, "forget: "+err.Error())
 			return err
 		}
 		fmt.Println("Enrollment removed.")
@@ -162,6 +168,8 @@ func run(args []string) error {
 		fmt.Printf("server:      %s\nfingerprint: %s\ncustomer:    %s\nsite:        %s\ndevice:      #%d\nagent id:    %s\nenrolled:    %s\n",
 			c.ServerURL, c.Fingerprint, c.Customer, c.Site, c.DeviceID, c.AgentID, c.EnrolledAt.Local().Format(time.DateTime))
 		return nil
+	case "isolation":
+		return isolationCmd(*dir, fs.Args())
 	case "inventory":
 		inv := agent.CollectInventory(ctx)
 		e := json.NewEncoder(os.Stdout)
@@ -187,6 +195,35 @@ func run(args []string) error {
 		return uninstallService()
 	}
 	return usage()
+}
+
+// isolationCmd is the local recovery of a network isolation: "status"
+// shows it, "release" removes exactly the agent's rules and its state file
+// (a running service notices it at its next check).
+func isolationCmd(dir string, args []string) error {
+	if len(args) != 1 || (args[0] != "status" && args[0] != "release") {
+		return errors.New("usage: rmmzit-agent isolation status|release")
+	}
+	if !agent.IsAdmin() {
+		return errors.New("run it as administrator (Windows) or root (Linux)")
+	}
+	if args[0] == "status" {
+		fmt.Print(agent.IsolationStatus(dir))
+		return nil
+	}
+	msg, err := agent.ReleaseIsolation(dir)
+	if err != nil {
+		logLine(dir, "isolation release (local command) failed: "+err.Error())
+		return err
+	}
+	logLine(dir, "isolation release (local command): "+msg)
+	fmt.Println(msg)
+	return nil
+}
+
+// logLine adds a line to the agent's log.
+func logLine(dir, msg string) {
+	slog.New(slog.NewTextHandler(agent.OpenLog(dir), nil)).Warn(msg) // #nosec G706 -- our own messages; the text handler quotes them
 }
 
 func runAgent(ctx context.Context, dir string, log *slog.Logger) error {

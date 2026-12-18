@@ -3,14 +3,17 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/netip"
 	"os"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Network isolation on Windows: persistent filters of the Windows Filtering
@@ -424,32 +427,118 @@ func isolationActive() (bool, error) {
 	return e.exists("reading the sublayer", procFwpmSubLayerGetByKey0, &wfpSublayerKey, fwpESublayerNotFound)
 }
 
-// dnsServers lists the DNS servers configured on the network adapters.
-func dnsServers() []netip.Addr {
+// forAdapters calls fn for every network adapter (GetAdaptersAddresses
+// with the flags); the adapter is valid only during the call.
+func forAdapters(flags uint32, fn func(a *windows.IpAdapterAddresses)) error {
 	size := uint32(15 << 10)
 	for range 3 {
 		buf := make([]byte, size)
 		first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
-		flags := uint32(windows.GAA_FLAG_SKIP_UNICAST | windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | windows.GAA_FLAG_SKIP_FRIENDLY_NAME)
 		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC, flags, 0, first, &size)
 		if errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) {
 			continue
 		}
 		if err != nil {
-			return nil
+			return err
 		}
-		var out []netip.Addr
 		for a := first; a != nil; a = a.Next {
-			for d := a.FirstDnsServerAddress; d != nil; d = d.Next {
-				if ip, ok := netip.AddrFromSlice(d.Address.IP()); ok {
-					out = append(out, ip)
-				}
+			fn(a)
+		}
+		return nil
+	}
+	return errors.New("the list of network adapters keeps growing")
+}
+
+const gaaSkipMost = windows.GAA_FLAG_SKIP_UNICAST | windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | windows.GAA_FLAG_SKIP_FRIENDLY_NAME
+
+// dnsServers lists the DNS servers configured on the network adapters.
+func dnsServers() []netip.Addr {
+	var out []netip.Addr
+	_ = forAdapters(gaaSkipMost, func(a *windows.IpAdapterAddresses) {
+		for d := a.FirstDnsServerAddress; d != nil; d = d.Next {
+			if ip, ok := netip.AddrFromSlice(d.Address.IP()); ok {
+				out = append(out, ip)
 			}
 		}
-		return out
-	}
-	return nil
+	})
+	return out
 }
+
+// dhcpServers lists the DHCP servers (v4 and v6) of the network adapters.
+func dhcpServers() []netip.Addr {
+	var out []netip.Addr
+	_ = forAdapters(gaaSkipMost, func(a *windows.IpAdapterAddresses) {
+		for _, s := range []windows.SocketAddress{a.Dhcpv4Server, a.Dhcpv6Server} {
+			if s.Sockaddr == nil {
+				continue
+			}
+			if ip, ok := netip.AddrFromSlice(s.IP()); ok {
+				out = append(out, ip)
+			}
+		}
+	})
+	return out
+}
+
+// w32timeValue reads a value of the Windows Time service's parameters; a
+// group policy wins over the service's own setting.
+func w32timeValue(name string) string {
+	for _, path := range []string{`SOFTWARE\Policies\Microsoft\W32Time\Parameters`, `SYSTEM\CurrentControlSet\Services\W32Time\Parameters`} {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE|registry.WOW64_64KEY)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetStringValue(name)
+		_ = k.Close()
+		if err == nil && strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// timeServers resolves the time servers of the Windows Time service
+// (NtpServer). A computer in a domain (Type NT5DS or AllSync) takes the
+// time from its domain controllers, which as a rule are its DNS servers:
+// those are allowed for NTP too.
+func timeServers(ctx context.Context) []netip.Addr {
+	var out []netip.Addr
+	switch strings.ToUpper(strings.TrimSpace(w32timeValue("Type"))) {
+	case "NOSYNC":
+		return nil
+	case "NT5DS", "ALLSYNC":
+		out = append(out, dnsServers()...)
+	}
+	out = append(out, resolveNames(ctx, parseW32TimeServers(w32timeValue("NtpServer")), maxNTPAddrs)...)
+	return mergeAddrs(maxNTPAddrs, out)
+}
+
+// connInterface finds the adapter with the local address and tells a VPN
+// or tunnel adapter (see isTunnelAdapter).
+func connInterface(local netip.Addr) (string, bool, error) {
+	var name string
+	var tunnel bool
+	err := forAdapters(windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST|windows.GAA_FLAG_SKIP_DNS_SERVER, func(a *windows.IpAdapterAddresses) {
+		if name != "" {
+			return
+		}
+		for u := a.FirstUnicastAddress; u != nil; u = u.Next {
+			if ip, ok := netip.AddrFromSlice(u.Address.IP()); ok && cleanAddr(ip) == local {
+				desc, friendly := windows.UTF16PtrToString(a.Description), windows.UTF16PtrToString(a.FriendlyName)
+				name, tunnel = friendly, isTunnelAdapter(a.IfType, desc, friendly)
+				if name == "" {
+					name = desc
+				}
+				return
+			}
+		}
+	})
+	return name, tunnel, err
+}
+
+// IsAdmin: the local isolation commands need an administrator (elevated)
+// or SYSTEM.
+func IsAdmin() bool { return privileged() }
 
 // showUserMessage shows a message box in every active session (without
 // waiting for an answer).

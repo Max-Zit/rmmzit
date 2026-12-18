@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/netip"
@@ -55,6 +56,16 @@ func httpClient(tc *tls.Config) *http.Client {
 	tr := &http.Transport{TLSClientConfig: tc, ForceAttemptHTTP2: false, TLSHandshakeTimeout: 15 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 90 * time.Second, Proxy: http.ProxyFromEnvironment}
 	return &http.Client{Transport: tr, Timeout: 60 * time.Second}
+}
+
+// serverClient is httpClient for the enrolled agent: while the computer is
+// isolated and the server name cannot be resolved, it connects to the
+// server addresses the isolation allows (see fallbackDial).
+func serverClient(dir, serverURL string, tc *tls.Config) *http.Client {
+	hc := httpClient(tc)
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	hc.Transport.(*http.Transport).DialContext = fallbackDial(dir, serverURL, d.DialContext)
+	return hc
 }
 
 // Enroll registers this machine with the server using an enrollment token.
@@ -163,10 +174,15 @@ type Agent struct {
 	// a connection when a call hangs; no second one is started then).
 	measuring atomic.Bool
 	// iso is the recorded isolation (nil: none), lastIso the state reported
-	// to the server, connAddr the address of the current connection.
-	iso      atomic.Pointer[isolationState]
-	lastIso  atomic.Pointer[proto.Isolation]
-	connAddr atomic.Pointer[netip.AddrPort]
+	// to the server, connAddr and connLocal the addresses of the current
+	// connection; isoPending: the recorded isolation could not be applied
+	// (isoErr says why), it is tried again.
+	iso        atomic.Pointer[isolationState]
+	lastIso    atomic.Pointer[proto.Isolation]
+	connAddr   atomic.Pointer[netip.AddrPort]
+	connLocal  atomic.Pointer[netip.Addr]
+	isoPending atomic.Bool
+	isoErr     atomic.Pointer[string]
 }
 
 // SysInfo is the cheap status sent with hello and heartbeats.
@@ -199,13 +215,14 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Metrics == nil {
 		a.Metrics = CollectMetrics
 	}
-	// A recorded isolation comes back before the agent connects.
-	isoOK := a.restoreIsolation(ctx)
+	// A recorded isolation comes back before the agent connects; while
+	// isolated, new server and DNS addresses are added every two minutes
+	// and after every failed connection (a failed restore is tried again
+	// then too).
+	a.restoreIsolation(ctx)
+	go a.keepIsolationLoop(ctx)
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
-		if !isoOK {
-			isoOK = a.restoreIsolation(ctx)
-		}
 		start := time.Now()
 		err := a.session(ctx)
 		if ctx.Err() != nil {
@@ -213,9 +230,12 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		if errors.Is(err, errUnknownAgent) {
 			a.Log.Error("the server does not know this agent (device removed?); enroll it again", "err", err)
+			// Nobody can release an isolation of a removed device.
+			a.releaseUnknown()
 			backoff = 10 * time.Minute
 		} else {
 			a.Log.Warn("connection to the server lost", "err", err)
+			a.keepIsolation(ctx, true, false)
 			if time.Since(start) > 5*time.Minute {
 				backoff = 2 * time.Second
 			}
@@ -255,14 +275,18 @@ func (a *Agent) session(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	hc := httpClient(pinnedTLS(a.Cfg.Fingerprint, cert))
+	hc := serverClient(a.Dir, a.Cfg.ServerURL, pinnedTLS(a.Cfg.Fingerprint, cert))
 	hc.Timeout = 0 // the channel is long-lived
 	dctx, dcancel := context.WithTimeout(ctx, 30*time.Second)
 	// The isolation allows the address this connection goes to (the
-	// server, or a proxy).
+	// server, or a proxy); its local address tells the network adapter.
 	dctx = httptrace.WithClientTrace(dctx, &httptrace.ClientTrace{GotConn: func(ci httptrace.GotConnInfo) {
 		if ap, err := netip.ParseAddrPort(ci.Conn.RemoteAddr().String()); err == nil {
 			a.connAddr.Store(&ap)
+		}
+		if lp, err := netip.ParseAddrPort(ci.Conn.LocalAddr().String()); err == nil {
+			l := lp.Addr()
+			a.connLocal.Store(&l)
 		}
 	}})
 	ws, resp, err := websocket.Dial(dctx, a.Cfg.ServerURL+proto.PathConnect, &websocket.DialOptions{

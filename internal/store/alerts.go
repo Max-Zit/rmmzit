@@ -73,6 +73,9 @@ type MonitorState struct {
 	// Isolated from the network since IsolatedAt.
 	Isolated   bool
 	IsolatedAt *time.Time
+	// IsolationError: the agent reports the isolation as not in force
+	// (filled in by the server, not stored).
+	IsolationError string
 }
 
 // LoadWindow is how many minutes back the CPU and memory averages of a

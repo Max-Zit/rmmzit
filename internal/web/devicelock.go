@@ -56,6 +56,10 @@ func (s *Server) deviceChangeFailed(w http.ResponseWriter, r *http.Request, to s
 		s.redirectErr(w, r, to, errLocked)
 		return
 	}
+	if errors.Is(err, errDeviceIsolated) {
+		s.redirectErr(w, r, to, err)
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		s.notFound(w, r) // deleted meanwhile
 		return
