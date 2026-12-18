@@ -60,11 +60,17 @@ func dataDirSDDL(user, owner *windows.SID) string {
 
 // makeDataDir creates a missing data folder already protected, so there is no
 // moment in which it inherits "Users: create files" from ProgramData. An
-// existing folder stays as it is (ProtectDir runs afterwards anyway).
+// existing folder is used only when it is trusted (a real folder owned by
+// SYSTEM or Administrators): one that appeared after TrustDir moved an
+// untrusted one aside, or a junction, is refused before ProtectDir could
+// make it look trusted.
 func makeDataDir(dir string) error {
 	for try := 0; ; try++ {
 		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
-			return os.MkdirAll(dir, 0o700)
+			if !dirTrusted(dir) {
+				return fmt.Errorf("%s is not a folder owned by SYSTEM or Administrators; remove it and start the agent again", dir)
+			}
+			return nil
 		}
 		// Parents (unusual: ProgramData exists) as usual, the folder itself protected.
 		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { // #nosec G301 -- only missing parents; the data folder is protected
