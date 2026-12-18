@@ -319,7 +319,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if s.noFactorOutside(r, u) {
 		s.guard.fail(r.Context(), ip, d.Username, "no second factor outside the trusted networks")
 		s.auditAs(r, u.Username, "login.failed", "user:"+u.Username, "password right, but no second factor set up and not from a trusted network")
-		p.Error = translate(lang, errNoFactorOutside)
+		p.Error = s.errText(r, errNoFactorOutside)
 		s.render(w, r, http.StatusForbidden, "login", p)
 		return
 	}
@@ -447,7 +447,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		s.clearSessionCookie(w, r)
 		s.auditAs(r, u.Username, "login.failed", "user:"+u.Username, "second factor setup refused: not from a trusted network")
 		p := &Page{Title: "Sign in", Data: &loginData{Next: "/"}}
-		p.Error = translate(s.lang(r, u), errNoFactorOutside)
+		p.Error = s.errText(r, errNoFactorOutside)
 		s.render(w, r, http.StatusForbidden, "login", p)
 		return
 	}

@@ -91,7 +91,7 @@ func (s *Server) passwordOnly(r *http.Request) string {
 
 // errNoFactorOutside refuses a password sign-in from outside the trusted
 // networks for an account that has no second factor yet.
-const errNoFactorOutside = "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator."
+var errNoFactorOutside = uiErr("Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.")
 
 // selfEnroll: the account signs in with a password here (local or Active
 // Directory / LDAP) and has no second factor yet, so it may set one up
