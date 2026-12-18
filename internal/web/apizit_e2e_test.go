@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -73,7 +74,7 @@ func TestAPIZitInfo(t *testing.T) {
 	if w.Code != http.StatusOK || anon.Product != "rmmzit" || anon.APIVersion != 1 || strings.Join(jsonKeys(t, w.Body.String()), ",") != "api_version,features,product,version" {
 		t.Fatalf("anonymous: %d %s", w.Code, w.Body.String())
 	}
-	for _, f := range []string{"scripts.output"} {
+	for _, f := range []string{"scripts.output", "tasks.idempotency"} {
 		if !strings.Contains(strings.Join(anon.Features, ","), f) {
 			t.Fatalf("feature %s missing: %v", f, anon.Features)
 		}
@@ -191,5 +192,133 @@ func TestAPIScriptRuns(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
 	if w.Code != http.StatusOK || len(got.Output) != 1<<20 || !got.Truncated {
 		t.Fatalf("cap: %d, %d bytes, truncated %v", w.Code, len(got.Output), got.Truncated)
+	}
+}
+
+// Idempotency-Key on POST /devices/{id}/tasks: a repeat gets the first
+// answer and makes no second task; another body 422; a running first call
+// 409; answers are kept 24 hours.
+func TestAPIIdempotency(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	d := e.device(t, "idem-host", "Microsoft Windows 11 Pro")
+	rw := storeToken(t, e, "admin", "FullZit", "technician")
+	rw2 := storeToken(t, e, "admin", "second", "technician")
+	path := "/api/v1/devices/" + itoa(d.ID) + "/tasks"
+	body := `{"kind":"patch.scan"}`
+	count := func() int {
+		list, err := e.st.DeviceTasks(ctx, d.ID, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+
+	first := apiCallH(e, rw, "POST", path, body, "Idempotency-Key", "k-1")
+	if first.Code != http.StatusAccepted || count() != 1 {
+		t.Fatalf("first: %d %s", first.Code, first.Body.String())
+	}
+	// The task JSON keeps its shape (run_id only for script runs).
+	if strings.Join(jsonKeys(t, first.Body.String()), ",") != "created_at,created_by,device_id,id,kind,status,title" {
+		t.Fatalf("task JSON: %s", first.Body.String())
+	}
+	again := apiCallH(e, rw, "POST", path, body, "Idempotency-Key", "k-1")
+	if again.Code != first.Code || again.Body.String() != first.Body.String() || again.Header().Get("Idempotent-Replayed") != "true" || count() != 1 {
+		t.Fatalf("repeat: %d %s (tasks %d)", again.Code, again.Body.String(), count())
+	}
+	if w := apiCallH(e, rw, "POST", path, `{"kind":"bitlocker.keys"}`, "Idempotency-Key", "k-1"); w.Code != http.StatusUnprocessableEntity || count() != 1 {
+		t.Fatalf("other body: %d", w.Code)
+	}
+	if w := apiCallH(e, rw, "POST", "/api/v1/devices/"+itoa(d.ID+1000)+"/tasks", body, "Idempotency-Key", "k-1"); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("other path: %d", w.Code)
+	}
+	// Keys belong to a token: another token's same key is a new call.
+	if w := apiCallH(e, rw2, "POST", path, body, "Idempotency-Key", "k-1"); w.Code != http.StatusAccepted || count() != 2 {
+		t.Fatalf("other token: %d (tasks %d)", w.Code, count())
+	}
+	// Without the header nothing changes: every call is a new task.
+	apiCallH(e, rw, "POST", path, body)
+	apiCallH(e, rw, "POST", path, body)
+	if count() != 4 {
+		t.Fatalf("without a key: %d tasks", count())
+	}
+	for _, k := range []string{strings.Repeat("k", 201), "tab\tkey", "ключ"} {
+		if w := apiCallH(e, rw, "POST", path, body, "Idempotency-Key", k); w.Code != http.StatusBadRequest {
+			t.Fatalf("key %q: %d", k, w.Code)
+		}
+	}
+	if count() != 4 {
+		t.Fatal("a refused key made a task")
+	}
+
+	// A first call that still runs: the repeat is told to wait.
+	u, _ := e.st.UserByName(ctx, "admin")
+	toks, _ := e.st.APITokens(ctx, u.ID)
+	var tokID int64
+	for _, x := range toks {
+		if x.Name == "FullZit" {
+			tokID = x.ID
+		}
+	}
+	h := sha256.Sum256([]byte("POST\n" + path + "?\n" + body))
+	if prev, err := e.st.ReserveIdempotency(ctx, tokID, "busy", h[:]); err != nil || prev != nil {
+		t.Fatalf("reserve: %v %v", prev, err)
+	}
+	w := apiCallH(e, rw, "POST", path, body, "Idempotency-Key", "busy")
+	if w.Code != http.StatusConflict || w.Header().Get("Retry-After") != "1" || count() != 4 {
+		t.Fatalf("running first call: %d %q", w.Code, w.Header().Get("Retry-After"))
+	}
+
+	// A refused call (4xx) is kept too; the same key gives the same answer.
+	bad := apiCallH(e, rw, "POST", path, `{"kind":"format"}`, "Idempotency-Key", "bad-1")
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("bad kind: %d", bad.Code)
+	}
+	if w := apiCallH(e, rw, "POST", path, `{"kind":"format"}`, "Idempotency-Key", "bad-1"); w.Code != http.StatusBadRequest || w.Header().Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("bad kind repeat: %d", w.Code)
+	}
+
+	// After 24 hours the key is free again, and the hourly clean-up removes it.
+	e.advance(25 * time.Hour)
+	if w := apiCallH(e, rw, "POST", path, body, "Idempotency-Key", "k-1"); w.Code != http.StatusAccepted || w.Header().Get("Idempotent-Replayed") != "" || count() != 5 {
+		t.Fatalf("after 24 h: %d (tasks %d)", w.Code, count())
+	}
+	e.advance(25 * time.Hour)
+	if err := e.st.PurgeIdempotency(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if prev, err := e.st.ReserveIdempotency(ctx, tokID, "bad-1", []byte("other")); err != nil || prev != nil {
+		t.Fatalf("purged key still held: %+v %v", prev, err)
+	}
+}
+
+// Idempotency-Key on POST /software/{id}/install: no second job.
+func TestAPIIdempotencySoftware(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	d := e.device(t, "sw-host", "Microsoft Windows 11 Pro")
+	p := &store.SoftwarePackage{Name: "Tool", Version: "1.0", FileName: "tool.msi", Kind: "msi", SHA256: strings.Repeat("ab", 32), Size: 10, SuccessCodes: []int{0}, UpdatedBy: "admin"}
+	if err := e.st.SaveSoftwarePackage(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	rw := storeToken(t, e, "admin", "FullZit", "technician")
+	var pkgs []struct {
+		ID int64 `json:"id"`
+	}
+	_, body := apiCall(e, rw, "GET", "/api/v1/software", "")
+	if err := json.Unmarshal([]byte(body), &pkgs); err != nil || len(pkgs) != 1 {
+		t.Fatalf("software: %s", body)
+	}
+	path := "/api/v1/software/" + itoa(pkgs[0].ID) + "/install"
+	req := `{"devices":[` + itoa(d.ID) + `]}`
+	a := apiCallH(e, rw, "POST", path, req, "Idempotency-Key", "install-1")
+	b := apiCallH(e, rw, "POST", path, req, "Idempotency-Key", "install-1")
+	if a.Code != http.StatusAccepted || b.Code != a.Code || b.Body.String() != a.Body.String() {
+		t.Fatalf("install: %d %s / %d %s", a.Code, a.Body.String(), b.Code, b.Body.String())
+	}
+	c := apiCallH(e, rw, "POST", path, req, "Idempotency-Key", "install-2")
+	if c.Code != http.StatusAccepted || c.Body.String() == a.Body.String() {
+		t.Fatalf("another key made no new job: %s", c.Body.String())
 	}
 }

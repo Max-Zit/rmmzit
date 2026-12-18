@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,6 +93,11 @@ func (s *Server) apiNotBlocked(w http.ResponseWriter, r *http.Request) bool {
 
 // apiAuth checks the token and the role, then runs h.
 func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
+	return s.apiRoute(role, false, h)
+}
+
+// apiRoute is apiAuth; idem: the call takes an Idempotency-Key.
+func (s *Server) apiRoute(role string, idem bool, h apiFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		u, tok, ok := s.apiToken(w, r)
@@ -105,24 +111,105 @@ func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 		u.Username = u.Username + " (API token " + strconv.Quote(tok.Name) + ")"
 		r = r.WithContext(context.WithValue(r.Context(), ctxUser, u))
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		code, v, err := h(r, u)
-		if err != nil {
-			var ae *apiError
-			switch {
-			case errors.As(err, &ae):
-				writeJSON(w, ae.code, map[string]string{"error": ae.msg})
-			case errors.Is(err, store.ErrNotFound):
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-			case errors.Is(err, store.ErrDeviceLocked):
-				writeJSON(w, http.StatusConflict, map[string]string{"error": errLocked.Error()})
-			default:
-				s.log.Error("api", "path", r.URL.Path, "err", err)
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-			}
+		if key := r.Header.Get("Idempotency-Key"); idem && key != "" {
+			s.apiIdempotent(w, r, u, tok, key, h)
 			return
 		}
+		code, v := s.apiAnswer(r, u, h)
 		writeJSON(w, code, v)
 	}
+}
+
+// apiAnswer runs h and turns an error into its status and JSON.
+func (s *Server) apiAnswer(r *http.Request, u *store.User, h apiFunc) (int, any) {
+	code, v, err := h(r, u)
+	if err == nil {
+		return code, v
+	}
+	var ae *apiError
+	switch {
+	case errors.As(err, &ae):
+		return ae.code, map[string]string{"error": ae.msg}
+	case errors.Is(err, store.ErrNotFound):
+		return http.StatusNotFound, map[string]string{"error": "not found"}
+	case errors.Is(err, store.ErrDeviceLocked):
+		return http.StatusConflict, map[string]string{"error": errLocked.Error()}
+	}
+	s.log.Error("api", "path", r.URL.Path, "err", err)
+	return http.StatusInternalServerError, map[string]string{"error": "internal error"}
+}
+
+// validIdemKey: 1–200 printable ASCII characters.
+func validIdemKey(k string) bool {
+	if k == "" || len(k) > 200 {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		if k[i] < 0x20 || k[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// apiIdempotent runs a call sent with an Idempotency-Key: a repeat with the
+// same key from the same token within 24 hours gets the first answer again
+// (and does nothing), the same key with another request 422, and a repeat
+// while the first call still runs 409. Server errors (5xx) are not kept,
+// so a retry runs the call again.
+func (s *Server) apiIdempotent(w http.ResponseWriter, r *http.Request, u *store.User, tok *store.APIToken, key string, h apiFunc) {
+	if !validIdemKey(key) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the Idempotency-Key must be 1–200 printable ASCII characters"})
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad JSON: " + err.Error()})
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	sum := sha256.New()
+	sum.Write([]byte(r.Method + "\n" + r.URL.Path + "?" + r.URL.RawQuery + "\n"))
+	sum.Write(body)
+	ctx := context.WithoutCancel(r.Context())
+	prev, err := s.store.ReserveIdempotency(ctx, tok.ID, key, sum.Sum(nil))
+	switch {
+	case errors.Is(err, store.ErrNotFound): // the first call failed just now and freed the key
+		prev = &store.Idempotent{SameRequest: true, Pending: true}
+	case err != nil:
+		s.log.Error("api idempotency", "path", r.URL.Path, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	if prev != nil {
+		switch {
+		case !prev.SameRequest:
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "this Idempotency-Key was used for another request"})
+		case prev.Pending:
+			w.Header().Set("Retry-After", "1")
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "a request with this Idempotency-Key is still running"})
+		default:
+			w.Header().Set("Idempotent-Replayed", "true")
+			writeRawJSON(w, prev.Status, prev.Body)
+		}
+		return
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			_ = s.store.ReleaseIdempotency(ctx, tok.ID, key)
+		}
+	}()
+	code, v := s.apiAnswer(r, u, h)
+	out := encodeJSON(v)
+	if code < 500 {
+		if err := s.store.FinishIdempotency(ctx, tok.ID, key, code, out); err != nil {
+			s.log.Warn("api idempotency: cannot keep the answer", "path", r.URL.Path, "err", err)
+		} else {
+			kept = true
+		}
+	}
+	writeRawJSON(w, code, out)
 }
 
 // apiVersion is the version of /api/v1: it grows by additions only (new
@@ -131,7 +218,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"scripts.output"}
+var apiFeatures = []string{"scripts.output", "tasks.idempotency"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -192,6 +279,8 @@ func (s *Server) APIHandler() http.Handler {
 	read := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleReadOnly, h)) }
 	write := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleTechnician, h)) }
 	admin := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleAdmin, h)) }
+	// writeIdem: a technician call that takes an Idempotency-Key.
+	writeIdem := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiRoute(store.RoleTechnician, true, h)) }
 
 	// Works without a token too (the version and features only).
 	mux.HandleFunc("GET /api/v1/zit/info", s.apiZitInfo)
@@ -201,14 +290,14 @@ func (s *Server) APIHandler() http.Handler {
 	read("GET /api/v1/devices", s.apiDevices)
 	read("GET /api/v1/devices/{id}", s.apiDevice)
 	read("GET /api/v1/devices/{id}/tasks", s.apiDeviceTasks)
-	write("POST /api/v1/devices/{id}/tasks", s.apiTaskCreate)
+	writeIdem("POST /api/v1/devices/{id}/tasks", s.apiTaskCreate)
 	write("PUT /api/v1/devices/{id}/fields", s.apiDeviceFields)
 	write("PUT /api/v1/devices/{id}/name", s.apiDeviceName)
 	read("GET /api/v1/tasks/{id}", s.apiTask)
 	write("POST /api/v1/tasks/{id}/cancel", s.apiTaskCancel)
 	read("GET /api/v1/alerts", s.apiAlerts)
 	write("GET /api/v1/software", s.apiSoftware)
-	write("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
+	writeIdem("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
 	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)
 	write("GET /api/v1/jobs/{id}", s.apiJob)
 	admin("GET /api/v1/policies", s.apiPolicies)
