@@ -54,7 +54,7 @@ func runNft(script string, args ...string) (string, error) {
 
 func applyIsolation(p NetPolicy) error {
 	if out, err := runNft(nftRuleset(p), "-f", "-"); err != nil {
-		return fmt.Errorf("nft: %v: %s", err, clipText(out, 500))
+		return nftError(err, out, 500)
 	}
 	return nil
 }
@@ -64,7 +64,7 @@ func removeIsolation() error {
 		return nil // without nft there is no table of ours
 	}
 	if out, err := runNft(nftRelease, "-f", "-"); err != nil {
-		return fmt.Errorf("nft: %v: %s", err, clipText(out, 500))
+		return nftError(err, out, 500)
 	}
 	return nil
 }
@@ -80,7 +80,7 @@ func isolationActive() (bool, error) {
 	if strings.Contains(out, "No such file or directory") || strings.Contains(out, "does not exist") {
 		return false, nil
 	}
-	return false, fmt.Errorf("nft: %v: %s", err, clipText(out, 300))
+	return false, nftError(err, out, 300)
 }
 
 func clipText(s string, n int) string {
@@ -197,4 +197,12 @@ func showUserMessage(msg string) {
 	cmd := exec.CommandContext(ctx, wall) // #nosec G204 -- fixed program; the text goes on stdin
 	cmd.Stdin = strings.NewReader("RMMZit: " + msg + "\n")
 	_ = cmd.Run()
+}
+
+// nftError is an error of nft with its output (when it printed any).
+func nftError(err error, out string, max int) error {
+	if out == "" {
+		return fmt.Errorf("nft: %w", err)
+	}
+	return fmt.Errorf("nft: %v: %s", err, clipText(out, max))
 }
