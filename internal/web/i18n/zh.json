@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "已由您最近的登录（15 分钟内）确认；如果更早，请重新登录。",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "验证码错误。请检查手机时间是否正确，然后重新开始设置。",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "此帐户尚未设置双重验证登录。请从受信任的网络登录并在\"我的帐户\"中设置，或联系管理员。",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "您的帐户还没有身份验证器应用。请立即设置，以便在需要验证码的地方（例如受信任网络之外）也能登录。输入密码即可开始。"
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "您的帐户还没有身份验证器应用。请立即设置，以便在需要验证码的地方（例如受信任网络之外）也能登录。输入密码即可开始。",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "已跳过 %d 台隔离的设备（请先解除网络隔离）。所选的其他设备已删除。",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "已跳过 %d 台锁定的设备和 %d 台隔离的设备（请先解锁或解除网络隔离）。所选的其他设备已删除。",
+  "Not in force on the computer: %s": "未在计算机上生效：%s",
+  "Release the network isolation first.": "请先解除网络隔离。"
 }

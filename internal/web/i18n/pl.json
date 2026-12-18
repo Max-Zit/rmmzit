@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Potwierdzone ostatnim logowaniem (w ciągu 15 minut); jeśli było wcześniej, zaloguj się ponownie.",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kod jest błędny. Sprawdź, czy czas w telefonie jest poprawny, i zacznij konfigurację od nowa.",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Logowanie dwuskładnikowe nie jest skonfigurowane dla tego konta. Zaloguj się z zaufanej sieci i skonfiguruj je w sekcji Moje konto albo poproś administratora.",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Twoje konto nie ma jeszcze aplikacji uwierzytelniającej. Skonfiguruj ją teraz, aby móc logować się także tam, gdzie kod jest wymagany (na przykład spoza zaufanych sieci). Aby zacząć, wpisz hasło."
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Twoje konto nie ma jeszcze aplikacji uwierzytelniającej. Skonfiguruj ją teraz, aby móc logować się także tam, gdzie kod jest wymagany (na przykład spoza zaufanych sieci). Aby zacząć, wpisz hasło.",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "Pominięto izolowane urządzenia: %d (najpierw znieś izolację sieciową). Pozostałe wybrane urządzenia zostały usunięte.",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "Pominięto zablokowane urządzenia: %d i izolowane: %d (najpierw je odblokuj lub znieś izolację sieciową). Pozostałe wybrane urządzenia zostały usunięte.",
+  "Not in force on the computer: %s": "Nie działa na komputerze: %s",
+  "Release the network isolation first.": "Najpierw znieś izolację sieciową."
 }

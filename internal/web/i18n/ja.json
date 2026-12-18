@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "最近のサインイン（15 分以内）で確認済みです。それより前の場合はもう一度サインインしてください。",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "コードが正しくありません。電話の時刻が正しいか確認して、設定をやり直してください。",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "このアカウントでは 2 段階サインインが設定されていません。信頼するネットワークからサインインして「マイ アカウント」で設定するか、管理者に依頼してください。",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "このアカウントにはまだ認証アプリがありません。コードが必要な場所（たとえば信頼するネットワークの外）からもサインインできるよう、今すぐ設定してください。開始するにはパスワードを入力します。"
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "このアカウントにはまだ認証アプリがありません。コードが必要な場所（たとえば信頼するネットワークの外）からもサインインできるよう、今すぐ設定してください。開始するにはパスワードを入力します。",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "隔離中のデバイス %d 台をスキップしました（先にネットワーク隔離を解除してください）。選択したほかのデバイスは削除されました。",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "ロック中のデバイス %d 台と隔離中のデバイス %d 台をスキップしました（先にロックを解除するか、ネットワーク隔離を解除してください）。選択したほかのデバイスは削除されました。",
+  "Not in force on the computer: %s": "コンピューター上で有効になっていません: %s",
+  "Release the network isolation first.": "先にネットワーク隔離を解除してください。"
 }

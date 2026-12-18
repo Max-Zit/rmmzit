@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Potvrzeno vaším nedávným přihlášením (do 15 minut); pokud je starší, přihlaste se znovu.",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kód je nesprávný. Zkontrolujte, zda má telefon správný čas, a začněte nastavení znovu.",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Dvoufázové přihlášení není pro tento účet nastaveno. Přihlaste se z důvěryhodné sítě a nastavte ho v sekci Můj účet, nebo se obraťte na správce.",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Váš účet zatím nemá ověřovací aplikaci. Nastavte ji teď, abyste se mohli přihlásit i tam, kde je kód povinný (například mimo důvěryhodné sítě). Pro začátek zadejte heslo."
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Váš účet zatím nemá ověřovací aplikaci. Nastavte ji teď, abyste se mohli přihlásit i tam, kde je kód povinný (například mimo důvěryhodné sítě). Pro začátek zadejte heslo.",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "Přeskočeno izolovaných zařízení: %d (nejprve zrušte síťovou izolaci). Ostatní vybraná zařízení byla odebrána.",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "Přeskočeno zamčených zařízení: %d a izolovaných: %d (nejprve je odemkněte nebo zrušte síťovou izolaci). Ostatní vybraná zařízení byla odebrána.",
+  "Not in force on the computer: %s": "Na počítači neplatí: %s",
+  "Release the network isolation first.": "Nejprve zrušte síťovou izolaci."
 }

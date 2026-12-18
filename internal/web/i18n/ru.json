@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Подтверждено вашим недавним входом (в течение 15 минут); если он был раньше, войдите снова.",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Код неверен. Проверьте, правильно ли установлено время на телефоне, и начните настройку заново.",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Двухфакторный вход для этой учётной записи не настроен. Войдите из доверенной сети и настройте его в разделе «Моя учётная запись» или обратитесь к администратору.",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "У вашей учётной записи ещё нет приложения-аутентификатора. Настройте его сейчас, чтобы входить и там, где код обязателен (например, вне доверенных сетей). Чтобы начать, введите пароль."
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "У вашей учётной записи ещё нет приложения-аутентификатора. Настройте его сейчас, чтобы входить и там, где код обязателен (например, вне доверенных сетей). Чтобы начать, введите пароль.",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "Пропущено изолированных устройств: %d (сначала снимите сетевую изоляцию). Остальные выбранные устройства удалены.",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "Пропущено заблокированных устройств: %d и изолированных: %d (сначала разблокируйте их или снимите сетевую изоляцию). Остальные выбранные устройства удалены.",
+  "Not in force on the computer: %s": "Не действует на компьютере: %s",
+  "Release the network isolation first.": "Сначала снимите сетевую изоляцию."
 }

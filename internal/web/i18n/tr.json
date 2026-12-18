@@ -1942,5 +1942,9 @@
   "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Son girişinizle onaylandı (15 dakika içinde); daha eskiyse yeniden giriş yapın.",
   "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kod yanlış. Telefonunuzun saatinin doğru olduğunu kontrol edin ve kurulumu yeniden başlatın.",
   "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Bu hesap için iki adımlı giriş kurulmamış. Güvenilir bir ağdan giriş yapıp Hesabım altında kurun veya bir yöneticiye başvurun.",
-  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Hesabınızda henüz kimlik doğrulama uygulaması yok. Kodun zorunlu olduğu yerlerden de (örneğin güvenilir ağların dışından) giriş yapabilmek için şimdi kurun. Başlamak için parolanızı girin."
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Hesabınızda henüz kimlik doğrulama uygulaması yok. Kodun zorunlu olduğu yerlerden de (örneğin güvenilir ağların dışından) giriş yapabilmek için şimdi kurun. Başlamak için parolanızı girin.",
+  "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d yalıtılmış cihaz atlandı (önce ağ yalıtımını kaldırın). Seçilen diğer cihazlar kaldırıldı.",
+  "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d kilitli ve %d yalıtılmış cihaz atlandı (önce kilitlerini açın veya ağ yalıtımını kaldırın). Seçilen diğer cihazlar kaldırıldı.",
+  "Not in force on the computer: %s": "Bilgisayarda etkin değil: %s",
+  "Release the network isolation first.": "Önce ağ yalıtımını kaldırın."
 }
