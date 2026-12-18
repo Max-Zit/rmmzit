@@ -298,12 +298,19 @@ func (h *Helper) healthy(ctx context.Context, version string) error {
 	}
 	// Migrations of a large database can take a while before the console
 	// answers.
-	deadline := time.Now().Add(5 * time.Minute)
+	wait := 5 * time.Minute
+	if h.healthWait > 0 {
+		wait = h.healthWait
+	}
+	poll := min(2*time.Second, wait/5)
+	deadline := time.Now().Add(wait)
 	hc := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}}} // #nosec G402 -- the local console, only checked for an answer
 	var last error
 	for time.Now().Before(deadline) {
 		var info ServerInfo
-		if b, err := os.ReadFile(filepath.Join(h.dir(), ServerFile)); err == nil && json.Unmarshal(b, &info) == nil && info.Version == version {
+		// The console user writes server.json: read it with the same care
+		// as a request (no link, no pipe, small).
+		if b, err := readConsoleFile(filepath.Join(h.dir(), ServerFile), ServerFile); err == nil && json.Unmarshal(b, &info) == nil && info.Version == version {
 			_, port, err := net.SplitHostPort(info.MgmtListen)
 			if err == nil {
 				resp, err := hc.Get("https://" + net.JoinHostPort("127.0.0.1", port) + "/login")
@@ -324,7 +331,7 @@ func (h *Helper) healthy(ctx context.Context, version string) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(poll):
 		}
 	}
 	return fmt.Errorf("the console did not come back: %v", last)
