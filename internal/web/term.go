@@ -58,7 +58,7 @@ func (s *Server) handleTermSocket(w http.ResponseWriter, r *http.Request) {
 		stream: make(chan *websocket.Conn, 1), done: make(chan struct{})}
 	s.rd.add(sess)
 	defer func() {
-		s.rd.remove(sess.id)
+		s.rd.end(sess)
 		close(sess.done)
 	}()
 	fail := func(msg string) {
