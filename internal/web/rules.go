@@ -120,6 +120,9 @@ func evaluate(m MonitoringSettings, states []store.MonitorState, now time.Time) 
 			if d.IsolatedAt != nil {
 				msg += " since " + d.IsolatedAt.UTC().Format("2006-01-02 15:04 UTC")
 			}
+			if d.IsolationError != "" {
+				msg += "; " + d.IsolationError
+			}
 			add(AlertIsolated, "", "critical", msg)
 		}
 		if !d.Connected || now.Sub(*d.LastSeen) > 3*time.Minute {

@@ -32,14 +32,15 @@ type Server struct {
 	pkg         packageCache
 	jobs        jobRunner
 	tasks       taskRunner
-	alerts      sync.Mutex     // one alert check at a time
-	notices     restartNotices // restart requests last sent to agents
-	collect     collectors     // network checks and disk health in the background
-	vulns       vulnScanner    // one vulnerability scan at a time
-	monitors    monitorRunner  // one round of monitor checks at a time
-	policies    policyCache    // the policies of the background loops
-	forecast    forecasts      // disk-full forecasts of all devices
-	backups     backupRunner   // one console backup at a time
+	alerts      sync.Mutex      // one alert check at a time
+	notices     restartNotices  // restart requests last sent to agents
+	collect     collectors      // network checks and disk health in the background
+	vulns       vulnScanner     // one vulnerability scan at a time
+	monitors    monitorRunner   // one round of monitor checks at a time
+	policies    policyCache     // the policies of the background loops
+	forecast    forecasts       // disk-full forecasts of all devices
+	backups     backupRunner    // one console backup at a time
+	isoErrs     isolationErrors // isolation errors the agents report
 	log         *slog.Logger
 	tmpl        map[string]*template.Template
 	now         func() time.Time

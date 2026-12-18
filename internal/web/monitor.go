@@ -193,6 +193,7 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		if !ok {
 			r = m
 		}
+		st.IsolationError = s.isoErrs.get(st.ID)
 		c, k := evaluate(r, []store.MonitorState{st}, s.now())
 		conds = append(conds, c...)
 		for id := range k {

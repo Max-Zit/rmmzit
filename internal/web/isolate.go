@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
@@ -41,7 +43,7 @@ func isolateTask(d *store.Device, kind, message string) (string, any, error) {
 		return "Release the network isolation", struct{}{}, nil
 	}
 	message = strings.TrimSpace(message)
-	if len(message) > proto.MaxIsolateMessage {
+	if utf8.RuneCountInString(message) > proto.MaxIsolateMessage {
 		return "", nil, uiErr("The message is longer than 500 characters.")
 	}
 	return "Isolate the computer from the network", proto.Isolate{Message: message}, nil
@@ -79,6 +81,7 @@ func taskRelease(s *Server, ctx context.Context, d *store.Device, t *store.Devic
 		s.taskAudit(ctx, t, d, "device.release", "releasing the network isolation of %q failed: %v", d.Hostname, err)
 		return taskOutcome{}, err
 	}
+	s.isoErrs.set(d.ID, "")
 	if _, err := s.store.SetIsolation(context.WithoutCancel(ctx), d.ID, false, time.Time{}); err != nil {
 		return taskOutcome{}, err
 	}
@@ -88,13 +91,23 @@ func taskRelease(s *Server, ctx context.Context, d *store.Device, t *store.Devic
 
 // agentIsolation records the state an agent reports (nil: an older agent
 // that reports none). A change the console did not make is audited.
+// An isolation the agent reports with an error (recorded on the computer,
+// but its rules are not in force) keeps the device isolated: the alert
+// stays open with the text, and the device page shows it.
 func (s *Server) agentIsolation(ctx context.Context, d *store.Device, iso *proto.Isolation) error {
 	if iso == nil {
 		return nil
 	}
-	changed, err := s.store.SetIsolation(ctx, d.ID, iso.Isolated, iso.Since)
-	if err != nil || !changed {
+	newErr := s.isoErrs.set(d.ID, iso.Error)
+	changed, err := s.store.SetIsolation(ctx, d.ID, iso.Isolated || iso.Error != "", iso.Since)
+	if err != nil {
 		return err
+	}
+	if newErr {
+		_ = s.store.Audit(ctx, "-", "server", "device.isolation", deviceTarget(d), fmt.Sprintf("the agent of %q reports: %s", d.Hostname, iso.Error))
+	}
+	if !changed || iso.Error != "" {
+		return nil
 	}
 	what := "is no longer isolated"
 	if iso.Isolated {
@@ -103,6 +116,39 @@ func (s *Server) agentIsolation(ctx context.Context, d *store.Device, iso *proto
 	_ = s.store.Audit(ctx, "-", "server", "device.isolation", deviceTarget(d), fmt.Sprintf("the agent of %q reports that the computer %s", d.Hostname, what))
 	return nil
 }
+
+// isolationErrors holds the errors agents report with their isolation
+// (device ID → text), until they report without one. After a server
+// restart the next heartbeat brings them back.
+type isolationErrors struct {
+	mu sync.Mutex
+	m  map[int64]string
+}
+
+// set records the error of a device ("": none); it reports a new error.
+func (e *isolationErrors) set(id int64, msg string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	old := e.m[id]
+	if msg == "" {
+		delete(e.m, id)
+	} else if e.m == nil {
+		e.m = map[int64]string{id: msg}
+	} else {
+		e.m[id] = msg
+	}
+	return msg != "" && msg != old
+}
+
+func (e *isolationErrors) get(id int64) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.m[id]
+}
+
+// errDeviceIsolated refuses removing an isolated device: its agent would
+// stay isolated with nobody able to release it.
+var errDeviceIsolated = uiErr("Release the network isolation first.")
 
 // handleIsolate isolates (action=isolate, with an optional message) or
 // releases (action=release) a device from its page.

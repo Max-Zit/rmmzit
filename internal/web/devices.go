@@ -57,6 +57,8 @@ type deviceData struct {
 	Tags    []store.Tag  // of the device
 	AllTags []store.Tag  // to choose from
 	Sites   []store.Site // to move the device into
+	// IsoError: the agent reports the isolation as not in force.
+	IsoError string
 }
 
 func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +67,7 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dd := &deviceData{D: d, Inv: d.Inventory, Online: d.Online(s.now(), onlineWindow) && s.Connected(d.ID), Now: s.now(), Package: s.packages()}
+	dd.IsoError = s.isoErrs.get(d.ID)
 	if userFrom(r).CanWrite() {
 		dd.Sites, _ = s.sitesFor(r.Context(), userFrom(r))
 	}

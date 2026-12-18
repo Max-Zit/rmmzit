@@ -103,12 +103,18 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 
 // removeDevice removes a device; an online agent is asked to uninstall
 // itself first. removing reports that it answered. A locked device stays,
-// and its agent is not asked (store.ErrDeviceLocked).
+// and its agent is not asked (store.ErrDeviceLocked); so does an isolated
+// one (errDeviceIsolated): removed, nobody could release its isolation.
 func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, err error) {
 	if locked, err := s.store.DeviceLocked(r.Context(), d.ID); err != nil {
 		return false, err
 	} else if locked {
 		return false, store.ErrDeviceLocked
+	}
+	if cur, err := s.store.Device(r.Context(), d.ID); err != nil {
+		return false, err
+	} else if cur.Isolated {
+		return false, errDeviceIsolated
 	}
 	// An online agent uninstalls itself first (and gives Windows Update its
 	// own settings back); an offline one is removed by hand.
@@ -132,8 +138,9 @@ func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, 
 }
 
 // bulkRemove removes the chosen devices, eight at a time (each online
-// agent gets up to 15 seconds to answer). Locked devices are skipped.
-func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed, locked int) {
+// agent gets up to 15 seconds to answer). Locked and isolated devices are
+// skipped.
+func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed, locked, isolated int) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
@@ -146,6 +153,8 @@ func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed, loc
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
+			case errors.Is(err, errDeviceIsolated):
+				isolated++
 			case errors.Is(err, store.ErrDeviceLocked):
 				locked++
 			case err != nil:
@@ -156,7 +165,7 @@ func (s *Server) bulkRemove(r *http.Request, devs []*store.Device) (removed, loc
 		}()
 	}
 	wg.Wait()
-	return removed, locked
+	return removed, locked, isolated
 }
 
 // bulkMove moves the chosen devices into one site; locked devices are
