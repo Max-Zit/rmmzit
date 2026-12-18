@@ -103,8 +103,11 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 
 // removeDevice removes a device; an online agent is asked to uninstall
 // itself first. removing reports that it answered. A locked device stays,
-// and its agent is not asked (store.ErrDeviceLocked); so does an isolated
-// one (errDeviceIsolated): removed, nobody could release its isolation.
+// and its agent is not asked (store.ErrDeviceLocked). An isolated device
+// that is online stays too (errDeviceIsolated): its agent would uninstall
+// itself and so lift the isolation. An isolated device that is offline
+// (stolen, broken) can go: if its agent ever connects again, the server no
+// longer knows it and the agent releases the isolation itself.
 func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, err error) {
 	if locked, err := s.store.DeviceLocked(r.Context(), d.ID); err != nil {
 		return false, err
@@ -113,7 +116,7 @@ func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, 
 	}
 	if cur, err := s.store.Device(r.Context(), d.ID); err != nil {
 		return false, err
-	} else if cur.Isolated {
+	} else if cur.Isolated && s.hub.get(d.ID) != nil {
 		return false, errDeviceIsolated
 	}
 	// An online agent uninstalls itself first (and gives Windows Update its

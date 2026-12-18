@@ -201,7 +201,7 @@ func TestIsolation(t *testing.T) {
 		t.Error("isolate offered while isolated")
 	}
 
-	// An isolated device is not removed (nobody could release it then),
+	// An isolated device that is online is not removed (its agent would lift the isolation),
 	// alone or in a bulk removal.
 	if r := admin.post("/devices/" + id + "/delete"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, "Release the network isolation first.") {
 		t.Fatalf("removing an isolated device: %d", r.code)
@@ -290,9 +290,6 @@ func TestIsolationNotInForce(t *testing.T) {
 	if b := admin.get("/devices/" + itoa(d.ID)).body; !strings.Contains(b, "Not in force on the computer: "+why) {
 		t.Error("device page does not show the error")
 	}
-	if r := admin.post("/devices/" + itoa(d.ID) + "/delete"); !strings.Contains(admin.get(r.loc).body, "Release the network isolation first.") {
-		t.Fatal("isolated device removable")
-	}
 
 	// In force again: the text goes, the alert stays.
 	if err := e.srv.AgentIsolationForTest(ctx, dev(), &proto.Isolation{Isolated: true, Since: since}); err != nil {
@@ -305,15 +302,16 @@ func TestIsolationNotInForce(t *testing.T) {
 	if a := alerts(); len(a) != 1 || strings.Contains(a[0].Message, "not in force") {
 		t.Fatalf("alert %+v", a)
 	}
-	// Released: the device can be removed.
-	if err := e.srv.AgentIsolationForTest(ctx, dev(), &proto.Isolation{}); err != nil || dev().Isolated {
-		t.Fatal("release not recorded", err)
+	// Still isolated but offline (no agent connected in this test): it can be
+	// removed; its agent releases itself if it ever connects again.
+	if !dev().Isolated {
+		t.Fatal("not isolated")
 	}
 	if r := admin.post("/devices/" + itoa(d.ID) + "/delete"); r.code != http.StatusSeeOther {
 		t.Fatalf("remove: %d", r.code)
 	}
 	if _, err := e.st.Device(ctx, d.ID); err == nil {
-		t.Error("released device not removed")
+		t.Error("offline isolated device not removed")
 	}
 }
 
