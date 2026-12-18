@@ -74,7 +74,7 @@ func EnsureDir(dir string) error {
 	if err := TrustDir(dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := makeDataDir(dir); err != nil {
 		return err
 	}
 	return ProtectDir(dir)
