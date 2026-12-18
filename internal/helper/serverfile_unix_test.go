@@ -25,7 +25,7 @@ func TestServerFileGuard(t *testing.T) {
 			t.Fatalf("server.json as %s was read", kind)
 		}
 		done := make(chan error, 1)
-		go func() { done <- h.healthy(t.Context(), "0.4.0") }()
+		go func() { done <- h.healthy(t.Context(), "0.4.0", time.Now()) }()
 		select {
 		case err := <-done:
 			if err == nil {

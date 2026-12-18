@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -102,6 +103,8 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		}
 	}
 	h.logf("installing %s", f.Name)
+	// The package may already restart the console: its journal counts from here.
+	installStart := time.Now()
 	// The installation has its own limit: a package script that hangs must
 	// not leave the rollback without time.
 	ictx, icancel := context.WithTimeoutCause(ctx, h.installTimeout(), errInstallTimeout)
@@ -123,7 +126,7 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		_, ierr = h.Run(ictx, "systemctl", "restart", "rmmzit-server")
 	}
 	if ierr == nil {
-		ierr = h.healthy(ctx, req.Version)
+		ierr = h.healthy(ctx, req.Version, installStart)
 	}
 	if ierr == nil {
 		res.Status, res.Message = "done", "RMMZit "+req.Version+" is installed"
@@ -291,8 +294,9 @@ func (h *Helper) prune(dir string) {
 	}
 }
 
-// healthy waits until the console of the new version answers.
-func (h *Helper) healthy(ctx context.Context, version string) error {
+// healthy waits until the console of the new version answers (since: when
+// it was restarted).
+func (h *Helper) healthy(ctx context.Context, version string, since time.Time) error {
 	if h.Healthy != nil {
 		return h.Healthy(ctx)
 	}
@@ -326,7 +330,7 @@ func (h *Helper) healthy(ctx context.Context, version string) error {
 				}
 			}
 		} else {
-			last = errors.New("the new version did not start")
+			last = errNotStarted
 		}
 		select {
 		case <-ctx.Done():
@@ -334,7 +338,63 @@ func (h *Helper) healthy(ctx context.Context, version string) error {
 		case <-time.After(poll):
 		}
 	}
+	if errors.Is(last, errNotStarted) {
+		// Say why: the server's own start error (a refused flag, a broken
+		// configuration) from its journal since the restart.
+		if cause := h.startError(ctx, since); cause != "" {
+			last = fmt.Errorf("%w: %s", errNotStarted, cause)
+		}
+	}
 	return fmt.Errorf("the console did not come back: %v", last)
+}
+
+var errNotStarted = errors.New("the new version did not start")
+
+// startError returns the last error lines the console logged since its
+// restart, as one short line ("" when there are none or journalctl is
+// missing, e.g. in a container).
+func (h *Helper) startError(ctx context.Context, since time.Time) string {
+	jctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	out, err := h.Run(jctx, "journalctl", "-u", "rmmzit-server", "--since", fmt.Sprintf("@%d", since.Unix()), "--no-pager", "-q", "-o", "cat", "-n", "500")
+	if err != nil {
+		return ""
+	}
+	return lastErrors(string(out))
+}
+
+// lastErrors picks the last distinct error lines of a journal ("error:"
+// from the console's start, level=ERROR from its log; else the last few
+// lines), as one line of at most 300 characters.
+func lastErrors(journal string) string {
+	var all, errs []string
+	for _, l := range strings.Split(journal, "\n") {
+		l = strings.Join(strings.FieldsFunc(l, func(r rune) bool { return r < 0x20 || r == 0x7f || r == ' ' }), " ")
+		if l == "" {
+			continue
+		}
+		all = append(all, l)
+		if strings.Contains(l, "error:") || strings.Contains(l, "level=ERROR") {
+			errs = append(errs, l)
+		}
+	}
+	pick := errs
+	if len(pick) == 0 {
+		pick = all
+	}
+	// systemd restarts the console every few seconds: the same error comes
+	// many times. Keep the last two different ones, oldest first.
+	var keep []string
+	for i := len(pick) - 1; i >= 0 && len(keep) < 2; i-- {
+		if !slices.Contains(keep, pick[i]) {
+			keep = append([]string{pick[i]}, keep...)
+		}
+	}
+	s := strings.Join(keep, " | ")
+	if r := []rune(s); len(r) > 300 {
+		s = string(r[:297]) + "..."
+	}
+	return s
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {
