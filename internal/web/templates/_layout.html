@@ -257,4 +257,6 @@
   </form>{{else}}<dl class="facts">{{range .Fields}}<dt>{{.Name}}</dt><dd>{{if .Value}}{{.Value}}{{else}}—{{end}}</dd>{{end}}</dl>{{end}}
 </section>{{end}}{{end}}
 
-{{define "confirmfield"}}{{if eq .User.Source "local"}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{else if .User.TOTPEnabled}}<input name="password" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{end}}{{end}}
+{{define "confirmfield"}}{{if eq .User.Source "local"}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{else if .User.TOTPEnabled}}<input name="password" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{else if eq .User.Source "ldap"}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{else}}{{template "freshnote" .}}{{end}}{{end}}
+{{/* Single sign-on without RMMZit's second factor has nothing to type: a recent sign-in confirms it. */}}
+{{define "freshnote"}}<small class="muted">{{.T "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older."}}</small>{{end}}

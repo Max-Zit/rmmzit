@@ -368,3 +368,72 @@ func TestTwoFactorSelfSetupDirectory(t *testing.T) {
 		t.Fatal("single sign-on account started a setup")
 	}
 }
+
+// Confirming with the own factor without RMMZit's second factor (review
+// finding 2): an LDAP administrator types the directory password, which
+// is checked in the directory; a single sign-on administrator is not
+// asked for a password and confirms with a sign-in of the last 15 minutes.
+func TestStepUpDirectoryWithoutFactor(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	e.srv.SetLDAPForTest(func(u, p string) bool { return u == "ldap.admin" && p == "the AD password" })
+	if err := e.st.SetSetting(ctx, "ldap", map[string]any{"enabled": true, "groups": map[string]any{"default_role": "admin"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetSetting(ctx, "sso", map[string]any{"protocol": "oidc"}); err != nil {
+		t.Fatal(err)
+	}
+	ldapU, err := e.st.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "ldap", Username: "ldap.admin", Role: store.RoleAdmin, AllCustomers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ssoU, err := e.st.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "sso", Username: "sso.admin", Role: store.RoleAdmin, AllCustomers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := func() string {
+		var x struct {
+			Mode string `json:"two_factor"`
+		}
+		_ = e.st.GetSetting(ctx, "security", &x)
+		return x.Mode
+	}
+	set := func(c *client, m, confirm string) resp {
+		return c.post("/settings/security/2fa", "two_factor", m, "two_factor_networks", "", "confirm", confirm)
+	}
+
+	// LDAP: the form asks for the password; any other text is refused.
+	ldap := e.directoryClient(t, ldapU, "192.168.1.32")
+	if b := ldap.get("/settings/security").body; !strings.Contains(b, `type="password" name="confirm"`) {
+		t.Fatal("no password field for an LDAP administrator")
+	}
+	for _, wrong := range []string{"", "anything", "123456"} {
+		if r := set(ldap, "off", wrong); r.code != http.StatusBadRequest || mode() == "off" {
+			t.Fatalf("LDAP with %q: %d %q", wrong, r.code, mode())
+		}
+	}
+	if r := set(ldap, "off", "the AD password"); r.code != http.StatusSeeOther || mode() != "off" {
+		t.Fatalf("LDAP with the directory password: %d %s", r.code, r.body)
+	}
+	// The other confirmations (here a backup passphrase) too.
+	if r := ldap.post("/settings/backup", "hour", "3", "keep", "7", "passphrase", "a long passphrase 1", "passphrase2", "a long passphrase 1", "confirm", "anything"); !strings.Contains(r.loc+ldap.get(r.loc).body, "The password or code is wrong") {
+		t.Fatalf("backup passphrase with a wrong LDAP password: %d %s", r.code, r.loc)
+	}
+
+	// Single sign-on: nothing to type, a note instead; within 15 minutes of
+	// the sign-in it works, later it asks for a new sign-in.
+	sso := e.directoryClient(t, ssoU, "192.168.1.31")
+	b := sso.get("/settings/security").body
+	if strings.Contains(b, `name="confirm"`) || !strings.Contains(b, "Confirmed by your recent sign-in") {
+		t.Fatal("single sign-on: password asked or note missing")
+	}
+	if r := set(sso, "required", ""); r.code != http.StatusSeeOther || mode() != "required" {
+		t.Fatalf("fresh single sign-on: %d %s", r.code, r.body)
+	}
+	e.advance(16 * time.Minute)
+	sso.get("/account") // keep the session active
+	if r := set(sso, "off", "whatever"); r.code != http.StatusBadRequest || !strings.Contains(r.body, "sign in again") || mode() != "required" {
+		t.Fatalf("old single sign-on: %d %q", r.code, mode())
+	}
+}
