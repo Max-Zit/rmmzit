@@ -2,12 +2,13 @@
 <p class="lead">REST API pozwala skryptom i innym narzędziom odczytywać urządzenia, alerty i zadania oraz uruchamiać pracę na urządzeniach, z tymi samymi uprawnieniami co w konsoli.</p>
 
 <h2 id="tokens">Tokeny</h2>
-<p>Token tworzy się w <a href="/account#tokens">Moje konto → Tokeny API</a>: nazwa, rola nie wyższa niż Twoja (tylko odczyt, technik lub administrator) i okres ważności. Token jest pokazywany tylko raz; przechowuj go jak hasło. Działa w Twoim imieniu, z Twoimi klientami. Wysyłaj go w każdym żądaniu jako <code>Authorization: Bearer czt_…</code> na adres konsoli (port 8443), który przyjmuje połączenia tylko z dozwolonych sieci. Pliki cookie sesji przeglądarki nie działają w API. Usunięcie tokenu na stronie konta natychmiast kończy jego dostęp. Utworzenie tokenu wymaga kodu z aplikacji uwierzytelniającej. Administrator widzi tokeny użytkownika na jego stronie i może je odwołać; nowe hasło ustawione przez administratora i zresetowanie logowania dwuskładnikowego kończą wszystkie tokeny użytkownika.</p>
+<p>Token tworzy się w <a href="/account#tokens">Moje konto → Tokeny API</a>: nazwa, rola nie wyższa niż Twoja (tylko odczyt, technik lub administrator) i okres ważności. Token jest pokazywany tylko raz; przechowuj go jak hasło. Działa w Twoim imieniu, z Twoimi klientami. Wysyłaj go w każdym żądaniu jako <code>Authorization: Bearer czt_…</code> na adres konsoli (port 8443), który przyjmuje połączenia tylko z dozwolonych sieci. Pliki cookie sesji przeglądarki nie działają w API. Usunięcie tokenu na stronie konta natychmiast kończy jego dostęp. Utworzenie tokenu wymaga kodu z aplikacji uwierzytelniającej. Jeśli nie masz aplikacji uwierzytelniającej, bo logowanie dwuskładnikowe nie jest wymagane, prosi o Twoje hasło. Administrator widzi tokeny użytkownika na jego stronie i może je odwołać; nowe hasło ustawione przez administratora i zresetowanie logowania dwuskładnikowego kończą wszystkie tokeny użytkownika.</p>
 <p>Konta z Active Directory / LDAP lub logowania jednokrotnego mogą utworzyć token tylko w ciągu 15 minut od zalogowania. Gdy ta metoda logowania jest wyłączona w ustawieniach, ich sesje i tokeny nie działają; działają znowu po jej ponownym włączeniu. Tokeny osób odchodzących unieważnij w sekcji <a href="/users">Użytkownicy</a>. Ich tokeny są ważne najwyżej 90 dni.</p>
 
 <h2 id="calls">Wywołania</h2>
 <table>
   <tr><th>Wywołanie</th><th>Co robi</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, wersja, wersja API i opcjonalne funkcje tego serwera (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); działa bez tokenu, a z tokenem pokazuje też <code>instance_id</code> serwera oraz nazwę, rolę i koniec ważności tokenu</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>w czyim imieniu działa token, jego rola i klienci</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>klienci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokalizacje klienta</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>uruchomienie zadania na urządzeniu (technik)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>jedno zadanie, aby śledzić je do końca</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>zatrzymanie trwającego lub anulowanie oczekującego zadania (technik)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>wynik uruchomienia skryptu (technik): kod wyjścia, czas trwania, dane wyjściowe (najwyżej 1 MiB) i błąd, bez samego skryptu; zadanie skryptu po wykonaniu zawiera swój <code>run_id</code>; każdy odczyt trafia do dziennika aktywności</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>otwarte alerty (state=all także rozwiązane)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>pakiety z biblioteki oprogramowania (technik)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>instalacja pakietu z biblioteki na urządzeniach jako zadanie (technik)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> i <code>release</code> odcinają komputer od sieci i przywracają mu dostęp (zobacz <a href="/docs/devices#isolate">Izolowanie komputera</a>); urządzenia w odpowiedziach zawierają <code>isolated</code> (true lub false) oraz, w czasie izolacji, <code>isolated_at</code>. Z nagłówkiem <code>Idempotency-Key</code> (1–200 znaków) przy <code>POST …/tasks</code> i <code>POST /api/v1/software/{id}/install</code> powtórzone żądanie z tym samym kluczem od tego samego tokenu w ciągu 24 godzin dostaje ponownie pierwszą odpowiedź (z nagłówkiem <code>Idempotent-Replayed: true</code>) zamiast uruchamiać drugie zadanie.</p>
 
 <h2 id="examples">Przykłady</h2>
 <p>Skrypt PowerShell na urządzeniu 9, a potem jego wynik:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Błędy</h2>
-<p>Błędy przychodzą jako JSON <code>{"error": "…"}</code> ze statusem HTTP: 400 dla nieprawidłowego żądania, 401 dla brakującego, błędnego lub wygasłego tokenu, 403, gdy rola tokenu nie pozwala na wywołanie, 404 dla czegoś, co nie istnieje lub czego token nie może widzieć, 409, gdy zadanie już się zakończyło lub urządzenie jest zablokowane (zobacz <a href="/docs/devices#lock">Blokowanie urządzenia</a>), 429 po zbyt wielu nieudanych logowaniach z adresu. Każda zmiana przez API trafia do dziennika aktywności z nazwą tokenu.</p>
+<p>Błędy przychodzą jako JSON <code>{"error": "…"}</code> ze statusem HTTP: 400 dla nieprawidłowego żądania (także znaku NUL w wartości), 401 dla brakującego, błędnego lub wygasłego tokenu, 403, gdy rola tokenu nie pozwala na wywołanie, 404 dla czegoś, co nie istnieje lub czego token nie może widzieć, 409, gdy zadanie już się zakończyło lub urządzenie jest zablokowane (zobacz <a href="/docs/devices#lock">Blokowanie urządzenia</a>) lub żądanie z tym samym Idempotency-Key jeszcze trwa, 422, gdy Idempotency-Key został już użyty dla innego żądania, 429 po zbyt wielu nieudanych logowaniach z adresu. Każda zmiana przez API trafia do dziennika aktywności z nazwą tokenu.</p>

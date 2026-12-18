@@ -2,12 +2,13 @@
 <p class="lead">REST API 让脚本和其他工具可以读取设备、警报和任务，并在设备上启动工作，权限与控制台相同。</p>
 
 <h2 id="tokens">令牌</h2>
-<p>在<a href="/account#tokens">我的帐户 → API 令牌</a>中创建令牌：名称、不高于您的角色（只读、技术人员或管理员）以及有效期。令牌只显示一次；请像密码一样保存。它以您的身份（使用您的客户）操作。每次请求都以 <code>Authorization: Bearer czt_…</code> 的形式发送到控制台地址（端口 8443），该地址只接受来自允许网络的连接。浏览器的会话 Cookie 对 API 无效。在帐户页面删除令牌会立即终止其访问。 创建令牌需要身份验证应用中的代码。管理员可在用户页面查看并吊销该用户的令牌；管理员设置新密码或重置双重登录都会终止该用户的所有令牌。</p>
+<p>在<a href="/account#tokens">我的帐户 → API 令牌</a>中创建令牌：名称、不高于您的角色（只读、技术人员或管理员）以及有效期。令牌只显示一次；请像密码一样保存。它以您的身份（使用您的客户）操作。每次请求都以 <code>Authorization: Bearer czt_…</code> 的形式发送到控制台地址（端口 8443），该地址只接受来自允许网络的连接。浏览器的会话 Cookie 对 API 无效。在帐户页面删除令牌会立即终止其访问。 创建令牌需要身份验证应用中的代码。如果因为不要求双重验证登录而没有身份验证应用，则会要求输入您的密码。管理员可在用户页面查看并吊销该用户的令牌；管理员设置新密码或重置双重登录都会终止该用户的所有令牌。</p>
 <p>Active Directory / LDAP 或单点登录账户只能在登录后 15 分钟内创建令牌。当该登录方式在设置中关闭时，这些账户的会话和令牌不起作用；重新打开后会恢复。请在<a href="/users">用户</a>下撤销离职人员的令牌。 这些令牌的有效期最长为 90 天。</p>
 
 <h2 id="calls">调用</h2>
 <table>
   <tr><th>调用</th><th>作用</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>令牌以谁的身份操作、其角色和客户</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>客户</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>客户的站点</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>在设备上启动任务（技术人员）</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>单个任务，用于跟踪直到结束</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>停止运行中的任务或取消等待中的任务（技术人员）</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>脚本运行的结果（技术人员）：退出代码、持续时间、输出（最多 1 MiB）和错误，不包括脚本本身；脚本任务运行后会带有其 <code>run_id</code>；每次读取都会写入审计日志</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>未解决的警报（state=all 也包括已解决的）</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>软件库中的软件包（技术人员）</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>以任务方式将库中的软件包安装到设备（技术人员）</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> 和 <code>release</code> 将计算机与网络断开并重新接回（请参阅<a href="/docs/devices#isolate">隔离计算机</a>）；响应中的设备带有 <code>isolated</code>（true 或 false），隔离期间还带有 <code>isolated_at</code>。在 <code>POST …/tasks</code> 和 <code>POST /api/v1/software/{id}/install</code> 上使用标头 <code>Idempotency-Key</code>（1–200 个字符）时，同一令牌在 24 小时内用相同密钥重复发送的请求会再次得到第一次的响应（带有标头 <code>Idempotent-Replayed: true</code>），而不会启动第二个任务。</p>
 
 <h2 id="examples">示例</h2>
 <p>在设备 9 上运行 PowerShell 脚本，然后查看结果：</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">错误</h2>
-<p>错误以 JSON <code>{"error": "…"}</code> 和 HTTP 状态返回：400 表示请求错误，401 表示令牌缺失、错误或已过期，403 表示令牌的角色不允许此调用，404 表示对象不存在或令牌无权查看，409 表示任务已结束或设备已锁定（请参阅<a href="/docs/devices#lock">锁定设备</a>），429 表示该地址登录失败次数过多。通过 API 进行的每项更改都会连同令牌名称记录到审核日志中。</p>
+<p>错误以 JSON <code>{"error": "…"}</code> 和 HTTP 状态返回：400 表示请求错误（包括值中含有 NUL 字符），401 表示令牌缺失、错误或已过期，403 表示令牌的角色不允许此调用，404 表示对象不存在或令牌无权查看，409 表示任务已结束或设备已锁定（请参阅<a href="/docs/devices#lock">锁定设备</a>），或者具有相同 Idempotency-Key 的请求仍在运行，422 表示 Idempotency-Key 已用于另一个请求，429 表示该地址登录失败次数过多。通过 API 进行的每项更改都会连同令牌名称记录到审核日志中。</p>

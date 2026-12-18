@@ -2,12 +2,13 @@
 <p class="lead">REST API, betiklerin ve diğer araçların cihazları, uyarıları ve görevleri okumasını ve cihazlarda iş başlatmasını konsoldakiyle aynı haklarla sağlar.</p>
 
 <h2 id="tokens">Belirteçler</h2>
-<p>Belirteci <a href="/account#tokens">Hesabım → API belirteçleri</a> altında oluşturun: bir ad, sizinkinden yüksek olmayan bir rol (salt okunur, teknisyen veya yönetici) ve ne kadar geçerli olacağı. Belirteç bir kez gösterilir; onu bir parola gibi saklayın. Sizin adınıza, müşterilerinizle çalışır. Her istekte <code>Authorization: Bearer czt_…</code> olarak, yalnızca izin verilen ağlardan bağlantı kabul eden konsol adresine (bağlantı noktası 8443) gönderin. Tarayıcının oturum çerezleri API'de çalışmaz. Belirteci hesap sayfasında silmek erişimini hemen sona erdirir. Belirteç oluşturmak kimlik doğrulama uygulamanızdan bir kod ister. Bir yönetici, kullanıcının belirteçlerini kullanıcının sayfasında görür ve iptal edebilir; yöneticinin belirlediği yeni parola ve iki aşamalı oturum açmanın sıfırlanması kullanıcının tüm belirteçlerini sonlandırır.</p>
+<p>Belirteci <a href="/account#tokens">Hesabım → API belirteçleri</a> altında oluşturun: bir ad, sizinkinden yüksek olmayan bir rol (salt okunur, teknisyen veya yönetici) ve ne kadar geçerli olacağı. Belirteç bir kez gösterilir; onu bir parola gibi saklayın. Sizin adınıza, müşterilerinizle çalışır. Her istekte <code>Authorization: Bearer czt_…</code> olarak, yalnızca izin verilen ağlardan bağlantı kabul eden konsol adresine (bağlantı noktası 8443) gönderin. Tarayıcının oturum çerezleri API'de çalışmaz. Belirteci hesap sayfasında silmek erişimini hemen sona erdirir. Belirteç oluşturmak kimlik doğrulama uygulamanızdan bir kod ister. İki adımlı giriş zorunlu olmadığı için kimlik doğrulama uygulamanız yoksa parolanızı ister. Bir yönetici, kullanıcının belirteçlerini kullanıcının sayfasında görür ve iptal edebilir; yöneticinin belirlediği yeni parola ve iki aşamalı oturum açmanın sıfırlanması kullanıcının tüm belirteçlerini sonlandırır.</p>
 <p>Active Directory / LDAP veya çoklu oturum açma hesapları yalnızca oturum açtıktan sonraki 15 dakika içinde belirteç oluşturabilir. Bu oturum açma yöntemi ayarlarda kapalıyken oturumları ve belirteçleri çalışmaz; yeniden açıldığında tekrar çalışır. Ayrılan kişilerin belirteçlerini <a href="/users">Kullanıcılar</a> altında iptal edin. Belirteçleri en fazla 90 gün geçerlidir.</p>
 
 <h2 id="calls">Çağrılar</h2>
 <table>
   <tr><th>Çağrı</th><th>Ne yapar</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>belirtecin kimin adına çalıştığı, rolü ve müşterileri</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>müşteriler</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>bir müşterinin konumları</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>bir cihazda görev başlatma (teknisyen)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>bitene kadar izlemek için tek bir görev</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>çalışan bir görevi durdurma veya bekleyen bir görevi iptal etme (teknisyen)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>bir betik çalıştırmasının sonucu (teknisyen): çıkış kodu, süre, çıktı (en fazla 1 MiB) ve hata, betiğin kendisi değil; bir betik görevi çalıştıktan sonra <code>run_id</code> değerini taşır; her okuma denetim günlüğüne yazılır</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>açık uyarılar (state=all çözülenleri de)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>yazılım kitaplığı paketleri (teknisyen)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>bir kitaplık paketini görev olarak cihazlara yükleme (teknisyen)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> ve <code>release</code> bir bilgisayarı ağdan keser ve yeniden bağlar (bkz. <a href="/docs/devices#isolate">Bir bilgisayarı yalıtma</a>); yanıtlardaki cihazlar <code>isolated</code> (true veya false) ve yalıtılmış oldukları sürece <code>isolated_at</code> taşır. <code>POST …/tasks</code> ve <code>POST /api/v1/software/{id}/install</code> üzerinde <code>Idempotency-Key</code> başlığıyla (1–200 karakter), aynı belirteçten 24 saat içinde aynı anahtarla tekrarlanan bir istek ikinci bir görev başlatmak yerine ilk yanıtı yeniden alır (<code>Idempotent-Replayed: true</code> başlığıyla).</p>
 
 <h2 id="examples">Örnekler</h2>
 <p>9 numaralı cihazda bir PowerShell betiği ve ardından sonucu:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Hatalar</h2>
-<p>Hatalar HTTP durumuyla birlikte JSON <code>{"error": "…"}</code> olarak gelir: hatalı istek için 400, eksik, yanlış veya süresi dolmuş belirteç için 401, belirtecin rolü çağrıya izin vermediğinde 403, var olmayan veya belirtecin göremeyeceği bir şey için 404, görev zaten bittiğinde veya cihaz kilitliyken 409 (bkz. <a href="/docs/devices#lock">Bir cihazı kilitleme</a>), adresten çok fazla başarısız oturum açma denemesinden sonra 429. API üzerinden yapılan her değişiklik, belirtecin adıyla etkinlik günlüğüne kaydedilir.</p>
+<p>Hatalar HTTP durumuyla birlikte JSON <code>{"error": "…"}</code> olarak gelir: hatalı istek için (bir değerdeki NUL karakteri de dahil) 400, eksik, yanlış veya süresi dolmuş belirteç için 401, belirtecin rolü çağrıya izin vermediğinde 403, var olmayan veya belirtecin göremeyeceği bir şey için 404, görev zaten bittiğinde, cihaz kilitliyken (bkz. <a href="/docs/devices#lock">Bir cihazı kilitleme</a>) veya aynı Idempotency-Key ile bir istek hâlâ çalışırken 409, bir Idempotency-Key başka bir istek için zaten kullanıldığında 422, adresten çok fazla başarısız oturum açma denemesinden sonra 429. API üzerinden yapılan her değişiklik, belirtecin adıyla etkinlik günlüğüne kaydedilir.</p>

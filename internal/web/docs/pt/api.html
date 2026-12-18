@@ -2,12 +2,13 @@
 <p class="lead">A API REST permite que scripts e outras ferramentas leiam dispositivos, alertas e tarefas e iniciem trabalho nos dispositivos, com os mesmos direitos do console.</p>
 
 <h2 id="tokens">Tokens</h2>
-<p>Crie um token em <a href="/account#tokens">Minha conta → Tokens de API</a>: um nome, uma função não superior à sua (somente leitura, técnico ou administrador) e por quanto tempo vale. O token é mostrado uma única vez; guarde-o como uma senha. Ele age como você, com seus clientes. Envie-o em cada requisição como <code>Authorization: Bearer czt_…</code> para o endereço do console (porta 8443), que só aceita conexões das redes permitidas. Os cookies de sessão do navegador não funcionam na API. Excluir o token na página da conta encerra o acesso dele na hora. Criar um token pede um código da sua aplicação de autenticação. Um administrador vê os tokens de um utilizador na página dele e pode revogá-los; uma nova palavra-passe definida por um administrador e a reposição do início de sessão de dois fatores terminam todos os tokens do utilizador.</p>
+<p>Crie um token em <a href="/account#tokens">Minha conta → Tokens de API</a>: um nome, uma função não superior à sua (somente leitura, técnico ou administrador) e por quanto tempo vale. O token é mostrado uma única vez; guarde-o como uma senha. Ele age como você, com seus clientes. Envie-o em cada requisição como <code>Authorization: Bearer czt_…</code> para o endereço do console (porta 8443), que só aceita conexões das redes permitidas. Os cookies de sessão do navegador não funcionam na API. Excluir o token na página da conta encerra o acesso dele na hora. Criar um token pede um código da sua aplicação de autenticação. Se você não tem uma aplicação de autenticação porque o início de sessão de dois fatores não é obrigatório, ele pede a sua senha. Um administrador vê os tokens de um utilizador na página dele e pode revogá-los; uma nova palavra-passe definida por um administrador e a reposição do início de sessão de dois fatores terminam todos os tokens do utilizador.</p>
 <p>As contas do Active Directory / LDAP ou de início de sessão único só podem criar um token nos 15 minutos seguintes ao início de sessão. Enquanto esse método de início de sessão estiver desativado nas definições, as suas sessões e tokens não funcionam; voltam a funcionar quando for reativado. Revogue os tokens de quem sai em <a href="/users">Utilizadores</a>. Os seus tokens são válidos no máximo 90 dias.</p>
 
 <h2 id="calls">Chamadas</h2>
 <table>
   <tr><th>Chamada</th><th>O que faz</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produto, versão, versão da API e as funcionalidades opcionais deste servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funciona sem token e, com um token, mostra também o <code>instance_id</code> do servidor e o nome, a função e o fim da validade do token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>como quem o token age, sua função e seus clientes</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clientes</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locais de um cliente</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>iniciar uma tarefa em um dispositivo (técnico)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>uma tarefa, para acompanhá-la até o fim</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>interromper uma tarefa em andamento ou cancelar uma aguardando (técnico)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>o resultado de uma execução de script (técnico): código de saída, duração, saída (no máximo 1 MiB) e erro, não o script em si; uma tarefa de script traz o seu <code>run_id</code> depois de executada; cada leitura fica no registro de atividades</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>alertas abertos (state=all também os resolvidos)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>pacotes da biblioteca de software (técnico)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>instalar um pacote da biblioteca em dispositivos, como uma tarefa (técnico)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> e <code>release</code> isolam um computador da rede e voltam a ligá-lo (veja <a href="/docs/devices#isolate">Isolar um computador</a>); os dispositivos nas respostas trazem <code>isolated</code> (true ou false) e, enquanto isolados, <code>isolated_at</code>. Com o cabeçalho <code>Idempotency-Key</code> (1–200 caracteres) em <code>POST …/tasks</code> e <code>POST /api/v1/software/{id}/install</code>, uma requisição repetida com a mesma chave do mesmo token dentro de 24 horas recebe de novo a primeira resposta (com o cabeçalho <code>Idempotent-Replayed: true</code>) em vez de iniciar uma segunda tarefa.</p>
 
 <h2 id="examples">Exemplos</h2>
 <p>Um script do PowerShell no dispositivo 9 e depois o resultado:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Erros</h2>
-<p>Os erros chegam como JSON <code>{"error": "…"}</code> com o status HTTP: 400 para uma requisição inválida, 401 para um token ausente, errado ou expirado, 403 quando a função do token não permite a chamada, 404 para algo que não existe ou que o token não pode ver, 409 quando uma tarefa já terminou ou o dispositivo está bloqueado (veja <a href="/docs/devices#lock">Bloquear um dispositivo</a>), 429 depois de muitas entradas com falha a partir do endereço. Cada alteração pela API fica no registro de atividades com o nome do token.</p>
+<p>Os erros chegam como JSON <code>{"error": "…"}</code> com o status HTTP: 400 para uma requisição inválida (também um caractere NUL num valor), 401 para um token ausente, errado ou expirado, 403 quando a função do token não permite a chamada, 404 para algo que não existe ou que o token não pode ver, 409 quando uma tarefa já terminou ou o dispositivo está bloqueado (veja <a href="/docs/devices#lock">Bloquear um dispositivo</a>) ou uma requisição com a mesma Idempotency-Key ainda está em andamento, 422 quando uma Idempotency-Key já foi usada para outra requisição, 429 depois de muitas entradas com falha a partir do endereço. Cada alteração pela API fica no registro de atividades com o nome do token.</p>

@@ -2,12 +2,13 @@
 <p class="lead">Mit der REST-API lesen Skripte und andere Werkzeuge Geräte, Alarme und Aufgaben und starten Arbeiten auf Geräten, mit denselben Rechten wie in der Konsole.</p>
 
 <h2 id="tokens">Tokens</h2>
-<p>Erstellen Sie ein Token unter <a href="/account#tokens">Mein Konto → API-Tokens</a>: einen Namen, eine Rolle, die nicht höher als Ihre ist (nur lesen, Techniker oder Administrator), und wie lange es gilt. Das Token wird einmal angezeigt; bewahren Sie es wie ein Kennwort auf. Es handelt als Sie, mit Ihren Kunden. Senden Sie es in jeder Anfrage als <code>Authorization: Bearer czt_…</code> an die Konsolenadresse (Port 8443), die nur Verbindungen aus den erlaubten Netzen annimmt. Sitzungscookies des Browsers funktionieren bei der API nicht. Das Token auf der Kontoseite zu löschen, beendet seinen Zugriff sofort. Das Erstellen eines Tokens verlangt einen Code aus Ihrer Authenticator-App. Ein Administrator sieht die Token eines Benutzers auf dessen Seite und kann sie widerrufen; ein vom Administrator gesetztes neues Passwort und das Zurücksetzen der Zwei-Faktor-Anmeldung beenden alle Token des Benutzers.</p>
+<p>Erstellen Sie ein Token unter <a href="/account#tokens">Mein Konto → API-Tokens</a>: einen Namen, eine Rolle, die nicht höher als Ihre ist (nur lesen, Techniker oder Administrator), und wie lange es gilt. Das Token wird einmal angezeigt; bewahren Sie es wie ein Kennwort auf. Es handelt als Sie, mit Ihren Kunden. Senden Sie es in jeder Anfrage als <code>Authorization: Bearer czt_…</code> an die Konsolenadresse (Port 8443), die nur Verbindungen aus den erlaubten Netzen annimmt. Sitzungscookies des Browsers funktionieren bei der API nicht. Das Token auf der Kontoseite zu löschen, beendet seinen Zugriff sofort. Das Erstellen eines Tokens verlangt einen Code aus Ihrer Authenticator-App. Haben Sie keine Authenticator-App, weil die Zwei-Faktor-Anmeldung nicht erforderlich ist, verlangt es Ihr Kennwort. Ein Administrator sieht die Token eines Benutzers auf dessen Seite und kann sie widerrufen; ein vom Administrator gesetztes neues Passwort und das Zurücksetzen der Zwei-Faktor-Anmeldung beenden alle Token des Benutzers.</p>
 <p>Konten aus Active Directory / LDAP oder Single Sign-on können ein Token nur innerhalb von 15 Minuten nach der Anmeldung erstellen. Solange diese Anmeldemethode in den Einstellungen ausgeschaltet ist, funktionieren ihre Sitzungen und Tokens nicht; nach dem Wiedereinschalten funktionieren sie wieder. Widerrufen Sie die Tokens ausscheidender Personen unter <a href="/users">Benutzer</a>. Ihre Tokens gelten höchstens 90 Tage.</p>
 
 <h2 id="calls">Aufrufe</h2>
 <table>
   <tr><th>Aufruf</th><th>Was er tut</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>Produkt, Version, API-Version und die optionalen Funktionen dieses Servers (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funktioniert ohne Token und zeigt mit einem Token auch die <code>instance_id</code> des Servers sowie Name, Rolle und Ablauf des Tokens</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>als wer das Token handelt, seine Rolle und Kunden</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>Kunden</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>Standorte eines Kunden</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>eine Aufgabe auf einem Gerät starten (Techniker)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>eine Aufgabe, um sie bis zum Ende zu verfolgen</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>eine laufende Aufgabe anhalten oder eine wartende abbrechen (Techniker)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>das Ergebnis eines Skriptlaufs (Techniker): Exit-Code, Dauer, Ausgabe (höchstens 1 MiB) und Fehler, nicht das Skript selbst; eine Skriptaufgabe trägt ihre <code>run_id</code>, sobald sie gelaufen ist; jeder Abruf wird im Aktivitätsprotokoll festgehalten</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>offene Alarme (state=all auch behobene)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>Pakete der Softwarebibliothek (Techniker)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>ein Bibliothekspaket als Auftrag auf Geräten installieren (Techniker)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> und <code>release</code> trennen einen Computer vom Netzwerk und lassen ihn wieder zu (siehe <a href="/docs/devices#isolate">Einen Computer isolieren</a>); Geräte in den Antworten tragen <code>isolated</code> (true oder false) und, solange sie isoliert sind, <code>isolated_at</code>. Mit dem Header <code>Idempotency-Key</code> (1–200 Zeichen) bei <code>POST …/tasks</code> und <code>POST /api/v1/software/{id}/install</code> erhält eine wiederholte Anfrage mit demselben Schlüssel vom selben Token innerhalb von 24 Stunden erneut die erste Antwort (mit dem Header <code>Idempotent-Replayed: true</code>), statt eine zweite Aufgabe zu starten.</p>
 
 <h2 id="examples">Beispiele</h2>
 <p>Ein PowerShell-Skript auf Gerät 9, dann sein Ergebnis:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Fehler</h2>
-<p>Fehler kommen als JSON <code>{"error": "…"}</code> mit dem HTTP-Status: 400 für eine fehlerhafte Anfrage, 401 für ein fehlendes, falsches oder abgelaufenes Token, 403, wenn die Rolle des Tokens den Aufruf nicht erlaubt, 404 für etwas, das nicht existiert oder das das Token nicht sehen darf, 409, wenn eine Aufgabe bereits beendet ist oder das Gerät gesperrt ist (siehe <a href="/docs/devices#lock">Ein Gerät sperren</a>), 429 nach zu vielen fehlgeschlagenen Anmeldungen von der Adresse. Jede Änderung über die API wird mit dem Namen des Tokens im Aktivitätsprotokoll festgehalten.</p>
+<p>Fehler kommen als JSON <code>{"error": "…"}</code> mit dem HTTP-Status: 400 für eine fehlerhafte Anfrage (auch ein NUL-Zeichen in einem Wert), 401 für ein fehlendes, falsches oder abgelaufenes Token, 403, wenn die Rolle des Tokens den Aufruf nicht erlaubt, 404 für etwas, das nicht existiert oder das das Token nicht sehen darf, 409, wenn eine Aufgabe bereits beendet ist oder das Gerät gesperrt ist (siehe <a href="/docs/devices#lock">Ein Gerät sperren</a>) oder eine Anfrage mit demselben Idempotency-Key noch läuft, 422, wenn ein Idempotency-Key bereits für eine andere Anfrage verwendet wurde, 429 nach zu vielen fehlgeschlagenen Anmeldungen von der Adresse. Jede Änderung über die API wird mit dem Namen des Tokens im Aktivitätsprotokoll festgehalten.</p>

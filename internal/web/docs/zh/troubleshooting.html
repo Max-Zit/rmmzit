@@ -40,6 +40,7 @@
 <h2 id="server-update">服务器更新失败</h2>
 <p>更新前，服务器会备份其数据库和程序；如果新版本无法启动，它会回到旧版本，并在 <a href="/settings/version">设置 → RMMZit 更新</a> 中显示原因。请在 <a href="/settings/diagnostics">设置 → 诊断</a> 中查看助手的日志，或在服务器上运行：<code>journalctl -u rmmzit-server -u rmmzit-helper --since today</code>。</p>
 <ul>
+  <li>如果新版本无法启动，消息末尾会显示服务器自身的启动错误，例如它不再接受的启动选项：请更正后再次更新。<code>install.sh</code> 会输出相同的行。自 0.24 起，开发选项 <code>--dev-no-2fa</code> 在生产数据库上不再使服务器停止；它会被忽略，双重验证登录在<a href="/settings/security">设置 → 登录与安全</a>中设置。</li>
   <li>安装软件包最多可用 15 分钟；超过时会被停止，并恢复旧版本。</li>
   <li>从 0.19 或更早版本更新到 0.20–0.22、且管理员账户从未更改初始密码的设备（appliance）可能会在安装中途停住 30 分钟，并停留在更新了一半的状态：控制台会继续运行旧版本，之后的每次更新都会失败并显示 <i>dpkg was interrupted</i>。只需修复一次：重启该设备，在设备自身的屏幕上以 <code>rzadmin</code> 登录（使用那里显示的初始密码；之后您会设置自己的密码），在菜单中选择 <b>8 Command line</b>，运行 <code>sudo dpkg --configure -a</code>，然后在 <a href="/settings/version">设置 → RMMZit 更新</a> 中安装最新版本。</li>
 </ul>

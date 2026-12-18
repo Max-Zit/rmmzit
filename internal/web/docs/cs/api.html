@@ -2,12 +2,13 @@
 <p class="lead">REST API umožňuje skriptům a dalším nástrojům číst zařízení, upozornění a úlohy a spouštět práci na zařízeních, se stejnými právy jako v konzoli.</p>
 
 <h2 id="tokens">Tokeny</h2>
-<p>Token vytvoříte v <a href="/account#tokens">Můj účet → Tokeny API</a>: název, roli, která není vyšší než vaše (jen čtení, technik nebo správce), a dobu platnosti. Token se zobrazí jen jednou; uchovávejte ho jako heslo. Jedná vaším jménem, s vašimi zákazníky. Posílejte ho v každém požadavku jako <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), která přijímá spojení jen z povolených sítí. Soubory cookie relace prohlížeče na API nefungují. Odstraněním tokenu na stránce účtu jeho přístup okamžitě skončí. Vytvoření tokenu vyžaduje kód z ověřovací aplikace. Správce vidí tokeny uživatele na jeho stránce a může je odvolat; nové heslo nastavené správcem a obnovení dvoufázového přihlášení ukončí všechny tokeny uživatele.</p>
+<p>Token vytvoříte v <a href="/account#tokens">Můj účet → Tokeny API</a>: název, roli, která není vyšší než vaše (jen čtení, technik nebo správce), a dobu platnosti. Token se zobrazí jen jednou; uchovávejte ho jako heslo. Jedná vaším jménem, s vašimi zákazníky. Posílejte ho v každém požadavku jako <code>Authorization: Bearer czt_…</code> na adresu konzole (port 8443), která přijímá spojení jen z povolených sítí. Soubory cookie relace prohlížeče na API nefungují. Odstraněním tokenu na stránce účtu jeho přístup okamžitě skončí. Vytvoření tokenu vyžaduje kód z ověřovací aplikace. Pokud ověřovací aplikaci nemáte, protože dvoufázové přihlášení není povinné, vyžádá si vaše heslo. Správce vidí tokeny uživatele na jeho stránce a může je odvolat; nové heslo nastavené správcem a obnovení dvoufázového přihlášení ukončí všechny tokeny uživatele.</p>
 <p>Účty z Active Directory / LDAP nebo jednotného přihlášení mohou vytvořit token jen do 15 minut od přihlášení. Dokud je tento způsob přihlášení v nastavení vypnutý, jejich relace a tokeny nefungují; po opětovném zapnutí fungují znovu. Tokeny odcházejících lidí odvolejte v části <a href="/users">Uživatelé</a>. Jejich tokeny platí nejvýše 90 dní.</p>
 
 <h2 id="calls">Volání</h2>
 <table>
   <tr><th>Volání</th><th>Co dělá</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, verze, verze API a volitelné funkce tohoto serveru (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funguje bez tokenu a s tokenem ukáže také <code>instance_id</code> serveru a název, roli a konec platnosti tokenu</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>za koho token jedná, jeho role a zákazníci</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>zákazníci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokality zákazníka</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>spuštění úlohy na zařízení (technik)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>jedna úloha, aby šla sledovat až do konce</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>zastavení běžící nebo zrušení čekající úlohy (technik)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>výsledek běhu skriptu (technik): návratový kód, doba trvání, výstup (nejvýše 1 MiB) a chyba, ne samotný skript; úloha skriptu nese svůj <code>run_id</code>, jakmile proběhne; každé čtení se zapíše do protokolu aktivit</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>otevřená upozornění (state=all i vyřešená)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>balíčky knihovny softwaru (technik)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>instalace balíčku z knihovny na zařízení jako úloha (technik)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> a <code>release</code> odpojí počítač od sítě a znovu ho připojí (viz <a href="/docs/devices#isolate">Izolace počítače</a>); zařízení v odpovědích nesou <code>isolated</code> (true nebo false) a během izolace <code>isolated_at</code>. S hlavičkou <code>Idempotency-Key</code> (1–200 znaků) u <code>POST …/tasks</code> a <code>POST /api/v1/software/{id}/install</code> dostane opakovaný požadavek se stejným klíčem od stejného tokenu do 24 hodin znovu první odpověď (s hlavičkou <code>Idempotent-Replayed: true</code>), místo aby spustil druhou úlohu.</p>
 
 <h2 id="examples">Příklady</h2>
 <p>Skript PowerShell na zařízení 9 a potom jeho výsledek:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Chyby</h2>
-<p>Chyby přicházejí jako JSON <code>{"error": "…"}</code> se stavem HTTP: 400 pro chybný požadavek, 401 pro chybějící, nesprávný nebo prošlý token, 403, když role tokenu volání nedovoluje, 404 pro něco, co neexistuje nebo co token nesmí vidět, 409, když úloha už skončila nebo je zařízení zamčené (viz <a href="/docs/devices#lock">Zamčení zařízení</a>), 429 po příliš mnoha neúspěšných přihlášeních z adresy. Každá změna přes API se zapíše do protokolu aktivit s názvem tokenu.</p>
+<p>Chyby přicházejí jako JSON <code>{"error": "…"}</code> se stavem HTTP: 400 pro chybný požadavek (také znak NUL v hodnotě), 401 pro chybějící, nesprávný nebo prošlý token, 403, když role tokenu volání nedovoluje, 404 pro něco, co neexistuje nebo co token nesmí vidět, 409, když úloha už skončila nebo je zařízení zamčené (viz <a href="/docs/devices#lock">Zamčení zařízení</a>) nebo když ještě běží požadavek se stejným Idempotency-Key, 422, když byl Idempotency-Key už použit pro jiný požadavek, 429 po příliš mnoha neúspěšných přihlášeních z adresy. Každá změna přes API se zapíše do protokolu aktivit s názvem tokenu.</p>

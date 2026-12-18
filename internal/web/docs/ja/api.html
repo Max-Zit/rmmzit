@@ -2,12 +2,13 @@
 <p class="lead">REST API を使うと、スクリプトやその他のツールがコンソールと同じ権限で、デバイス、アラート、タスクを読み取り、デバイスで作業を開始できます。</p>
 
 <h2 id="tokens">トークン</h2>
-<p><a href="/account#tokens">アカウント → API トークン</a>でトークンを作成します。名前、あなたのロールを超えないロール（読み取り専用、技術者、管理者）、有効期間を指定します。トークンは 1 回だけ表示されるので、パスワードと同じように保管してください。トークンはあなたとして、あなたの顧客の範囲で動作します。すべての要求で <code>Authorization: Bearer czt_…</code> としてコンソールのアドレス（ポート 8443）に送信します。このアドレスは許可されたネットワークからの接続だけを受け付けます。ブラウザーのセッション Cookie は API では使えません。アカウント ページでトークンを削除すると、すぐにアクセスできなくなります。 トークンの作成には認証アプリのコードが必要です。管理者はユーザーのページでそのユーザーのトークンを確認して取り消せます。管理者による新しいパスワードの設定や 2 要素サインインのリセットで、そのユーザーのトークンはすべて無効になります。</p>
+<p><a href="/account#tokens">アカウント → API トークン</a>でトークンを作成します。名前、あなたのロールを超えないロール（読み取り専用、技術者、管理者）、有効期間を指定します。トークンは 1 回だけ表示されるので、パスワードと同じように保管してください。トークンはあなたとして、あなたの顧客の範囲で動作します。すべての要求で <code>Authorization: Bearer czt_…</code> としてコンソールのアドレス（ポート 8443）に送信します。このアドレスは許可されたネットワークからの接続だけを受け付けます。ブラウザーのセッション Cookie は API では使えません。アカウント ページでトークンを削除すると、すぐにアクセスできなくなります。 トークンの作成には認証アプリのコードが必要です。2 要素サインインが必須ではないために認証アプリがない場合は、パスワードを求められます。管理者はユーザーのページでそのユーザーのトークンを確認して取り消せます。管理者による新しいパスワードの設定や 2 要素サインインのリセットで、そのユーザーのトークンはすべて無効になります。</p>
 <p>Active Directory / LDAP またはシングル サインオンのアカウントは、サインインから 15 分以内にのみトークンを作成できます。そのサインイン方法が設定でオフになっている間は、セッションとトークンは機能せず、再びオンにすると機能します。退職者のトークンは<a href="/users">ユーザー</a>で取り消してください。 これらのトークンの有効期間は最長 90 日です。</p>
 
 <h2 id="calls">呼び出し</h2>
 <table>
   <tr><th>呼び出し</th><th>内容</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>製品、バージョン、API バージョン、このサーバーのオプション機能（<code>features</code>: <code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>）。トークンなしでも動作し、トークンを付けるとサーバーの <code>instance_id</code> と、トークンの名前、ロール、有効期限も表示</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>トークンが誰として動作するか、そのロールと顧客</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>顧客</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>顧客のサイト</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>デバイスでタスクを開始（技術者）</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>終了まで追跡するための 1 件のタスク</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>実行中のタスクの停止または待機中のタスクのキャンセル（技術者）</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>スクリプト実行の結果（技術者）：終了コード、所要時間、出力（最大 1 MiB）、エラー。スクリプト自体は含みません。スクリプトのタスクは実行後に <code>run_id</code> を持ちます。読み取りはすべて監査ログに記録</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>未解決のアラート（state=all で解決済みも含む）</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>ソフトウェア ライブラリのパッケージ（技術者）</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>ライブラリのパッケージをジョブとしてデバイスにインストール（技術者）</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> と <code>release</code> は、コンピューターをネットワークから切り離し、また接続を戻します（<a href="/docs/devices#isolate">コンピューターの隔離</a>を参照）。応答のデバイスには <code>isolated</code>（true または false）と、隔離中は <code>isolated_at</code> が含まれます。<code>POST …/tasks</code> と <code>POST /api/v1/software/{id}/install</code> にヘッダー <code>Idempotency-Key</code>（1～200 文字）を付けると、同じトークンから 24 時間以内に同じキーで繰り返された要求は、2 つ目のタスクを開始せずに最初の応答をもう一度受け取ります（ヘッダー <code>Idempotent-Replayed: true</code> 付き）。</p>
 
 <h2 id="examples">例</h2>
 <p>デバイス 9 で PowerShell スクリプトを実行し、その結果を取得します:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">エラー</h2>
-<p>エラーは HTTP ステータスとともに JSON <code>{"error": "…"}</code> で返されます。400 は不正な要求、401 はトークンがない・誤っている・期限切れ、403 はトークンのロールで呼び出しが許可されていない、404 は存在しないかトークンで参照できない、409 はタスクがすでに終了しているかデバイスがロックされている（<a href="/docs/devices#lock">デバイスのロック</a>を参照）、429 はそのアドレスからのサインイン失敗が多すぎる場合です。API による変更はすべて、トークン名とともに監査ログに記録されます。</p>
+<p>エラーは HTTP ステータスとともに JSON <code>{"error": "…"}</code> で返されます。400 は不正な要求（値に NUL 文字がある場合も）、401 はトークンがない・誤っている・期限切れ、403 はトークンのロールで呼び出しが許可されていない、404 は存在しないかトークンで参照できない、409 はタスクがすでに終了しているかデバイスがロックされている（<a href="/docs/devices#lock">デバイスのロック</a>を参照）か、同じ Idempotency-Key の要求がまだ実行中、422 は Idempotency-Key がすでに別の要求に使われている、429 はそのアドレスからのサインイン失敗が多すぎる場合です。API による変更はすべて、トークン名とともに監査ログに記録されます。</p>

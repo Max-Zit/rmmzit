@@ -2,12 +2,13 @@
 <p class="lead">Met de REST-API lezen scripts en andere tools apparaten, waarschuwingen en taken en starten ze werk op apparaten, met dezelfde rechten als in de console.</p>
 
 <h2 id="tokens">Tokens</h2>
-<p>Maak een token onder <a href="/account#tokens">Mijn account → API-tokens</a>: een naam, een rol die niet hoger is dan de uwe (alleen lezen, technicus of beheerder) en hoe lang het geldig is. Het token wordt één keer getoond; bewaar het als een wachtwoord. Het handelt als u, met uw klanten. Stuur het in elke aanvraag als <code>Authorization: Bearer czt_…</code> naar het consoleadres (poort 8443), dat alleen verbindingen uit de toegestane netwerken aanneemt. Sessiecookies van de browser werken niet op de API. Het token verwijderen op de accountpagina beëindigt de toegang meteen. Een token maken vraagt een code uit uw authenticator-app. Een beheerder ziet de tokens van een gebruiker op diens pagina en kan ze intrekken; een nieuw wachtwoord dat een beheerder instelt en het opnieuw instellen van de tweestapsaanmelding beëindigen alle tokens van de gebruiker.</p>
+<p>Maak een token onder <a href="/account#tokens">Mijn account → API-tokens</a>: een naam, een rol die niet hoger is dan de uwe (alleen lezen, technicus of beheerder) en hoe lang het geldig is. Het token wordt één keer getoond; bewaar het als een wachtwoord. Het handelt als u, met uw klanten. Stuur het in elke aanvraag als <code>Authorization: Bearer czt_…</code> naar het consoleadres (poort 8443), dat alleen verbindingen uit de toegestane netwerken aanneemt. Sessiecookies van de browser werken niet op de API. Het token verwijderen op de accountpagina beëindigt de toegang meteen. Een token maken vraagt een code uit uw authenticator-app. Hebt u geen authenticator-app omdat tweestapsaanmelding niet verplicht is, dan vraagt het om uw wachtwoord. Een beheerder ziet de tokens van een gebruiker op diens pagina en kan ze intrekken; een nieuw wachtwoord dat een beheerder instelt en het opnieuw instellen van de tweestapsaanmelding beëindigen alle tokens van de gebruiker.</p>
 <p>Accounts uit Active Directory / LDAP of single sign-on kunnen alleen binnen 15 minuten na het aanmelden een token maken. Zolang die aanmeldmethode in de instellingen uit staat, werken hun sessies en tokens niet; ze werken weer zodra ze weer aan staat. Trek de tokens van mensen die vertrekken in onder <a href="/users">Gebruikers</a>. Hun tokens zijn hoogstens 90 dagen geldig.</p>
 
 <h2 id="calls">Aanroepen</h2>
 <table>
   <tr><th>Aanroep</th><th>Wat het doet</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, versie, API-versie en de optionele functies van deze server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); werkt zonder token, en met een token toont het ook de <code>instance_id</code> van de server en de naam, rol en einddatum van het token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>als wie het token handelt, de rol en de klanten</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>klanten</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locaties van een klant</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>een taak op een apparaat starten (technicus)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>één taak, om die te volgen tot het einde</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>een lopende taak stoppen of een wachtende annuleren (technicus)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>het resultaat van een scriptuitvoering (technicus): afsluitcode, duur, uitvoer (hoogstens 1 MiB) en fout, niet het script zelf; een scripttaak draagt zijn <code>run_id</code> zodra het script is uitgevoerd; elke keer lezen wordt in het activiteitenlogboek vastgelegd</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>open waarschuwingen (state=all ook opgeloste)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>pakketten van de softwarebibliotheek (technicus)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>een bibliotheekpakket op apparaten installeren, als taak (technicus)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> en <code>release</code> sluiten een computer van het netwerk af en laten hem weer toe (zie <a href="/docs/devices#isolate">Een computer isoleren</a>); apparaten in de antwoorden dragen <code>isolated</code> (true of false) en, zolang ze geïsoleerd zijn, <code>isolated_at</code>. Met de header <code>Idempotency-Key</code> (1–200 tekens) op <code>POST …/tasks</code> en <code>POST /api/v1/software/{id}/install</code> krijgt een herhaalde aanvraag met dezelfde sleutel van hetzelfde token binnen 24 uur opnieuw het eerste antwoord (met de header <code>Idempotent-Replayed: true</code>) in plaats van dat er een tweede taak start.</p>
 
 <h2 id="examples">Voorbeelden</h2>
 <p>Een PowerShell-script op apparaat 9, daarna het resultaat:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Fouten</h2>
-<p>Fouten komen als JSON <code>{"error": "…"}</code> met de HTTP-status: 400 voor een foutieve aanvraag, 401 voor een ontbrekend, onjuist of verlopen token, 403 als de rol van het token de aanroep niet toestaat, 404 voor iets dat niet bestaat of dat het token niet mag zien, 409 als een taak al beëindigd is of het apparaat vergrendeld is (zie <a href="/docs/devices#lock">Een apparaat vergrendelen</a>), 429 na te veel mislukte aanmeldingen vanaf het adres. Elke wijziging via de API wordt met de naam van het token in het activiteitenlogboek vastgelegd.</p>
+<p>Fouten komen als JSON <code>{"error": "…"}</code> met de HTTP-status: 400 voor een foutieve aanvraag (ook een NUL-teken in een waarde), 401 voor een ontbrekend, onjuist of verlopen token, 403 als de rol van het token de aanroep niet toestaat, 404 voor iets dat niet bestaat of dat het token niet mag zien, 409 als een taak al beëindigd is of het apparaat vergrendeld is (zie <a href="/docs/devices#lock">Een apparaat vergrendelen</a>) of een aanvraag met dezelfde Idempotency-Key nog loopt, 422 als een Idempotency-Key al voor een andere aanvraag is gebruikt, 429 na te veel mislukte aanmeldingen vanaf het adres. Elke wijziging via de API wordt met de naam van het token in het activiteitenlogboek vastgelegd.</p>

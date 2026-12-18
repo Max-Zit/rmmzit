@@ -2,12 +2,13 @@
 <p class="lead">L'API REST permet aux scripts et autres outils de lire les appareils, alertes et tâches et de lancer du travail sur les appareils, avec les mêmes droits que dans la console.</p>
 
 <h2 id="tokens">Jetons</h2>
-<p>Créez un jeton dans <a href="/account#tokens">Mon compte → Jetons d'API</a> : un nom, un rôle qui ne dépasse pas le vôtre (lecture seule, technicien ou administrateur) et sa durée de validité. Le jeton n'est affiché qu'une fois ; conservez-le comme un mot de passe. Il agit en votre nom, avec vos clients. Envoyez-le dans chaque requête sous la forme <code>Authorization: Bearer czt_…</code> à l'adresse de la console (port 8443), qui n'accepte que les connexions des réseaux autorisés. Les cookies de session du navigateur ne fonctionnent pas sur l'API. Supprimer le jeton sur la page du compte met fin à son accès immédiatement. La création d'un jeton demande un code de votre application d'authentification. Un administrateur voit les jetons d'un utilisateur sur sa page et peut les révoquer ; un nouveau mot de passe défini par un administrateur et la réinitialisation de la connexion à deux facteurs mettent fin à tous les jetons de l'utilisateur.</p>
+<p>Créez un jeton dans <a href="/account#tokens">Mon compte → Jetons d'API</a> : un nom, un rôle qui ne dépasse pas le vôtre (lecture seule, technicien ou administrateur) et sa durée de validité. Le jeton n'est affiché qu'une fois ; conservez-le comme un mot de passe. Il agit en votre nom, avec vos clients. Envoyez-le dans chaque requête sous la forme <code>Authorization: Bearer czt_…</code> à l'adresse de la console (port 8443), qui n'accepte que les connexions des réseaux autorisés. Les cookies de session du navigateur ne fonctionnent pas sur l'API. Supprimer le jeton sur la page du compte met fin à son accès immédiatement. La création d'un jeton demande un code de votre application d'authentification. Si vous n'avez pas d'application d'authentification parce que la connexion à deux facteurs n'est pas requise, elle demande votre mot de passe. Un administrateur voit les jetons d'un utilisateur sur sa page et peut les révoquer ; un nouveau mot de passe défini par un administrateur et la réinitialisation de la connexion à deux facteurs mettent fin à tous les jetons de l'utilisateur.</p>
 <p>Les comptes Active Directory / LDAP ou d'authentification unique ne peuvent créer un jeton que dans les 15 minutes suivant la connexion. Tant que cette méthode de connexion est désactivée dans les paramètres, leurs sessions et jetons ne fonctionnent pas ; ils fonctionnent de nouveau quand elle est réactivée. Révoquez les jetons des personnes qui partent sous <a href="/users">Utilisateurs</a>. Leurs jetons sont valables 90 jours au plus.</p>
 
 <h2 id="calls">Appels</h2>
 <table>
   <tr><th>Appel</th><th>Ce qu'il fait</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produit, version, version de l'API et fonctions optionnelles de ce serveur (<code>features</code> : <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>) ; fonctionne sans jeton et, avec un jeton, affiche aussi l'<code>instance_id</code> du serveur ainsi que le nom, le rôle et la fin de validité du jeton</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>au nom de qui agit le jeton, son rôle et ses clients</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clients</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites d'un client</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>lancer une tâche sur un appareil (technicien)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>une tâche, pour la suivre jusqu'à la fin</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>arrêter une tâche en cours ou annuler une tâche en attente (technicien)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>le résultat d'une exécution de script (technicien) : code de sortie, durée, sortie (1 Mio au plus) et erreur, pas le script lui-même ; une tâche de script porte son <code>run_id</code> une fois exécutée ; chaque lecture est consignée dans le journal d'activité</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>alertes ouvertes (state=all inclut les résolues)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>paquets de la bibliothèque de logiciels (technicien)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>installer un paquet de la bibliothèque sur des appareils, comme une tâche (technicien)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> et <code>release</code> coupent un ordinateur du réseau et l'y reconnectent (voir <a href="/docs/devices#isolate">Isoler un ordinateur</a>) ; les appareils dans les réponses portent <code>isolated</code> (true ou false) et, pendant l'isolement, <code>isolated_at</code>. Avec l'en-tête <code>Idempotency-Key</code> (1 à 200 caractères) sur <code>POST …/tasks</code> et <code>POST /api/v1/software/{id}/install</code>, une requête répétée avec la même clé depuis le même jeton dans les 24 heures reçoit de nouveau la première réponse (avec l'en-tête <code>Idempotent-Replayed: true</code>) au lieu de lancer une seconde tâche.</p>
 
 <h2 id="examples">Exemples</h2>
 <p>Un script PowerShell sur l'appareil 9, puis son résultat :</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Erreurs</h2>
-<p>Les erreurs arrivent en JSON <code>{"error": "…"}</code> avec le statut HTTP : 400 pour une requête invalide, 401 pour un jeton absent, faux ou expiré, 403 quand le rôle du jeton n'autorise pas l'appel, 404 pour quelque chose qui n'existe pas ou que le jeton ne peut pas voir, 409 quand une tâche est déjà terminée ou que l'appareil est verrouillé (voir <a href="/docs/devices#lock">Verrouiller un appareil</a>), 429 après trop de connexions échouées depuis l'adresse. Chaque modification via l'API est consignée dans le journal d'activité avec le nom du jeton.</p>
+<p>Les erreurs arrivent en JSON <code>{"error": "…"}</code> avec le statut HTTP : 400 pour une requête invalide (y compris un caractère NUL dans une valeur), 401 pour un jeton absent, faux ou expiré, 403 quand le rôle du jeton n'autorise pas l'appel, 404 pour quelque chose qui n'existe pas ou que le jeton ne peut pas voir, 409 quand une tâche est déjà terminée ou que l'appareil est verrouillé (voir <a href="/docs/devices#lock">Verrouiller un appareil</a>) ou qu'une requête avec la même Idempotency-Key est encore en cours, 422 quand une Idempotency-Key a déjà servi pour une autre requête, 429 après trop de connexions échouées depuis l'adresse. Chaque modification via l'API est consignée dans le journal d'activité avec le nom du jeton.</p>
