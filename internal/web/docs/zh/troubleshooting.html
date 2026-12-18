@@ -18,6 +18,7 @@
 
 <h2 id="agent">代理无法连接</h2>
 <ul>
+  <li>计算机是否已与网络隔离？在该计算机上以管理员身份运行 <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code>（Linux：<code>sudo rmmzit-agent isolation status</code>）可查看隔离状态，运行 <code>isolation release</code> 可解除隔离；代理再次连接时，控制台会显示已解除隔离。</li>
   <li>计算机能否访问代理端口？在 Windows 上：<code>Test-NetConnection rmm.example.com -Port 8444</code>。</li>
   <li>代理公网地址是否正确？在通过 localhost 打开控制台时创建的注册码会把代理指向错误的服务器；请设置地址并创建新的注册码。</li>
   <li>注册码是否仍然有效且未用完？</li>

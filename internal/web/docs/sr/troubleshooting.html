@@ -18,6 +18,7 @@
 
 <h2 id="agent">Agent se ne povezuje</h2>
 <ul>
+  <li>Da li je računar izolovan sa mreže? Na računaru, kao administrator, <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> (Linux: <code>sudo rmmzit-agent isolation status</code>) to prikazuje, a <code>isolation release</code> uklanja izolaciju; konzola prikazuje uklanjanje izolacije kada se agent ponovo poveže.</li>
   <li>Da li računar dolazi do porta za agente? Na Windowsu: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>Da li je javna adresa za agente dobra? Kodovi napravljeni dok je konzola bila otvorena na localhost-u šalju agenta na pogrešan server; podesite adresu i napravite nov kod.</li>
   <li>Da li kod još važi i nije potrošen?</li>

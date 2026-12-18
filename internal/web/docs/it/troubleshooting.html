@@ -18,6 +18,7 @@
 
 <h2 id="agent">Un agent non si connette</h2>
 <ul>
+  <li>Il computer è isolato dalla rete? Sul computer, come amministratore, <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> (Linux: <code>sudo rmmzit-agent isolation status</code>) lo mostra, e <code>isolation release</code> rimuove l'isolamento; la console mostra la rimozione quando l'agent si riconnette.</li>
   <li>Il computer raggiunge la porta degli agent? Su Windows: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>L'indirizzo pubblico degli agent è corretto? I codici creati con la console aperta su localhost mandano l'agent al server sbagliato; imposta l'indirizzo e crea un nuovo codice.</li>
   <li>Il codice è ancora valido e non esaurito?</li>

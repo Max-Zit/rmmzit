@@ -18,6 +18,7 @@
 
 <h2 id="agent">Agent se nepřipojuje</h2>
 <ul>
+  <li>Je počítač izolovaný od sítě? Na počítači to jako správce ukáže <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> (Linux: <code>sudo rmmzit-agent isolation status</code>) a <code>isolation release</code> izolaci zruší; konzole zrušení zobrazí, jakmile se agent znovu připojí.</li>
   <li>Dosáhne počítač na port agentů? Ve Windows: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>Je veřejná adresa pro agenty správná? Kódy vytvořené při konzoli otevřené přes localhost posílají agenta na špatný server; nastavte adresu a vytvořte nový kód.</li>
   <li>Je kód stále platný a nevyčerpaný?</li>

@@ -18,6 +18,7 @@
 
 <h2 id="agent">Агент не подключается</h2>
 <ul>
+  <li>Не изолирован ли компьютер от сети? На компьютере от имени администратора <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> (Linux: <code>sudo rmmzit-agent isolation status</code>) показывает это, а <code>isolation release</code> снимает изоляцию; консоль отображает снятие изоляции, когда агент снова подключается.</li>
   <li>Достигает ли компьютер порта агентов? В Windows: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>Правилен ли публичный адрес для агентов? Коды, созданные при консоли, открытой через localhost, направляют агента не на тот сервер; задайте адрес и создайте новый код.</li>
   <li>Действует ли ещё код и не исчерпан ли он?</li>

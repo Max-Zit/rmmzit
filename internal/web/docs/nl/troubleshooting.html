@@ -18,6 +18,7 @@
 
 <h2 id="agent">Een agent maakt geen verbinding</h2>
 <ul>
+  <li>Is de computer van het netwerk geïsoleerd? Op de computer toont <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> als beheerder (Linux: <code>sudo rmmzit-agent isolation status</code>) dat, en <code>isolation release</code> heft de isolatie op; de console toont het opheffen zodra de agent weer verbinding maakt.</li>
   <li>Bereikt de computer de agentpoort? Op Windows: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>Klopt het openbare agentadres? Codes die zijn gemaakt terwijl de console via localhost open stond, sturen de agent naar de verkeerde server; stel het adres in en maak een nieuwe code.</li>
   <li>Is de code nog geldig en niet opgebruikt?</li>

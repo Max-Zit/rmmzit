@@ -18,6 +18,7 @@
 
 <h2 id="agent">Bir ajan bağlanmıyor</h2>
 <ul>
+  <li>Bilgisayar ağdan yalıtılmış mı? Bilgisayarda yönetici olarak <code>&amp; "C:\Program Files\RMMZit Agent\rmmzit-agent.exe" isolation status</code> (Linux: <code>sudo rmmzit-agent isolation status</code>) bunu gösterir, <code>isolation release</code> ise yalıtımı kaldırır; ajan yeniden bağlandığında konsol yalıtımın kaldırıldığını gösterir.</li>
   <li>Bilgisayar ajan portuna ulaşabiliyor mu? Windows'ta: <code>Test-NetConnection rmm.example.com -Port 8444</code>.</li>
   <li>Genel ajan adresi doğru mu? Konsol localhost üzerinden açıkken oluşturulan kodlar ajanı yanlış sunucuya gönderir; adresi ayarlayın ve yeni bir kod oluşturun.</li>
   <li>Kod hâlâ geçerli ve tükenmemiş mi?</li>
