@@ -87,6 +87,8 @@ func TestLastErrors(t *testing.T) {
 		{"repeated", "error: same\nerror: same\nerror: same\n", "error: same"},
 		{"control characters", "error: a\x1b[31mb\tc\r\n", "error: a [31mb c"},
 		{"clipped", long, long[:297] + "..."},
+		{"error: inside a value is not an error line", "time=1 level=INFO msg=login user=\"error: x\"\nerror: real\n", "error: real"},
+		{"level=ERROR inside a value", "time=1 level=WARN msg=\"level=ERROR\"\ntime=2 level=ERROR msg=db\n", "time=2 level=ERROR msg=db"},
 	} {
 		if got := lastErrors(c.in); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)

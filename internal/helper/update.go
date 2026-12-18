@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -103,8 +104,6 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		}
 	}
 	h.logf("installing %s", f.Name)
-	// The package may already restart the console: its journal counts from here.
-	installStart := time.Now()
 	// The installation has its own limit: a package script that hangs must
 	// not leave the rollback without time.
 	ictx, icancel := context.WithTimeoutCause(ctx, h.installTimeout(), errInstallTimeout)
@@ -122,11 +121,15 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 			_, ierr = h.Run(ictx, "dnf", "reinstall", "-y", "-q", pkg)
 		}
 	}
+	// The start error is read from the journal since this restart: earlier
+	// lines come from the old console (and may hold text from clients).
+	var restartAt time.Time
 	if ierr == nil {
+		restartAt = time.Now()
 		_, ierr = h.Run(ictx, "systemctl", "restart", "rmmzit-server")
 	}
 	if ierr == nil {
-		ierr = h.healthy(ctx, req.Version, installStart)
+		ierr = h.healthy(ctx, req.Version, restartAt)
 	}
 	if ierr == nil {
 		res.Status, res.Message = "done", "RMMZit "+req.Version+" is installed"
@@ -363,6 +366,9 @@ func (h *Helper) startError(ctx context.Context, since time.Time) string {
 	return lastErrors(string(out))
 }
 
+// errLevel is a log line of level ERROR (slog text: "time=… level=ERROR …").
+var errLevel = regexp.MustCompile(`^(?:time=\S+ )?level=ERROR(?: |$)`)
+
 // lastErrors picks the last distinct error lines of a journal ("error:"
 // from the console's start, level=ERROR from its log; else the last few
 // lines), as one line of at most 300 characters.
@@ -374,7 +380,7 @@ func lastErrors(journal string) string {
 			continue
 		}
 		all = append(all, l)
-		if strings.Contains(l, "error:") || strings.Contains(l, "level=ERROR") {
+		if strings.HasPrefix(l, "error:") || errLevel.MatchString(l) {
 			errs = append(errs, l)
 		}
 	}

@@ -172,7 +172,7 @@ fi
 start_errors() {
     command -v journalctl >/dev/null 2>&1 || return 0
     J=$(timeout 15 journalctl -u rmmzit-server --since "@$1" --no-pager -q -o cat -n 500 2>/dev/null) || return 0
-    L=$(printf '%s\n' "$J" | grep -E 'error:|level=ERROR' | uniq | tail -n 3) || true
+    L=$(printf '%s\n' "$J" | grep -E '^error:|^(time=[^ ]+ )?level=ERROR( |$)' | uniq | tail -n 3) || true
     [ -n "$L" ] || L=$(printf '%s\n' "$J" | tail -n 5)
     [ -n "$L" ] || return 0
     echo "The console's last messages:" >&2
