@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
@@ -39,32 +41,67 @@ func apiErr(code int, format string, args ...any) error {
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(code)
-	enc := json.NewEncoder(w)
+	writeRawJSON(w, code, encodeJSON(v))
+}
+
+// encodeJSON is the JSON text of an answer (as writeJSON sends it).
+func encodeJSON(v any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
+	return b.Bytes()
+}
+
+func writeRawJSON(w http.ResponseWriter, code int, body []byte) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = w.Write(body) // #nosec G705 -- JSON made by this API, served as application/json
+}
+
+// apiToken checks the address block and the Authorization header: the
+// token's user (with the token's role) and the token. On false the answer
+// was sent.
+func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, *store.APIToken, bool) {
+	ip := clientIP(r)
+	if !s.apiNotBlocked(w, r) {
+		return nil, nil, false
+	}
+	secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	u, tok, err := s.store.TokenUser(r.Context(), strings.TrimSpace(secret))
+	if err != nil {
+		s.guard.fail(r.Context(), ip, "", "API token")
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
+		return nil, nil, false
+	}
+	if s.signInOff(r.Context(), u) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
+		return nil, nil, false
+	}
+	return u, tok, true
+}
+
+// apiNotBlocked answers 429 to an address blocked for failed sign-ins.
+func (s *Server) apiNotBlocked(w http.ResponseWriter, r *http.Request) bool {
+	if until := s.guard.blocked(r.Context(), clientIP(r)); !until.IsZero() {
+		w.Header().Set("Retry-After", strconv.Itoa(int(time.Until(until).Seconds())+1))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed sign-ins from this address"})
+		return false
+	}
+	return true
 }
 
 // apiAuth checks the token and the role, then runs h.
 func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
+	return s.apiRoute(role, false, h)
+}
+
+// apiRoute is apiAuth; idem: the call takes an Idempotency-Key.
+func (s *Server) apiRoute(role string, idem bool, h apiFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		ip := clientIP(r)
-		if until := s.guard.blocked(r.Context(), ip); !until.IsZero() {
-			w.Header().Set("Retry-After", strconv.Itoa(int(time.Until(until).Seconds())+1))
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed sign-ins from this address"})
-			return
-		}
-		secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		u, tok, err := s.store.TokenUser(r.Context(), strings.TrimSpace(secret))
-		if err != nil {
-			s.guard.fail(r.Context(), ip, "", "API token")
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
-			return
-		}
-		if s.signInOff(r.Context(), u) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
+		u, tok, ok := s.apiToken(w, r)
+		if !ok {
 			return
 		}
 		if (role == store.RoleAdmin && !u.IsAdmin()) || (role == store.RoleTechnician && !u.CanWrite()) {
@@ -74,24 +111,140 @@ func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 		u.Username = u.Username + " (API token " + strconv.Quote(tok.Name) + ")"
 		r = r.WithContext(context.WithValue(r.Context(), ctxUser, u))
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		code, v, err := h(r, u)
-		if err != nil {
-			var ae *apiError
-			switch {
-			case errors.As(err, &ae):
-				writeJSON(w, ae.code, map[string]string{"error": ae.msg})
-			case errors.Is(err, store.ErrNotFound):
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-			case errors.Is(err, store.ErrDeviceLocked):
-				writeJSON(w, http.StatusConflict, map[string]string{"error": errLocked.Error()})
-			default:
-				s.log.Error("api", "path", r.URL.Path, "err", err)
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-			}
+		if key := r.Header.Get("Idempotency-Key"); idem && key != "" {
+			s.apiIdempotent(w, r, u, tok, key, h)
 			return
 		}
+		code, v := s.apiAnswer(r, u, h)
 		writeJSON(w, code, v)
 	}
+}
+
+// apiAnswer runs h and turns an error into its status and JSON.
+func (s *Server) apiAnswer(r *http.Request, u *store.User, h apiFunc) (int, any) {
+	code, v, err := h(r, u)
+	if err == nil {
+		return code, v
+	}
+	var ae *apiError
+	switch {
+	case errors.As(err, &ae):
+		return ae.code, map[string]string{"error": ae.msg}
+	case errors.Is(err, store.ErrNotFound):
+		return http.StatusNotFound, map[string]string{"error": "not found"}
+	case errors.Is(err, store.ErrDeviceLocked):
+		return http.StatusConflict, map[string]string{"error": errLocked.Error()}
+	}
+	s.log.Error("api", "path", r.URL.Path, "err", err)
+	return http.StatusInternalServerError, map[string]string{"error": "internal error"}
+}
+
+// validIdemKey: 1–200 printable ASCII characters.
+func validIdemKey(k string) bool {
+	if k == "" || len(k) > 200 {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		if k[i] < 0x20 || k[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// apiIdempotent runs a call sent with an Idempotency-Key: a repeat with the
+// same key from the same token within 24 hours gets the first answer again
+// (and does nothing), the same key with another request 422, and a repeat
+// while the first call still runs 409. Server errors (5xx) are not kept,
+// so a retry runs the call again.
+func (s *Server) apiIdempotent(w http.ResponseWriter, r *http.Request, u *store.User, tok *store.APIToken, key string, h apiFunc) {
+	if !validIdemKey(key) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the Idempotency-Key must be 1–200 printable ASCII characters"})
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad JSON: " + err.Error()})
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	sum := sha256.New()
+	sum.Write([]byte(r.Method + "\n" + r.URL.Path + "?" + r.URL.RawQuery + "\n"))
+	sum.Write(body)
+	ctx := context.WithoutCancel(r.Context())
+	prev, err := s.store.ReserveIdempotency(ctx, tok.ID, key, sum.Sum(nil))
+	switch {
+	case errors.Is(err, store.ErrNotFound): // the first call failed just now and freed the key
+		prev = &store.Idempotent{SameRequest: true, Pending: true}
+	case err != nil:
+		s.log.Error("api idempotency", "path", r.URL.Path, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	if prev != nil {
+		switch {
+		case !prev.SameRequest:
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "this Idempotency-Key was used for another request"})
+		case prev.Pending:
+			w.Header().Set("Retry-After", "1")
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "a request with this Idempotency-Key is still running"})
+		default:
+			w.Header().Set("Idempotent-Replayed", "true")
+			writeRawJSON(w, prev.Status, prev.Body)
+		}
+		return
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			_ = s.store.ReleaseIdempotency(ctx, tok.ID, key)
+		}
+	}()
+	code, v := s.apiAnswer(r, u, h)
+	out := encodeJSON(v)
+	if code < 500 {
+		if err := s.store.FinishIdempotency(ctx, tok.ID, key, code, out); err != nil {
+			s.log.Warn("api idempotency: cannot keep the answer", "path", r.URL.Path, "err", err)
+		} else {
+			kept = true
+		}
+	}
+	writeRawJSON(w, code, out)
+}
+
+// apiVersion is the version of /api/v1: it grows by additions only (new
+// calls and fields), listed in apiFeatures.
+const apiVersion = 1
+
+// apiFeatures are the optional parts of the API this version has; other
+// products (FullZit) use only what is listed here.
+var apiFeatures = []string{"scripts.output", "tasks.idempotency"}
+
+// apiZitInfo answers GET /api/v1/zit/info: without a token the product,
+// version and features; with a valid token also the instance ID and the
+// token's name, role and end. A wrong token answers 401 like every call.
+func (s *Server) apiZitInfo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	out := map[string]any{"product": "rmmzit", "version": s.Version, "api_version": apiVersion, "features": apiFeatures}
+	if r.Header.Get("Authorization") == "" {
+		if s.apiNotBlocked(w, r) {
+			writeJSON(w, http.StatusOK, out)
+		}
+		return
+	}
+	u, tok, ok := s.apiToken(w, r)
+	if !ok {
+		return
+	}
+	id, err := s.store.InstanceID(r.Context())
+	if err != nil {
+		s.log.Error("api", "path", r.URL.Path, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	out["instance_id"] = id
+	out["token"] = map[string]any{"name": tok.Name, "role": u.Role, "expires_at": tok.ExpiresAt}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // apiBody decodes a JSON request body strictly. A NUL character (\u0000)
@@ -126,21 +279,26 @@ func (s *Server) APIHandler() http.Handler {
 	read := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleReadOnly, h)) }
 	write := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleTechnician, h)) }
 	admin := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleAdmin, h)) }
+	// writeIdem: a technician call that takes an Idempotency-Key.
+	writeIdem := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiRoute(store.RoleTechnician, true, h)) }
 
+	// Works without a token too (the version and features only).
+	mux.HandleFunc("GET /api/v1/zit/info", s.apiZitInfo)
 	read("GET /api/v1/me", s.apiMe)
 	read("GET /api/v1/customers", s.apiCustomers)
 	read("GET /api/v1/customers/{id}/sites", s.apiSites)
 	read("GET /api/v1/devices", s.apiDevices)
 	read("GET /api/v1/devices/{id}", s.apiDevice)
 	read("GET /api/v1/devices/{id}/tasks", s.apiDeviceTasks)
-	write("POST /api/v1/devices/{id}/tasks", s.apiTaskCreate)
+	writeIdem("POST /api/v1/devices/{id}/tasks", s.apiTaskCreate)
 	write("PUT /api/v1/devices/{id}/fields", s.apiDeviceFields)
 	write("PUT /api/v1/devices/{id}/name", s.apiDeviceName)
 	read("GET /api/v1/tasks/{id}", s.apiTask)
 	write("POST /api/v1/tasks/{id}/cancel", s.apiTaskCancel)
 	read("GET /api/v1/alerts", s.apiAlerts)
 	write("GET /api/v1/software", s.apiSoftware)
-	write("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
+	writeIdem("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
+	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)
 	write("GET /api/v1/jobs/{id}", s.apiJob)
 	admin("GET /api/v1/policies", s.apiPolicies)
 	admin("POST /api/v1/policies/{id}/assign", s.apiPolicyAssign)
@@ -190,11 +348,12 @@ type apiTaskJSON struct {
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	JobID      *int64     `json:"job_id,omitempty"`
+	RunID      *int64     `json:"run_id,omitempty"` // the script run (GET /api/v1/script-runs/{id})
 }
 
 func taskJSON(t *store.DeviceTask) apiTaskJSON {
 	return apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
-		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID}
+		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID}
 }
 
 // ---- calls
@@ -461,6 +620,43 @@ func (s *Server) apiTaskCancel(r *http.Request, u *store.User) (int, any, error)
 		return 0, nil, err
 	}
 	return http.StatusAccepted, taskJSON(t), nil
+}
+
+// apiMaxOutput is the most script output one answer carries.
+const apiMaxOutput = 1 << 20
+
+// capOutput cuts s to at most n bytes on a character boundary; it reports
+// whether it cut.
+func capOutput(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n], true
+}
+
+// apiScriptRun is the outcome and output of a script run (never the
+// script). Every read is audited.
+func (s *Server) apiScriptRun(r *http.Request, u *store.User) (int, any, error) {
+	id, err := apiID(r, "id")
+	if err != nil {
+		return 0, nil, err
+	}
+	run, err := s.store.ScriptRunByID(r.Context(), id)
+	if err != nil {
+		return 0, nil, err
+	}
+	d, err := s.store.Device(r.Context(), run.DeviceID)
+	if err != nil || !u.SeesCustomer(d.CustomerID) {
+		return 0, nil, store.ErrNotFound
+	}
+	out, cut := capOutput(run.Output, apiMaxOutput)
+	s.audit(r, "script.output", deviceTarget(d), "script output read via API: run #%d on %q", run.ID, d.Hostname)
+	return http.StatusOK, map[string]any{"id": run.ID, "device_id": run.DeviceID, "shell": run.Shell, "started_at": run.StartedAt,
+		"duration_ms": run.Duration.Milliseconds(), "exit_code": run.ExitCode, "timed_out": run.TimedOut, "truncated": run.Truncated || cut,
+		"output": out, "error": run.Error}, nil
 }
 
 func (s *Server) apiAlerts(r *http.Request, u *store.User) (int, any, error) {

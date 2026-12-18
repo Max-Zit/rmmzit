@@ -68,6 +68,11 @@ func TestScriptLibraryAndJobs(t *testing.T) {
 	if runLink == nil || !strings.Contains(admin.get(runLink[1]).body, "job-ok") {
 		t.Fatal("job output not stored")
 	}
+	// The job's task on the device names the run (run_id in the API).
+	tasks, _ := e.st.DeviceTasks(ctx, d.ID, 10)
+	if len(tasks) == 0 || tasks[0].Kind != "job" || tasks[0].RunID == nil || !strings.HasSuffix(runLink[1], "/scripts/"+itoa(*tasks[0].RunID)) {
+		t.Fatalf("job task without its run: %+v", tasks)
+	}
 	if !strings.Contains(admin.get("/audit?q=job").body, "job #"+m[1]) {
 		t.Fatal("job run not audited")
 	}

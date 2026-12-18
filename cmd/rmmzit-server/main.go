@@ -323,6 +323,7 @@ func run() error {
 			case <-t.C:
 				_ = st.PurgeSessions(ctx)
 				_ = st.PurgeBlocks(ctx)
+				_ = st.PurgeIdempotency(ctx)
 			}
 		}
 	}()

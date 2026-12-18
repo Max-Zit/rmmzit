@@ -535,7 +535,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /settings/agents/update-all", s.handleUpdateAll)
 
 	// /api/ takes only API tokens (no session cookies), so it needs no CSRF check.
-	api := s.APIHandler()
+	api := apiNoNUL(s.APIHandler())
 	console := s.csrf(noNUL(s.loadSession(mux)))
 	return s.secure(s.forwarded(s.aclCheck(s.MgmtACL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -736,6 +736,19 @@ func noNUL(next http.Handler) http.Handler {
 		}
 		if bad {
 			http.Error(w, "a value holds a NUL character", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// apiNoNUL is noNUL for /api/: query values only (the JSON body has its own
+// check in apiBody), answered as JSON.
+func apiNoNUL(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hasNUL(r.URL.Query()) {
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a value holds a NUL character"})
 			return
 		}
 		next.ServeHTTP(w, r)
