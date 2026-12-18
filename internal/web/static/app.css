@@ -150,7 +150,7 @@ td.ellipsis { max-width: 320px; white-space: nowrap; overflow: hidden; text-over
 .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .badge.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
 /* device lock (padlock) */
-.badge.lock .ic, .lock-ic .ic { width: 14px; height: 14px; vertical-align: -2px; }
+.badge.lock .ic, .lock-ic .ic, .badge.iso .ic { width: 14px; height: 14px; vertical-align: -2px; }
 .lock-ic { color: var(--warn); }
 .lock-note { display: flex; align-items: center; gap: 6px; color: var(--warn); }
 /* device list: sortable column headers */

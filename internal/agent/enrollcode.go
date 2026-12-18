@@ -95,6 +95,10 @@ func Forget(dir string) error {
 	if err := RestoreWUPolicy(dir); err != nil {
 		errs = append(errs, err)
 	}
+	// A network isolation ends with the agent.
+	if err := releaseOnForget(dir); err != nil {
+		errs = append(errs, err)
+	}
 	for _, f := range []string{configFile, keyFile, pendingFile} {
 		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)

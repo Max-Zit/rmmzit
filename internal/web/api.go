@@ -327,13 +327,15 @@ type apiDeviceJSON struct {
 	Locked       bool              `json:"locked"`
 	LockedBy     string            `json:"locked_by,omitempty"`
 	LockedAt     *time.Time        `json:"locked_at,omitempty"`
+	Isolated     bool              `json:"isolated"`
+	IsolatedAt   *time.Time        `json:"isolated_at,omitempty"`
 	CustomFields map[string]string `json:"custom_fields,omitempty"`
 }
 
 func (s *Server) deviceJSON(d *store.Device) apiDeviceJSON {
 	return apiDeviceJSON{ID: d.ID, Name: d.Hostname, Hostname: d.RealHostname, CustomerID: d.CustomerID, Customer: d.Customer, SiteID: d.SiteID, Site: d.Site,
 		OS: d.OS, OSVersion: d.OSVersion, AgentVersion: d.AgentVersion, Online: s.Connected(d.ID), LastSeen: d.LastSeenAt,
-		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt}
+		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt, Isolated: d.Isolated, IsolatedAt: d.IsolatedAt}
 }
 
 type apiTaskJSON struct {
@@ -469,7 +471,7 @@ type apiTaskRequest struct {
 	Updates []string `json:"updates,omitempty"` // patch.install: update IDs (empty: all missing security updates)
 	Reboot  bool     `json:"reboot,omitempty"`  // patch.install
 	Delay   int      `json:"delay,omitempty"`   // power: seconds
-	Message string   `json:"message,omitempty"` // power
+	Message string   `json:"message,omitempty"` // power, isolate
 }
 
 func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error) {
@@ -577,8 +579,14 @@ func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequ
 		return "agent.update", "Update the agent to %s", []string{pkg.Version}, struct{}{}, nil
 	case "bitlocker.keys":
 		return "bitlocker.keys", "Read the BitLocker recovery keys", nil, struct{}{}, nil
+	case "isolate", "release":
+		title, args, err := isolateTask(d, q.Kind, q.Message)
+		if err != nil {
+			return bad(err.Error())
+		}
+		return q.Kind, title, nil, args, nil
 	}
-	return bad("unknown kind; use script, patch.scan, patch.install, winget, choco, power, agent.update or bitlocker.keys")
+	return bad("unknown kind; use script, patch.scan, patch.install, winget, choco, power, agent.update, bitlocker.keys, isolate or release")
 }
 
 func (s *Server) apiTaskFor(r *http.Request, u *store.User) (*store.DeviceTask, *store.Device, error) {
