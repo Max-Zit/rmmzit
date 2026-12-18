@@ -204,7 +204,7 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	conds = append(conds, s.forecastConditions(rules, m)...)
 	conds = append(conds, s.monitorConditions(ctx, pr)...)
 	// Devices in a quiet maintenance window open no new alerts; their open
-	// alerts stay as they are.
+	// alerts stay as they are. An isolation alerts even then.
 	now := s.now().Local()
 	quiet := map[int64]bool{}
 	for id := range pr.scopes {
@@ -213,7 +213,7 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 	}
 	if len(quiet) > 0 {
-		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] })
+		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] && c.Kind != AlertIsolated })
 	}
 	return all, conds, keep, nil
 }

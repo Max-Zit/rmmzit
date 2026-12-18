@@ -39,6 +39,10 @@ type Device struct {
 	Inventory    *proto.Inventory
 	LockedAt     *time.Time // locked (padlock): no removing, moving, renaming or device policy change
 	LockedBy     string
+	// Isolated: the agent blocks all network traffic but its channel to the
+	// server, since IsolatedAt.
+	Isolated   bool
+	IsolatedAt *time.Time
 }
 
 // Locked reports a locked device.
@@ -120,7 +124,7 @@ const DeviceLabel = `COALESCE(NULLIF(d.name, ''), d.hostname)`
 
 const deviceCols = `d.id, d.site_id, x.name, x.customer_id, c.name, d.agent_id::text, ` + DeviceLabel + `, d.name, d.hostname, d.os, d.os_version, d.os_build,
 	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
-	d.locked_at, COALESCE(d.locked_by, '')`
+	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at`
 
 const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
 
@@ -128,7 +132,7 @@ func scanDevice(row interface{ Scan(...any) error }, extra ...any) (*Device, err
 	d := &Device{}
 	dst := []any{&d.ID, &d.SiteID, &d.Site, &d.CustomerID, &d.Customer, &d.AgentID, &d.Hostname, &d.Name, &d.RealHostname, &d.OS, &d.OSVersion, &d.OSBuild,
 		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
-		&d.LockedAt, &d.LockedBy}
+		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt}
 	return d, row.Scan(append(dst, extra...)...)
 }
 
@@ -328,6 +332,24 @@ func (s *Store) LockDevice(ctx context.Context, id int64, lock bool, by string) 
 		return false, err
 	}
 	return true, nil
+}
+
+// SetIsolation records the isolation state of a device (from a task result
+// or the agent's report). since is when it began (zero: now); a device that
+// stays isolated keeps its start. It reports whether the state changed.
+func (s *Store) SetIsolation(ctx context.Context, id int64, isolated bool, since time.Time) (bool, error) {
+	q, args := `UPDATE devices SET isolated=false, isolated_at=NULL WHERE id=$1 AND isolated`, []any{id}
+	if isolated {
+		if since.IsZero() || since.After(s.now()) {
+			since = s.now()
+		}
+		q, args = `UPDATE devices SET isolated=true, isolated_at=$2 WHERE id=$1 AND NOT isolated`, []any{id, since}
+	}
+	tag, err := s.db.Exec(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // MoveDevice puts a device into another site. The policies of the old site

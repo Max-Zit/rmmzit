@@ -114,6 +114,14 @@ func evaluate(m MonitoringSettings, states []store.MonitorState, now time.Time) 
 		if d.LastSeen == nil {
 			continue // never connected
 		}
+		// An isolated computer: open until it is released (also while offline).
+		if d.Isolated {
+			msg := "isolated from the network"
+			if d.IsolatedAt != nil {
+				msg += " since " + d.IsolatedAt.UTC().Format("2006-01-02 15:04 UTC")
+			}
+			add(AlertIsolated, "", "critical", msg)
+		}
 		if !d.Connected || now.Sub(*d.LastSeen) > 3*time.Minute {
 			if now.Sub(*d.LastSeen) >= time.Duration(m.OfflineMinutes)*time.Minute {
 				add(AlertOffline, "", "critical", "last seen "+d.LastSeen.UTC().Format("2006-01-02 15:04 UTC"))

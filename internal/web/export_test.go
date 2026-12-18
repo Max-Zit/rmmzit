@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
 	"github.com/max-zit/rmmzit/internal/update"
 )
@@ -93,4 +94,9 @@ func (s *Server) GuardSizeForTest() (ips, users int) {
 // BackupPassphraseSet reports whether the console backup has a passphrase (tests).
 func (s *Server) BackupPassphraseSet(ctx context.Context) bool {
 	return s.backupSettings(ctx).Passphrase != ""
+}
+
+// AgentIsolationForTest records an isolation state as an agent reports it.
+func (s *Server) AgentIsolationForTest(ctx context.Context, d *store.Device, iso *proto.Isolation) error {
+	return s.agentIsolation(ctx, d, iso)
 }

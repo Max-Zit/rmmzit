@@ -5,7 +5,7 @@
   <div class="devhead-title">
     <p class="back"><a href="/customers/{{$d.CustomerID}}">{{$d.Customer}}</a> / <a href="/sites/{{$d.SiteID}}">{{$d.Site}}</a></p>
     <div class="devhead-name">
-      <h1>{{$d.Hostname}} {{if .Data.Online}}<span class="badge ok"><i></i>{{.T "Online"}}</span>{{else}}<span class="badge bad"><i></i>{{.T "Offline"}}</span>{{end}}{{if $d.Locked}} <span class="badge lock" title="{{.T "Locked by %s on %s" $d.LockedBy (.Time $d.LockedAt)}}">{{template "icon" "lock"}}{{.T "Locked"}}</span>{{end}}</h1>
+      <h1>{{$d.Hostname}} {{if .Data.Online}}<span class="badge ok"><i></i>{{.T "Online"}}</span>{{else}}<span class="badge bad"><i></i>{{.T "Offline"}}</span>{{end}}{{if $d.Locked}} <span class="badge lock" title="{{.T "Locked by %s on %s" $d.LockedBy (.Time $d.LockedAt)}}">{{template "icon" "lock"}}{{.T "Locked"}}</span>{{end}}{{if $d.Isolated}} <span class="badge bad iso" title="{{.T "Isolated since %s" (.Time $d.IsolatedAt)}}">{{template "icon" "shield"}}{{.T "Isolated"}}</span>{{end}}</h1>
       {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/refresh"><button class="iconbtn" title="{{.T "Refresh inventory"}}" aria-label="{{.T "Refresh inventory"}}" {{if not .Data.Online}}disabled{{end}}>{{template "icon" "refresh"}}</button></form>
       <form method="post" action="/devices/{{$d.ID}}/lock"{{if $d.Locked}} data-confirm="{{.T "Unlock this device? It can then be removed, moved, renamed and given another device policy again."}}"{{end}}><input type="hidden" name="lock" value="{{if $d.Locked}}0{{else}}1{{end}}"><button class="secondary sm" aria-pressed="{{if $d.Locked}}true{{else}}false{{end}}" title="{{if $d.Locked}}{{.T "Locked by %s on %s" $d.LockedBy (.Time $d.LockedAt)}}{{else}}{{.T "Lock the device: it cannot be removed, moved, renamed or given another device policy until it is unlocked"}}{{end}}">{{template "icon" "lock"}}{{if $d.Locked}}{{.T "Unlock"}}{{else}}{{.T "Lock"}}{{end}}</button></form>{{end}}
     </div>
@@ -23,6 +23,18 @@
     <a class="tile-btn" href="/devices/{{$d.ID}}/files"{{if not .Data.Online}} aria-disabled="true"{{end}}><span class="tb-ic">{{template "icon" "folder"}}</span><span><b>{{.T "Files"}}</b><small>{{.T "Without connecting to the screen"}}</small></span></a>
     <div class="power-btns">
       {{if .Data.CanWake}}<form method="post" action="/devices/{{$d.ID}}/wake"><button class="primary" title="{{.T "Send a Wake-on-LAN packet through an online device of the same site"}}">{{template "icon" "power"}}{{.T "Wake up"}}</button></form>{{end}}
+      {{if not $d.Isolated}}<details class="pop right power isolate">
+        <summary class="iconbtn bordered" title="{{.T "Isolate from the network"}}" aria-label="{{.T "Isolate from the network"}}">{{template "icon" "shield"}}</summary>
+        <div class="pop-body">
+          <form method="post" action="/devices/{{$d.ID}}/isolate" class="stack" data-confirm="{{.T "Isolate %s from the network? It can then reach only this RMMZit server until someone releases it." $d.Hostname}}">
+            <b>{{.T "Isolate the computer from the network"}}</b>
+            <p class="small muted">{{.T "All network traffic is blocked except the agent's connection to RMMZit (and DNS, DHCP and NTP). Remote desktop, terminal and files keep working. The isolation stays after a restart until it is released."}}</p>
+            {{if .Data.IsolateOld}}<p class="small lock-note">{{.T "Update the agent to 0.24 or newer to isolate this computer."}}</p>{{end}}
+            <label>{{.T "Message for the signed-in user"}} <small>{{.T "optional"}}</small><input name="message" maxlength="500" placeholder="{{.T "IT has disconnected this computer from the network. Please leave it switched on."}}"></label>
+            <div><button class="danger sm" name="action" value="isolate"{{if .Data.IsolateOld}} disabled{{end}}>{{.T "Isolate"}}</button></div>
+          </form>
+        </div>
+      </details>{{end}}
       {{template "powerpop" (powerPop . "restart")}}
       {{template "powerpop" (powerPop . "shutdown")}}
     </div>
@@ -34,6 +46,11 @@
   {{end}}
 </div>
 {{template "devtabs" (devtabs . $d "overview")}}
+{{if $d.Isolated}}
+<div class="flash err update-note" role="status">{{template "icon" "shield"}}<span>{{.T "Isolated since %s: this computer can reach only this RMMZit server (and DNS, DHCP and NTP)." (.Time $d.IsolatedAt)}}</span>
+  {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/isolate" data-confirm="{{.T "Release %s from the network isolation? All its network traffic is allowed again." $d.Hostname}}"><input type="hidden" name="action" value="release"><button class="secondary sm">{{.T "Release"}}</button></form>{{end}}
+</div>
+{{end}}
 {{if and .User.CanWrite (.Data.Package.Offers $d)}}
 <div class="flash info update-note" role="status">{{template "icon" "download"}}<span>{{.T "The agent runs version %s; version %s is available." $d.AgentVersion (.Data.Package.For $d).Version}}</span>
   {{if .Data.Online}}<form method="post" action="/devices/{{$d.ID}}/agent-update"><button class="secondary sm">{{.T "Update the agent now"}}</button></form>{{end}}

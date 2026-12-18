@@ -90,6 +90,8 @@ type Hello struct {
 	OSBuild      string    `json:"os_build"`
 	BootTime     time.Time `json:"boot_time"`
 	LoggedOnUser string    `json:"logged_on_user"`
+	// Isolation: agents of IsolateVersion and newer (nil: unknown).
+	Isolation *Isolation `json:"isolation,omitempty"`
 }
 
 // Welcome tells the agent how often to report.
@@ -106,6 +108,8 @@ type Heartbeat struct {
 	BootTime     time.Time `json:"boot_time"`
 	LoggedOnUser string    `json:"logged_on_user"`
 	Metrics      *Metrics  `json:"metrics,omitempty"`
+	// Isolation: agents of IsolateVersion and newer (nil: unknown).
+	Isolation *Isolation `json:"isolation,omitempty"`
 }
 
 // Inventory describes a machine.

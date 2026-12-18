@@ -390,6 +390,7 @@ func (s *Server) Handler() http.Handler {
 	app("GET /devices/{id}/scripts/{rid}", s.handleScripts)
 	app("POST /devices/{id}/scripts", s.handleScriptRun)
 	app("POST /devices/{id}/power", s.handlePower)
+	app("POST /devices/{id}/isolate", s.handleIsolate)
 	app("POST /devices/{id}/agent-update", s.handleDeviceUpdate)
 	app("GET /devices/{id}/updates", s.handleDevicePatches)
 	app("GET /devices/{id}/events", s.handleEvents)

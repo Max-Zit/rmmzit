@@ -466,6 +466,9 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		if err := s.store.AgentSeen(ctx, d.ID, h, ip); err != nil {
 			return err
 		}
+		if err := s.agentIsolation(ctx, d, h.Isolation); err != nil {
+			return err
+		}
 		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub()}); err != nil {
 			return err
 		}
@@ -481,6 +484,9 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 	case m.Heartbeat != nil:
 		hb := m.Heartbeat
 		if err := s.store.AgentHeartbeat(ctx, d.ID, *hb); err != nil {
+			return err
+		}
+		if err := s.agentIsolation(ctx, d, hb.Isolation); err != nil {
 			return err
 		}
 		// At most one metrics sample every 30 seconds (heartbeats come every

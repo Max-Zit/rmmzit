@@ -15,6 +15,8 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"net/http/httptrace"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -160,6 +162,11 @@ type Agent struct {
 	// measuring is set while a heartbeat measurement runs (it may outlive
 	// a connection when a call hangs; no second one is started then).
 	measuring atomic.Bool
+	// iso is the recorded isolation (nil: none), lastIso the state reported
+	// to the server, connAddr the address of the current connection.
+	iso      atomic.Pointer[isolationState]
+	lastIso  atomic.Pointer[proto.Isolation]
+	connAddr atomic.Pointer[netip.AddrPort]
 }
 
 // SysInfo is the cheap status sent with hello and heartbeats.
@@ -192,8 +199,13 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Metrics == nil {
 		a.Metrics = CollectMetrics
 	}
+	// A recorded isolation comes back before the agent connects.
+	isoOK := a.restoreIsolation(ctx)
 	backoff := 2 * time.Second
 	for ctx.Err() == nil {
+		if !isoOK {
+			isoOK = a.restoreIsolation(ctx)
+		}
 		start := time.Now()
 		err := a.session(ctx)
 		if ctx.Err() != nil {
@@ -246,6 +258,13 @@ func (a *Agent) session(ctx context.Context) error {
 	hc := httpClient(pinnedTLS(a.Cfg.Fingerprint, cert))
 	hc.Timeout = 0 // the channel is long-lived
 	dctx, dcancel := context.WithTimeout(ctx, 30*time.Second)
+	// The isolation allows the address this connection goes to (the
+	// server, or a proxy).
+	dctx = httptrace.WithClientTrace(dctx, &httptrace.ClientTrace{GotConn: func(ci httptrace.GotConnInfo) {
+		if ap, err := netip.ParseAddrPort(ci.Conn.RemoteAddr().String()); err == nil {
+			a.connAddr.Store(&ap)
+		}
+	}})
 	ws, resp, err := websocket.Dial(dctx, a.Cfg.ServerURL+proto.PathConnect, &websocket.DialOptions{
 		HTTPClient: hc, HTTPHeader: http.Header{"User-Agent": {"rmmzit-agent/" + Version}},
 		CompressionMode: websocket.CompressionContextTakeover,
@@ -261,8 +280,9 @@ func (a *Agent) session(ctx context.Context) error {
 	ws.SetReadLimit(proto.MaxMessageSize)
 	si := a.Info()
 	host, _ := os.Hostname()
+	a.refreshIsolation()
 	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, AgentVersion: Version, Hostname: host,
-		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser}); err != nil {
+		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport()}); err != nil {
 		return err
 	}
 	a.Log.Info("connected to the server", "server", a.Cfg.ServerURL)
@@ -362,6 +382,7 @@ func (a *Agent) session(ctx context.Context) error {
 			start := time.Now()
 			si := a.Info()
 			m := a.safeMetrics(sctx)
+			a.refreshIsolation()
 			beatDone <- beatResult{si: si, m: m, took: time.Since(start)}
 		}()
 		return nil
@@ -473,7 +494,7 @@ type beatResult struct {
 // sendBeat sends a heartbeat (m nil: without metrics).
 func (a *Agent) sendBeat(ctx context.Context, ws *websocket.Conn, si SysInfo, m *proto.Metrics) error {
 	a.publishStatus(true)
-	return sendMsg(ctx, ws, proto.TypeHeartbeat, proto.Heartbeat{BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Metrics: m})
+	return sendMsg(ctx, ws, proto.TypeHeartbeat, proto.Heartbeat{BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Metrics: m, Isolation: a.isolationReport()})
 }
 
 // Heartbeat timing: the first heartbeat this long after connecting, and a

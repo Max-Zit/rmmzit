@@ -70,6 +70,9 @@ type MonitorState struct {
 	// AvgCPU and AvgMem over the rule window, with the number of samples.
 	AvgCPU, AvgMem float64
 	Samples        int
+	// Isolated from the network since IsolatedAt.
+	Isolated   bool
+	IsolatedAt *time.Time
 }
 
 // LoadWindow is how many minutes back the CPU and memory averages of a
@@ -92,7 +95,7 @@ func (s *Store) MonitorStates(ctx context.Context, def LoadWindow, windows map[i
 			$1::timestamptz - make_interval(mins => COALESCE(w.mem, $6)) AS mem_from
 			FROM devices d LEFT JOIN w ON w.id=d.id)
 		SELECT d.id, x.customer_id, COALESCE(NULLIF(d.name, ''), d.hostname), c.name, x.name, d.connected, d.last_seen_at, d.boot_time,
-		d.metrics, d.security, d.stopped_auto, COALESCE(l.cpu, 0), COALESCE(l.n, 0), COALESCE(l.mem, 0)
+		d.metrics, d.security, d.stopped_auto, COALESCE(l.cpu, 0), COALESCE(l.n, 0), COALESCE(l.mem, 0), d.isolated, d.isolated_at
 		FROM d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id
 		LEFT JOIN LATERAL (SELECT avg(cpu) FILTER (WHERE at > d.cpu_from) AS cpu, count(*) FILTER (WHERE at > d.cpu_from) AS n,
 			avg(mem) FILTER (WHERE at > d.mem_from) AS mem
@@ -108,7 +111,7 @@ func (s *Store) MonitorStates(ctx context.Context, def LoadWindow, windows map[i
 		var m MonitorState
 		var mraw, sraw []byte
 		if err := rows.Scan(&m.ID, &m.CustomerID, &m.Hostname, &m.Customer, &m.Site, &m.Connected, &m.LastSeen, &m.BootTime,
-			&mraw, &sraw, &m.StoppedAuto, &m.AvgCPU, &m.Samples, &m.AvgMem); err != nil {
+			&mraw, &sraw, &m.StoppedAuto, &m.AvgCPU, &m.Samples, &m.AvgMem, &m.Isolated, &m.IsolatedAt); err != nil {
 			return nil, err
 		}
 		if mraw != nil {
