@@ -769,9 +769,13 @@ func IsolationStatus(dir string) string {
 // releaseOnForget removes the isolation when the agent is uninstalled, so
 // a removed agent never leaves a computer cut off.
 func releaseOnForget(dir string) error {
-	if _, err := ReleaseIsolation(dir); err != nil {
+	_, statErr := os.Stat(filepath.Join(dir, isolationFile))
+	if _, err := ReleaseIsolation(dir); err != nil && !errors.Is(statErr, os.ErrNotExist) {
 		return fmt.Errorf("cannot remove the network isolation: %w", err)
 	}
+	// Without a state file the computer was not isolated by this agent: a
+	// firewall that cannot be checked (no rights, no service) must not make
+	// the uninstall fail.
 	return nil
 }
 
