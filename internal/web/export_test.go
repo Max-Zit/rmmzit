@@ -100,3 +100,14 @@ func (s *Server) BackupPassphraseSet(ctx context.Context) bool {
 func (s *Server) AgentIsolationForTest(ctx context.Context, d *store.Device, iso *proto.Isolation) error {
 	return s.agentIsolation(ctx, d, iso)
 }
+
+// SetLDAPForTest replaces the directory: check tells whether a password
+// is right for a username (tests). The account is in no group.
+func (s *Server) SetLDAPForTest(check func(username, password string) bool) {
+	s.ldapAuth = func(_ LDAPSettings, _, username, password string) (*ldapAccount, error) {
+		if !check(username, password) {
+			return nil, errLDAPCredentials
+		}
+		return &ldapAccount{DN: "cn=" + username, Username: username}, nil
+	}
+}

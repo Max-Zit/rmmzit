@@ -203,7 +203,11 @@ func (s *Server) ldapSignIn(ctx context.Context, username, password string) (u *
 	if src := s.store.UserSource(ctx, username); src != "" && src != "ldap" {
 		return nil, false, nil
 	}
-	a, err := ldapAuthenticate(c, s.ldapPassword(c), username, password)
+	check := ldapAuthenticate
+	if s.ldapAuth != nil {
+		check = s.ldapAuth // tests
+	}
+	a, err := check(c, s.ldapPassword(c), username, password)
 	if err != nil {
 		return nil, true, err
 	}

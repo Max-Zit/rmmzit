@@ -29,5 +29,33 @@ func TestRDHubTake(t *testing.T) {
 	if h.take("s1", 7, "tok") != nil {
 		t.Fatal("a session was handed out twice")
 	}
-	h.remove("s1") // the browser side ends: still fine
+}
+
+// A session taken by a stream whose websocket could not be opened goes
+// back for a retry, but not after the browser side ended it, and never
+// over a session that is there again.
+func TestRDHubPutBack(t *testing.T) {
+	var h rdHub
+	s := &rdSession{id: "s1", token: "tok", deviceID: 7}
+	h.add(s)
+	if h.take("s1", 7, "tok") != s {
+		t.Fatal("take")
+	}
+	h.putBack(s)
+	if h.take("s1", 7, "tok") != s {
+		t.Fatal("not put back after a failed accept")
+	}
+	h.putBack(s)
+	h.putBack(s) // twice: still one
+	if h.take("s1", 7, "tok") != s || h.take("s1", 7, "tok") != nil {
+		t.Fatal("handed out twice")
+	}
+	h.end(s)
+	h.putBack(s)
+	if h.take("s1", 7, "tok") != nil {
+		t.Fatal("put back after the browser side ended")
+	}
+	if len(h.sessions) != 0 {
+		t.Fatalf("left over: %d", len(h.sessions))
+	}
 }

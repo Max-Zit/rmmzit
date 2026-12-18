@@ -152,6 +152,38 @@ func (s *Server) checkPassword(r *http.Request, u *store.User, password string) 
 	return stepRight, nil
 }
 
+// checkDirectoryPassword verifies the password of an Active Directory /
+// LDAP account in the directory, like its sign-in. A directory that cannot
+// be reached is an error, not a wrong answer.
+func (s *Server) checkDirectoryPassword(r *http.Request, u *store.User, password string) (stepResult, error) {
+	if u.Source != "ldap" {
+		return stepWrong, nil
+	}
+	v, ok, err := s.ldapSignIn(r.Context(), u.Username, password)
+	var ue *uiError
+	switch {
+	case !ok, errors.Is(err, errLDAPCredentials), errors.As(err, &ue):
+		return stepWrong, nil
+	case err != nil:
+		return stepWrong, err
+	case v.ID != u.ID:
+		return stepWrong, nil
+	}
+	return stepRight, nil
+}
+
+// checkAccountPassword verifies the password the account signs in with:
+// here (local) or in the directory (LDAP). Single sign-on has none.
+func (s *Server) checkAccountPassword(r *http.Request, u *store.User, password string) (stepResult, error) {
+	switch u.Source {
+	case "local":
+		return s.checkPassword(r, u, password)
+	case "ldap":
+		return s.checkDirectoryPassword(r, u, password)
+	}
+	return stepWrong, nil
+}
+
 // isCode: six digits (spaces allowed), the form of an authenticator code;
 // no password can look like this (they are longer).
 func isCode(v string) bool {
@@ -169,15 +201,19 @@ func isCode(v string) bool {
 
 // checkOwnFactor verifies the strongest answer the account has: a code for
 // accounts with RMMZit's second factor, else the password of a local
-// account (two-factor sign-in off or not required from trusted networks);
-// a directory account without either confirms with a recent sign-in.
+// account (two-factor sign-in off or not required from trusted networks)
+// or the directory password of an Active Directory / LDAP account; a
+// single sign-on account without a second factor has nothing to type and
+// confirms with a recent sign-in.
 func (s *Server) checkOwnFactor(r *http.Request, u *store.User, answer string) (stepResult, error) {
 	switch {
 	case u.TOTPEnabled:
 		return s.checkCode(r, u, answer)
 	case u.Source == "local":
 		return s.checkPassword(r, u, answer)
-	case s.freshSignIn(r):
+	case u.Source == "ldap":
+		return s.checkDirectoryPassword(r, u, answer)
+	case u.Source == "sso" && s.freshSignIn(r):
 		return stepRight, nil
 	}
 	return stepSignInAgain, nil
@@ -185,8 +221,9 @@ func (s *Server) checkOwnFactor(r *http.Request, u *store.User, answer string) (
 
 // checkConfirm verifies the answer to "your password or a code": a code
 // for accounts with RMMZit's second factor, the password for local
-// accounts. Directory accounts have no password here; one without a
-// second factor (single sign-on) confirms with a recent sign-in.
+// accounts. A directory account with a second factor answers with its
+// code; an LDAP one without with its directory password; a single sign-on
+// one without confirms with a recent sign-in.
 func (s *Server) checkConfirm(r *http.Request, u *store.User, answer string) (stepResult, error) {
 	switch {
 	case u.TOTPEnabled && isCode(answer):
@@ -195,7 +232,9 @@ func (s *Server) checkConfirm(r *http.Request, u *store.User, answer string) (st
 		return s.checkPassword(r, u, answer)
 	case u.TOTPEnabled:
 		return stepWrong, nil
-	case s.freshSignIn(r):
+	case u.Source == "ldap":
+		return s.checkDirectoryPassword(r, u, answer)
+	case u.Source == "sso" && s.freshSignIn(r):
 		return stepRight, nil
 	}
 	return stepSignInAgain, nil

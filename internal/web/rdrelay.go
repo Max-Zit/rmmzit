@@ -36,6 +36,7 @@ type rdSession struct {
 	technician string
 	stream     chan *websocket.Conn
 	done       chan struct{}
+	ended      bool // the browser side is gone (rdHub.mu)
 }
 
 type rdHub struct {
@@ -66,10 +67,27 @@ func (h *rdHub) take(id string, deviceID int64, token string) *rdSession {
 	return s
 }
 
-func (h *rdHub) remove(id string) {
+// putBack returns a session that was taken but not used (the helper's
+// websocket could not be opened), so the helper can try again; not once
+// the browser side has ended it.
+func (h *rdHub) putBack(s *rdSession) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.sessions, id)
+	if s.ended || h.sessions[s.id] != nil {
+		return
+	}
+	if h.sessions == nil {
+		h.sessions = map[string]*rdSession{}
+	}
+	h.sessions[s.id] = s
+}
+
+// end removes the session for good: the browser side is gone.
+func (h *rdHub) end(s *rdSession) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s.ended = true
+	delete(h.sessions, s.id)
 }
 
 type rdData struct {
@@ -142,7 +160,7 @@ func (s *Server) handleRDSocket(w http.ResponseWriter, r *http.Request) {
 		stream: make(chan *websocket.Conn, 1), done: make(chan struct{})}
 	s.rd.add(sess)
 	defer func() {
-		s.rd.remove(sess.id)
+		s.rd.end(sess)
 		close(sess.done)
 	}()
 	fail := func(msg string) {
@@ -299,6 +317,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		s.rd.putBack(sess) // not used: a retry of the helper still finds it
 		return
 	}
 	ws.SetReadLimit(proto.MaxMessageSize)

@@ -21,6 +21,14 @@
 </section>
 {{else}}<section class="panel"><h2>{{.T "Password"}}</h2><p class="muted">{{.T "Your account signs in through its directory; change the password there."}}</p></section>{{end}}
 {{if not .User.MustChangePassword}}
+{{if and (not .Data.TOTP) (or (eq .User.Source "local") (eq .User.Source "ldap"))}}<section class="panel" id="two-factor">
+  <h2>{{.T "Two-factor sign-in"}}</h2>
+  <p class="muted">{{.T "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start."}}</p>
+  <form method="post" action="/account/2fa/start" class="row">
+    <input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">
+    <button class="secondary">{{.T "Set up two-factor sign-in"}}</button>
+  </form>
+</section>{{end}}
 {{if .Data.TOTP}}<section class="panel">
   <h2>{{.T "Recovery codes"}}</h2>
   <p class="muted">{{.T "Make new recovery codes if you used most of them or think someone saw them. Enter a code from your authenticator app to confirm."}}</p>
@@ -57,7 +65,7 @@
     <input name="name" required maxlength="100" placeholder="{{.T "Name, for example the tool that uses it"}}" aria-label="{{.T "Name"}}">
     <select name="role" aria-label="{{.T "Role"}}">{{if .User.IsAdmin}}<option value="admin">{{.RoleName "admin"}}</option>{{end}}{{if .User.CanWrite}}<option value="technician">{{.RoleName "technician"}}</option>{{end}}<option value="readonly" selected>{{.RoleName "readonly"}}</option></select>
     <select name="days" aria-label="{{.T "Valid for"}}"><option value="30">{{.T "30 days"}}</option><option value="90" {{if ne .User.Source "local"}}selected{{end}}>{{.T "90 days"}}</option>{{if eq .User.Source "local"}}<option value="365" selected>{{.T "1 year"}}</option><option value="0">{{.T "no end"}}</option>{{end}}</select>
-    {{if .Data.TOTP}}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{else if eq .User.Source "local"}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{end}}
+    {{if .Data.TOTP}}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{else if or (eq .User.Source "local") (eq .User.Source "ldap")}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{else}}{{template "freshnote" .}}{{end}}
     <button class="secondary">{{template "icon" "plus"}}{{.T "Create a token"}}</button>
   </form>
 </section>

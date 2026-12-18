@@ -313,6 +313,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// Not from a trusted network and no second factor yet: whoever has the
+	// password must not set one up here (it is set up from a trusted
+	// network, under My account).
+	if s.noFactorOutside(r, u) {
+		s.guard.fail(r.Context(), ip, d.Username, "no second factor outside the trusted networks")
+		s.auditAs(r, u.Username, "login.failed", "user:"+u.Username, "password right, but no second factor set up and not from a trusted network")
+		p.Error = s.errText(r, errNoFactorOutside)
+		s.render(w, r, http.StatusForbidden, "login", p)
+		return
+	}
 	// Password ok: the second factor follows (setup if it does not exist yet).
 	tok, _, err := s.store.CreateSession(r.Context(), u.ID, store.StageMFA, store.MFATimeout, ip, r.UserAgent())
 	if err != nil {
@@ -413,6 +423,10 @@ type enrollData struct {
 	QR     *auth.QR
 	Codes  []string
 	Next   string
+	// Action receives the code: the sign-in, or My account for a user
+	// who sets it up while signed in (Account; cancel goes back there).
+	Action  string
+	Account bool
 }
 
 // handleEnroll sets up the mandatory authenticator app.
@@ -426,7 +440,18 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
 		return
 	}
-	d := &enrollData{Next: safeNext(r.FormValue("next"))}
+	// A sign-in still waiting from before the mode changed is not enough
+	// either.
+	if s.noFactorOutside(r, u) {
+		_ = s.store.DeleteSession(r.Context(), x.Hash)
+		s.clearSessionCookie(w, r)
+		s.auditAs(r, u.Username, "login.failed", "user:"+u.Username, "second factor setup refused: not from a trusted network")
+		p := &Page{Title: "Sign in", Data: &loginData{Next: "/"}}
+		p.Error = s.errText(r, errNoFactorOutside)
+		s.render(w, r, http.StatusForbidden, "login", p)
+		return
+	}
+	d := &enrollData{Next: safeNext(r.FormValue("next")), Action: "/login/enroll"}
 	p := &Page{Title: "Set up two-factor sign-in", Data: d, Lang: s.lang(r, u)}
 	show := func(status int) {
 		tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
