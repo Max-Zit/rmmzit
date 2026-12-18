@@ -21,6 +21,14 @@
 </section>
 {{else}}<section class="panel"><h2>{{.T "Password"}}</h2><p class="muted">{{.T "Your account signs in through its directory; change the password there."}}</p></section>{{end}}
 {{if not .User.MustChangePassword}}
+{{if and (not .Data.TOTP) (or (eq .User.Source "local") (eq .User.Source "ldap"))}}<section class="panel" id="two-factor">
+  <h2>{{.T "Two-factor sign-in"}}</h2>
+  <p class="muted">{{.T "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start."}}</p>
+  <form method="post" action="/account/2fa/start" class="row">
+    <input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">
+    <button class="secondary">{{.T "Set up two-factor sign-in"}}</button>
+  </form>
+</section>{{end}}
 {{if .Data.TOTP}}<section class="panel">
   <h2>{{.T "Recovery codes"}}</h2>
   <p class="muted">{{.T "Make new recovery codes if you used most of them or think someone saw them. Enter a code from your authenticator app to confirm."}}</p>

@@ -53,6 +53,9 @@ type Server struct {
 	hub *hub
 	rd  rdHub
 
+	// ldapAuth replaces the directory check in tests (nil: the directory).
+	ldapAuth func(c LDAPSettings, bindPassword, username, password string) (*ldapAccount, error)
+
 	// TaskWait is how long a page waits for a new task (0: taskWait).
 	TaskWait time.Duration
 	// Vulnerability databases (empty: the public ones) and the pause
@@ -469,6 +472,8 @@ func (s *Server) Handler() http.Handler {
 	app("GET /account", s.handleAccount)
 	app("POST /account/password", s.handleAccountPassword)
 	app("POST /account/recovery", s.handleAccountRecovery)
+	app("POST /account/2fa/start", s.handleAccount2FAStart)
+	app("POST /account/2fa/confirm", s.handleAccount2FAConfirm)
 	app("POST /account/sessions/signout", s.handleAccountSignout)
 	app("POST /account/tokens", s.handleAPITokenCreate)
 	app("POST /account/tokens/{tid}/delete", s.handleAPITokenDelete)

@@ -152,6 +152,38 @@ func (s *Server) checkPassword(r *http.Request, u *store.User, password string) 
 	return stepRight, nil
 }
 
+// checkDirectoryPassword verifies the password of an Active Directory /
+// LDAP account in the directory, like its sign-in. A directory that cannot
+// be reached is an error, not a wrong answer.
+func (s *Server) checkDirectoryPassword(r *http.Request, u *store.User, password string) (stepResult, error) {
+	if u.Source != "ldap" {
+		return stepWrong, nil
+	}
+	v, ok, err := s.ldapSignIn(r.Context(), u.Username, password)
+	var ue *uiError
+	switch {
+	case !ok, errors.Is(err, errLDAPCredentials), errors.As(err, &ue):
+		return stepWrong, nil
+	case err != nil:
+		return stepWrong, err
+	case v.ID != u.ID:
+		return stepWrong, nil
+	}
+	return stepRight, nil
+}
+
+// checkAccountPassword verifies the password the account signs in with:
+// here (local) or in the directory (LDAP). Single sign-on has none.
+func (s *Server) checkAccountPassword(r *http.Request, u *store.User, password string) (stepResult, error) {
+	switch u.Source {
+	case "local":
+		return s.checkPassword(r, u, password)
+	case "ldap":
+		return s.checkDirectoryPassword(r, u, password)
+	}
+	return stepWrong, nil
+}
+
 // isCode: six digits (spaces allowed), the form of an authenticator code;
 // no password can look like this (they are longer).
 func isCode(v string) bool {

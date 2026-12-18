@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/store"
+	"github.com/max-zit/rmmzit/internal/web"
 )
 
 // Two-factor sign-in as a setting (U2): required (default), not required
@@ -126,7 +127,12 @@ func TestTwoFactorModes(t *testing.T) {
 	if strings.Contains(tech.get("/").body, "not required from trusted networks.") {
 		t.Fatal("banner shown to a technician")
 	}
-	expect("tech", "192.168.1.51", "/login/enroll")
+	// From elsewhere without a second factor: refused, not sent to set one
+	// up (whoever has the password would register their own).
+	if r := e.client("192.168.1.51").post("/login", "username", "tech", "password", pw["tech"]); r.code != http.StatusForbidden ||
+		!strings.Contains(r.body, "Two-factor sign-in is not set up for this account.") {
+		t.Fatalf("tech from outside without a second factor: %d %s", r.code, r.loc)
+	}
 
 	// Behind a trusted proxy the client address counts, not the proxy's;
 	// a header from anyone else is not believed.
@@ -209,5 +215,156 @@ func TestDevNo2FAIgnoredNote(t *testing.T) {
 	}
 	if loc, _, _ := strings.Cut(e.client("192.168.1.20").post("/login", "username", "admin", "password", "admin password 123").loc, "?"); loc != "/login/2fa" {
 		t.Fatalf("ignored flag skipped the code: %s", loc)
+	}
+}
+
+// trustedMode switches to "not required from trusted networks" for nets.
+func (e *env) trustedMode(t *testing.T, nets ...string) {
+	t.Helper()
+	x := web.DefaultSecurity
+	x.TwoFactor, x.TwoFactorNets = "trusted", nets
+	if err := e.st.SetSetting(context.Background(), "security", x); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Trusted mode (review finding 1): an account without a second factor is
+// refused from outside the trusted networks (counted, audited, never sent
+// to set one up) and sets it up itself under My account, with its password
+// (local here, the directory for LDAP); then the code works from outside.
+func TestTwoFactorTrustedNoFactorOutside(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	if _, err := e.st.CreateUser(ctx, store.NewUser{Username: "tech", Password: "tech password 123", Role: store.RoleTechnician}); err != nil {
+		t.Fatal(err)
+	}
+	e.trustedMode(t, "10.8.0.0/24")
+
+	// Refused from outside, as often as a wrong password: the address is blocked.
+	for i := range 5 {
+		r := e.client("192.168.1.51").post("/login", "username", "tech", "password", "tech password 123")
+		if r.code != http.StatusForbidden || !strings.Contains(r.body, "set it up under My account") {
+			t.Fatalf("attempt %d: %d %s", i, r.code, r.loc)
+		}
+	}
+	if r := e.client("192.168.1.51").post("/login", "username", "tech", "password", "tech password 123"); r.code != http.StatusTooManyRequests {
+		t.Fatalf("the refusals were not counted: %d", r.code)
+	}
+	if !e.audited(t, "login.failed") {
+		t.Fatal("refusal not audited")
+	}
+	// A sign-in that was waiting for the setup before the mode changed
+	// cannot finish it from outside either.
+	tc := e.client("192.168.1.52")
+	techU, err := e.st.UserByName(ctx, "tech")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := e.st.CreateSession(ctx, techU.ID, store.StageMFA, store.MFATimeout, "192.168.1.52", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc.cookies["czsession"] = tok
+	if r := tc.get("/login/enroll"); r.code != http.StatusForbidden || secretRE.MatchString(r.body) {
+		t.Fatalf("waiting setup from outside: %d", r.code)
+	}
+
+	// From a trusted network: signed in with the password; My account offers the setup.
+	c := e.client("10.8.0.6")
+	if r := c.post("/login", "username", "tech", "password", "tech password 123"); r.code != http.StatusSeeOther || r.loc != "/" {
+		t.Fatalf("trusted sign-in: %d %s", r.code, r.loc)
+	}
+	if b := c.get("/account").body; !strings.Contains(b, `action="/account/2fa/start"`) {
+		t.Fatal("no setup on the account page")
+	}
+	if r := c.post("/account/2fa/start"); r.code != http.StatusBadRequest || secretRE.MatchString(r.body) {
+		t.Fatalf("setup without the password: %d", r.code)
+	}
+	if r := c.post("/account/2fa/start", "password", "wrong password!"); r.code != http.StatusBadRequest || secretRE.MatchString(r.body) {
+		t.Fatalf("setup with a wrong password: %d", r.code)
+	}
+	r := c.post("/account/2fa/start", "password", "tech password 123")
+	m := secretRE.FindStringSubmatch(r.body)
+	if r.code != http.StatusOK || m == nil || !strings.Contains(r.body, `action="/account/2fa/confirm"`) {
+		t.Fatalf("setup start: %d", r.code)
+	}
+	if !e.audited(t, "2fa.setup") {
+		t.Fatal("setup start not audited")
+	}
+	// A wrong code does not show the key again: the setup starts over.
+	if r := c.post("/account/2fa/confirm", "code", "000000"); r.code != http.StatusBadRequest || secretRE.MatchString(r.body) || !strings.Contains(r.body, "start the setup again") {
+		t.Fatalf("wrong code: %d", r.code)
+	}
+	m = secretRE.FindStringSubmatch(c.post("/account/2fa/start", "password", "tech password 123").body)
+	if m == nil {
+		t.Fatal("no key at the second start")
+	}
+	if r := c.post("/account/2fa/confirm", "code", e.code(m[1])); r.code != http.StatusOK || !strings.Contains(r.body, `class="codes"`) {
+		t.Fatalf("confirm: %d %s", r.code, r.body)
+	}
+	if !e.audited(t, "2fa.enable") {
+		t.Fatal("setup not audited")
+	}
+	if b := c.get("/account").body; strings.Contains(b, `action="/account/2fa/start"`) {
+		t.Fatal("setup still offered with a second factor")
+	}
+	if r := c.post("/account/2fa/start", "password", "tech password 123"); secretRE.MatchString(r.body) {
+		t.Fatal("a second setup replaced the authenticator")
+	}
+	// Now the code is asked from outside.
+	if r := e.client("192.168.1.60").post("/login", "username", "tech", "password", "tech password 123"); r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/login/2fa") {
+		t.Fatalf("from outside with a second factor: %d %s", r.code, r.loc)
+	}
+
+	// Required mode is unchanged: a new user still sets it up at the first sign-in.
+	if _, err := e.st.CreateUser(ctx, store.NewUser{Username: "new", Password: "new password 1234", Role: store.RoleReadOnly}); err != nil {
+		t.Fatal(err)
+	}
+	e.trustedMode(t) // empty: invalid, read as the default (required)
+	if r := e.client("192.168.1.61").post("/login", "username", "new", "password", "new password 1234"); r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/login/enroll") {
+		t.Fatalf("required mode, new user: %d %s", r.code, r.loc)
+	}
+}
+
+// A directory (LDAP) account sets up its second factor with its directory
+// password; a single sign-on account is not offered the setup.
+func TestTwoFactorSelfSetupDirectory(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	e.srv.SetLDAPForTest(func(u, p string) bool { return u == "ldap.tech" && p == "the AD password" })
+	if err := e.st.SetSetting(ctx, "ldap", map[string]any{"enabled": true, "groups": map[string]any{"default_role": "technician", "all_by_default": true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetSetting(ctx, "sso", map[string]any{"protocol": "oidc"}); err != nil {
+		t.Fatal(err)
+	}
+	e.trustedMode(t, "10.8.0.0/24")
+	c := e.client("10.8.0.7")
+	if r := c.post("/login", "username", "ldap.tech", "password", "the AD password"); r.code != http.StatusSeeOther || r.loc != "/" {
+		t.Fatalf("LDAP trusted sign-in: %d %s %s", r.code, r.loc, r.body)
+	}
+	if r := c.post("/account/2fa/start", "password", "wrong"); secretRE.MatchString(r.body) {
+		t.Fatal("LDAP setup with a wrong directory password")
+	}
+	m := secretRE.FindStringSubmatch(c.post("/account/2fa/start", "password", "the AD password").body)
+	if m == nil {
+		t.Fatal("LDAP setup with the directory password refused")
+	}
+	if r := c.post("/account/2fa/confirm", "code", e.code(m[1])); !strings.Contains(r.body, `class="codes"`) {
+		t.Fatalf("LDAP confirm: %d", r.code)
+	}
+
+	ssoU, err := e.st.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "sso", Username: "sso.tech", Role: store.RoleTechnician, AllCustomers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sso := e.directoryClient(t, ssoU, "10.8.0.8")
+	if strings.Contains(sso.get("/account").body, `action="/account/2fa/start"`) {
+		t.Fatal("setup offered to a single sign-on account")
+	}
+	if r := sso.post("/account/2fa/start", "password", "anything"); secretRE.MatchString(r.body) {
+		t.Fatal("single sign-on account started a setup")
 	}
 }

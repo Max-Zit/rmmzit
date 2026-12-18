@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/netacl"
+	"github.com/max-zit/rmmzit/internal/store"
 )
 
 // Two-factor sign-in (Settings → Security). The mode decides for every
@@ -79,6 +81,89 @@ func (s *Server) passwordOnly(r *http.Request) string {
 	}
 	return ""
 }
+
+// errNoFactorOutside refuses a password sign-in from outside the trusted
+// networks for an account that has no second factor yet.
+const errNoFactorOutside = "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator."
+
+// selfEnroll: the account signs in with a password here (local or Active
+// Directory / LDAP) and has no second factor yet, so it may set one up
+// itself while signed in (My account).
+func selfEnroll(u *store.User) bool {
+	return !u.TOTPEnabled && (u.Source == "local" || u.Source == "ldap")
+}
+
+// noFactorOutside: "not required from trusted networks", the request comes
+// from elsewhere and the account has no second factor yet. Setting one up
+// now would let whoever has the password register their own, so the
+// sign-in is refused instead. Single sign-on keeps its own rule.
+func (s *Server) noFactorOutside(r *http.Request, u *store.User) bool {
+	return selfEnroll(u) && s.security(r.Context()).twoFAMode() == twoFATrusted && s.passwordOnly(r) == ""
+}
+
+// handleAccount2FAStart begins setting up the authenticator app from My
+// account, confirmed with the account's password (a forgotten open browser
+// is not enough). The key is shown only in this answer.
+func (s *Server) handleAccount2FAStart(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	if !selfEnroll(u) {
+		s.redirect(w, r, "/account", "Unknown action.")
+		return
+	}
+	if !s.stepUp(w, r, "two-factor setup", errWrongPassword, func() (stepResult, error) {
+		return s.checkAccountPassword(r, u, r.FormValue("password"))
+	}, s.accountFail(w, r)) {
+		return
+	}
+	secret := auth.NewTOTPSecret()
+	if err := s.store.SetPendingTOTP(r.Context(), u.ID, secret); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.audit(r, "2fa.setup", "user:"+u.Username, "authenticator app setup started from My account")
+	d := &enrollData{Secret: secret, Next: "/account", Action: "/account/2fa/confirm", Account: true}
+	d.QR, _ = auth.QRFor(auth.TOTPURI(secret, u.Username))
+	w.Header().Set("Cache-Control", "no-store")
+	s.render(w, r, http.StatusOK, "enroll", &Page{Title: "Set up two-factor sign-in", Data: d})
+}
+
+// handleAccount2FAConfirm finishes it with a code from the app. A wrong
+// code counts like a wrong step-up answer; the key is not shown again
+// (the setup starts over with the password), so a session cookie alone
+// never reveals it.
+func (s *Server) handleAccount2FAConfirm(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	if !selfEnroll(u) {
+		s.redirect(w, r, "/account", "Unknown action.")
+		return
+	}
+	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	var step int64
+	if !s.stepUp(w, r, "second factor setup", errSetupCode, func() (stepResult, error) {
+		st, ok := auth.TOTPVerify(tf.Secret, r.FormValue("code"), s.now(), 0)
+		if tf.Secret == "" || !ok {
+			return stepWrong, nil
+		}
+		step = st
+		return stepRight, nil
+	}, s.accountFail(w, r)) {
+		return
+	}
+	plain, hashed := auth.NewRecoveryCodes()
+	if err := s.store.EnableTOTP(r.Context(), u.ID, step, hashed); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.audit(r, "2fa.enable", "user:"+u.Username, "authenticator app set up from My account")
+	w.Header().Set("Cache-Control", "no-store")
+	s.render(w, r, http.StatusOK, "recoverycodes", &Page{Title: "Set up two-factor sign-in", Data: &enrollData{Codes: plain, Next: "/account"}})
+}
+
+var errSetupCode = uiErr("The code is wrong. Check that the time of your phone is correct and start the setup again.")
 
 type twoFAChange struct {
 	Mode string
