@@ -75,7 +75,7 @@
 <section class="panel">
   <h2>{{template "icon" "alert"}}{{.T "Alert rules"}}</h2>
   {{$m := .Data.Alerts}}
-  <p class="small">{{.T "CPU load above (%)"}} {{$m.CPUPercent}} · {{.T "Memory use above (%)"}} {{$m.MemPercent}} · {{.T "Disk used above (%)"}} {{$m.DiskPercent}} · {{.T "Offline longer than (minutes)"}} {{$m.OfflineMinutes}}{{if $m.WatchServices}} · {{.T "Services that must run"}}: {{join $m.WatchServices ", "}}{{end}}</p>
+  <p class="small">{{.T "CPU load above (%)"}} {{$m.CPUPercent}} · {{.T "Memory use above (%)"}} {{$m.MemPercent}} · {{.T "Disk used above (%)"}} {{$m.DiskPercent}} · {{.T "Offline longer than (minutes)"}} {{if $m.OfflineMinutes}}{{$m.OfflineMinutes}}{{else}}{{.T "off"}}{{end}}{{if $m.WatchServices}} · {{.T "Services that must run"}}: {{join $m.WatchServices ", "}}{{end}}</p>
 </section>
 
 <section class="panel">

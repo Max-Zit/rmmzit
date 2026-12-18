@@ -51,8 +51,8 @@ func (m *MonitoringSettings) Validate() error {
 		return errors.New("the load period must be 2–240 minutes")
 	case m.DiskPercent < 50 || m.DiskPercent > 100 || m.DiskMinFreeGB < 0 || m.DiskMinFreeGB > 10000:
 		return errors.New("disk thresholds are out of range")
-	case m.OfflineMinutes < 3 || m.OfflineMinutes > 10080:
-		return errors.New("the offline time must be 3–10080 minutes")
+	case m.OfflineMinutes != 0 && (m.OfflineMinutes < 3 || m.OfflineMinutes > 10080):
+		return errors.New("the offline time must be 0 (off) or 3–10080 minutes")
 	case m.DiskFullDays < 0 || m.DiskFullDays > 365:
 		return errors.New("the disk-full forecast must be 0–365 days")
 	case m.ScriptRuns < 0 || m.ScriptRuns > 20:
@@ -115,7 +115,8 @@ func evaluate(m MonitoringSettings, states []store.MonitorState, now time.Time) 
 			continue // never connected
 		}
 		if !d.Connected || now.Sub(*d.LastSeen) > 3*time.Minute {
-			if now.Sub(*d.LastSeen) >= time.Duration(m.OfflineMinutes)*time.Minute {
+			// 0 = no offline alerts; the device still counts as offline below.
+			if m.OfflineMinutes > 0 && now.Sub(*d.LastSeen) >= time.Duration(m.OfflineMinutes)*time.Minute {
 				add(AlertOffline, "", "critical", "last seen "+d.LastSeen.UTC().Format("2006-01-02 15:04 UTC"))
 			}
 			keep[d.ID] = true

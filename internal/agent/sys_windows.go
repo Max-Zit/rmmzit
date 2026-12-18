@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,11 +23,7 @@ import (
 // "Users: read" from ProgramData). When the agent runs as another user
 // (enrolled from an elevated prompt, or a test run), that user keeps access.
 func protectDir(dir string) error {
-	sddl := "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-	if tu, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && !tu.User.Sid.IsWellKnown(windows.WinLocalSystemSid) {
-		sddl += "(A;OICI;FA;;;" + tu.User.Sid.String() + ")"
-	}
-	sd, err := windows.SecurityDescriptorFromString(sddl)
+	sd, err := windows.SecurityDescriptorFromString(dataDirSDDL(processUser(), nil))
 	if err != nil {
 		return err
 	}
@@ -36,6 +33,66 @@ func protectDir(dir string) error {
 	}
 	// The owner too: an owner keeps the right to change the permissions.
 	return setDirSecurity(dir, dacl)
+}
+
+// processUser is the user the agent runs as, unless that is SYSTEM.
+func processUser() *windows.SID {
+	if tu, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil && !tu.User.Sid.IsWellKnown(windows.WinLocalSystemSid) {
+		return tu.User.Sid
+	}
+	return nil
+}
+
+// dataDirSDDL is the data folder's protected descriptor: full control for
+// SYSTEM, Administrators and user (when not nil), nothing inherited; owner
+// when not nil.
+func dataDirSDDL(user, owner *windows.SID) string {
+	sddl := ""
+	if owner != nil {
+		sddl = "O:" + owner.String()
+	}
+	sddl += "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	if user != nil {
+		sddl += "(A;OICI;FA;;;" + user.String() + ")"
+	}
+	return sddl
+}
+
+// makeDataDir creates a missing data folder already protected, so there is no
+// moment in which it inherits "Users: create files" from ProgramData. An
+// existing folder stays as it is (ProtectDir runs afterwards anyway).
+func makeDataDir(dir string) error {
+	for try := 0; ; try++ {
+		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			return os.MkdirAll(dir, 0o700)
+		}
+		// Parents (unusual: ProgramData exists) as usual, the folder itself protected.
+		if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { // #nosec G301 -- only missing parents; the data folder is protected
+			return err
+		}
+		err := createProtectedDir(dir)
+		if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) || try > 0 {
+			return err
+		}
+		// Someone else made it in between: check it like any existing one.
+		if err := TrustDir(dir); err != nil {
+			return err
+		}
+	}
+}
+
+func createProtectedDir(dir string) error {
+	sd, err := windows.SecurityDescriptorFromString(dataDirSDDL(processUser(), ownerSID()))
+	if err != nil {
+		return err
+	}
+	p, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa)) // #nosec G103 G115 -- Win32 structure size
+	return windows.CreateDirectory(p, sa)
 }
 
 var (

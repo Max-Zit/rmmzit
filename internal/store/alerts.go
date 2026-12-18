@@ -155,8 +155,9 @@ type Condition struct {
 // SyncAlerts opens alerts for new conditions, refreshes the ones that
 // still hold and resolves the ones that are gone. It returns the alerts it
 // opened and resolved (for notifications). Open alerts of the devices in
-// keep stay open even without a condition (their data is out of date).
-func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool) (opened, resolved []Alert, err error) {
+// keep stay open even without a condition (their data is out of date),
+// except the alert kind release names for the device (a rule switched off).
+func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string) (opened, resolved []Alert, err error) {
 	now := s.now()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -194,7 +195,7 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 			rows.Close()
 			return nil, nil, err
 		}
-		if !seen[a.ID] && !keep[a.DeviceID] {
+		if !seen[a.ID] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
 			gone = append(gone, a)
 		}
 	}

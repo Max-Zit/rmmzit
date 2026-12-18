@@ -105,7 +105,7 @@
         <label>{{.T "for (minutes)"}}<input type="number" name="mem_minutes" value="{{$m.MemMinutes}}" min="2" max="240"></label>
         <label>{{.T "Disk used above (%)"}}<input type="number" name="disk_percent" value="{{$m.DiskPercent}}" min="50" max="100"></label>
         <label>{{.T "or less free than (GB, disks larger than twice this)"}}<input type="number" name="disk_min_free_gb" value="{{$m.DiskMinFreeGB}}" min="0" max="10000"></label>
-        <label>{{.T "Offline longer than (minutes)"}}<input type="number" name="offline_minutes" value="{{$m.OfflineMinutes}}" min="3" max="10080"></label>
+        <label>{{.T "Offline longer than (minutes; 0 = off)"}}<input type="number" name="offline_minutes" value="{{$m.OfflineMinutes}}" min="0" max="10080"></label>
         <label>{{.T "Restart pending and up longer than (days)"}}<input type="number" name="reboot_days" value="{{$m.RebootDays}}" min="0" max="365"></label>
         <label>{{.T "Disk full within (days, by the trend; 0 = off)"}}<input type="number" name="disk_full_days" value="{{$m.DiskFullDays}}" min="0" max="365"></label>
       </div>

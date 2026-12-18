@@ -476,10 +476,7 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 	dir := winParent(p)
 	// The form fills in the current owner: only a changed one is sent, so
 	// a change of the mode alone never looks the owner up again.
-	owner := strings.TrimSpace(r.FormValue("owner"))
-	if owner == strings.TrimSpace(r.FormValue("owner_was")) {
-		owner = ""
-	}
+	owner := changedOwner(r.FormValue("owner"), r.FormValue("owner_was"))
 	mode, owner, err := permArgs(d, r.FormValue("mode"), r.FormValue("mode_custom"), owner)
 	if err == nil && mode == "" && owner == "" {
 		err = uiErr("Choose permissions or an owner.")
@@ -493,6 +490,35 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, "file.chmod", "device:"+strconv.FormatInt(d.ID, 10), "changed permissions of %s on %q%s", p, d.Hostname, permNote(mode, owner))
 	}
 	s.fsDone(w, r, d, dir, err, "Permissions changed.")
+}
+
+// changedOwner keeps of owner ("user:group", "user" or ":group") only the
+// part(s) that differ from was, the "user:group" the form filled in; "" when
+// nothing changed. So an unchanged name the console would refuse (such as
+// "domain users" or CORP\x from a directory) is never sent back.
+func changedOwner(owner, was string) string {
+	owner, was = strings.TrimSpace(owner), strings.TrimSpace(was)
+	if owner == was {
+		return ""
+	}
+	user, group, colon := strings.Cut(owner, ":")
+	wasUser, wasGroup, ok := strings.Cut(was, ":")
+	if !ok || colon && group == "" {
+		return owner // nothing to compare with, or invalid: checked as typed
+	}
+	if user == wasUser {
+		user = ""
+	}
+	if group == wasGroup {
+		group = ""
+	}
+	switch {
+	case group == "":
+		return user
+	case user == "":
+		return ":" + group
+	}
+	return user + ":" + group
 }
 
 // permFields feeds the permission fields of the upload and permission

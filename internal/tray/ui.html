@@ -82,13 +82,15 @@ const icons = {
   on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg>',
   off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19v.5M3 3l18 18"/></svg>'
 };
-function ago(t) {
-  if (!t) return "—";
-  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+// known: a time the agent really set (Go writes an unset time as year 1).
+const known = v => !!v && Date.parse(v) > 0;
+function ago(when) {
+  if (!known(when)) return "—";
+  const s = Math.max(0, (Date.now() - new Date(when).getTime()) / 1000);
   if (s < 60) return t("just now");
   if (s < 3600) return t("%d min ago", Math.floor(s / 60));
   if (s < 86400) return t("%d h ago", Math.floor(s / 3600));
-  return new Date(t).toLocaleString();
+  return new Date(when).toLocaleString();
 }
 function render(s) {
   const on = s.connected && !s.stale;
@@ -97,14 +99,14 @@ function render(s) {
   $("hero").className = "hero" + (on ? " on" : "");
   $("badge").innerHTML = on ? icons.on : icons.off;
   $("headline").textContent = on ? t("This computer is managed and protected") : (s.running ? t("The agent cannot reach the server") : t("The RMMZit Agent service is not running"));
-  $("detail").textContent = on ? t("Connected since %s.", new Date(s.since).toLocaleString()) : (s.last_contact ? t("Last contact %s. It keeps trying.", ago(s.last_contact)) : "");
+  $("detail").textContent = on ? (known(s.since) ? t("Connected since %s.", new Date(s.since).toLocaleString()) : "") : (known(s.last_contact) ? t("Last contact %s. It keeps trying.", ago(s.last_contact)) : "");
   $("host").textContent = [s.hostname, s.os].filter(Boolean).join(" · ") || " ";
   $("server").textContent = s.server || "—";
-  $("contact").textContent = s.last_contact ? t("last contact %s", ago(s.last_contact)) : "";
+  $("contact").textContent = known(s.last_contact) ? t("last contact %s", ago(s.last_contact)) : "";
   $("customer").textContent = s.customer || "—";
   $("site").textContent = s.site || "";
   const u = s.updates;
-  if (u && u.scanned_at) {
+  if (u && known(u.scanned_at)) {
     $("updates").innerHTML = u.missing === 0 ? '<span class="pill ok">' + esc(t("Up to date")) + "</span>" :
       '<span class="pill ' + (u.security ? "bad" : "warn") + '">' + esc(t("%d missing", u.missing) + (u.security ? ", " + t("%d security", u.security) : "")) + "</span>";
     $("updatesSub").textContent = (s.restart ? t("restart required by %s", new Date(s.restart.deadline).toLocaleString()) + " · " : (u.reboot_required ? t("restart needed") + " · " : "")) + t("checked %s", ago(u.scanned_at));

@@ -72,6 +72,40 @@ func TestEvaluateRules(t *testing.T) {
 	}
 }
 
+// Offline time 0 = no offline alerts; the device still counts as offline,
+// so its other (old) alerts are kept and not evaluated (#36).
+func TestOfflineAlertOff(t *testing.T) {
+	for _, c := range []struct {
+		minutes int
+		ok      bool
+	}{{0, true}, {1, false}, {2, false}, {3, true}, {10080, true}, {10081, false}, {-1, false}} {
+		m := defaultMonitoring()
+		m.OfflineMinutes = c.minutes
+		if err := m.Validate(); (err == nil) != c.ok {
+			t.Errorf("offline %d: %v", c.minutes, err)
+		}
+		p := PolicySettings{Alerts: &AlertRules{CPUPercent: 90, CPUMinutes: 15, MemPercent: 90, MemMinutes: 15, DiskPercent: 90, OfflineMinutes: c.minutes, RebootDays: 7}}
+		if err := p.Validate(); (err == nil) != c.ok {
+			t.Errorf("policy offline %d: %v", c.minutes, err)
+		}
+	}
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-2 * time.Hour)
+	m := defaultMonitoring()
+	m.OfflineMinutes = 0
+	states := []store.MonitorState{{ID: 7, Connected: false, LastSeen: &old, AvgCPU: 99, Samples: 15,
+		Metrics: &proto.Metrics{Disks: []proto.Disk{{Drive: "C:", Size: 100 << 30, Free: 1 << 30}}}}}
+	conds, keep := evaluate(m, states, now)
+	if len(conds) != 0 || !keep[7] {
+		t.Fatalf("offline rule off: conds %+v keep %v", conds, keep)
+	}
+	m.OfflineMinutes = 15
+	conds, keep = evaluate(m, states, now)
+	if k := kinds(conds); len(conds) != 1 || k["offline/"].DeviceID != 7 || !keep[7] {
+		t.Fatalf("offline rule on: conds %+v keep %v", conds, keep)
+	}
+}
+
 func TestMonitoringValidate(t *testing.T) {
 	m := defaultMonitoring()
 	if m.Validate() != nil {

@@ -24,3 +24,30 @@ func TestFileModeOctal(t *testing.T) {
 		t.Error(o)
 	}
 }
+
+// Only the changed part of the owner is sent: names from a directory such
+// as "domain users" or CORP\x stay out of an unchanged part.
+func TestChangedOwner(t *testing.T) {
+	for _, c := range []struct{ owner, was, want string }{
+		{"root:root", "root:root", ""},
+		{" root:root ", "root:root", ""},
+		{"root:adm", "root:root", ":adm"},
+		{"www-data:root", "root:root", "www-data"},
+		{"www-data:adm", "root:root", "www-data:adm"},
+		{`CORP\anna:web`, `CORP\anna:domain users`, ":web"},
+		{"bob:domain users", `CORP\anna:domain users`, "bob"},
+		{`CORP\anna:domain users`, `CORP\anna:domain users`, ""},
+		{"bob", "root:root", "bob"},
+		{"root", "root:root", ""},
+		{":root", "root:root", ""},
+		{":adm", "root:root", ":adm"},
+		{"", "root:root", ""},
+		{"x:", "root:root", "x:"}, // invalid: refused as typed
+		{"a:b:c", "root:root", "a:b:c"},
+		{"root:adm", "", "root:adm"}, // no current owner known
+	} {
+		if got := changedOwner(c.owner, c.was); got != c.want {
+			t.Errorf("changedOwner(%q, %q) = %q, want %q", c.owner, c.was, got, c.want)
+		}
+	}
+}

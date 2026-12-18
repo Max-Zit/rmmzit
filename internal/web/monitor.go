@@ -68,12 +68,12 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	s.alerts.Lock()
 	defer s.alerts.Unlock()
 	m := s.Monitoring(ctx)
-	states, conds, keep, err := s.evaluatePolicies(ctx, m)
+	states, conds, keep, release, err := s.evaluatePolicies(ctx, m)
 	if err != nil {
 		s.log.Error("monitor: cannot load devices", "err", err)
 		return
 	}
-	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep)
+	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep, release)
 	if err != nil {
 		s.log.Error("monitor: cannot update alerts", "err", err)
 		return
@@ -167,10 +167,12 @@ func alertEmail(alerts []store.Alert, devs map[int64]store.MonitorState) (subjec
 
 // evaluatePolicies applies to each device the alert rules of its policy (or
 // the built-in ones). The load averages are computed per rule window.
-func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, error) {
+// release names the alert kind of a kept (offline) device that closes anyway:
+// its offline alert when the rule is switched off (0 minutes).
+func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, map[int64]string, error) {
 	pr, err := s.cachedPolicies(ctx)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	m = builtinAlerts(m)
 	rules := map[int64]MonitoringSettings{}
@@ -182,10 +184,10 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	}
 	all, err := s.store.MonitorStates(ctx, store.LoadWindow{CPUMinutes: m.CPUMinutes, MemMinutes: m.MemMinutes}, windows)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	var conds []store.Condition
-	keep := map[int64]bool{}
+	keep, release := map[int64]bool{}, map[int64]string{}
 	for _, st := range all {
 		r, ok := rules[st.ID]
 		if !ok {
@@ -195,6 +197,9 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		conds = append(conds, c...)
 		for id := range k {
 			keep[id] = true
+			if r.OfflineMinutes == 0 {
+				release[id] = AlertOffline
+			}
 		}
 	}
 	conds = append(conds, s.healthConditions(ctx, pr, rules)...)
@@ -210,10 +215,11 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	for id := range pr.scopes {
 		if mw, _ := pr.maintenance(id); mw != nil && mw.Quiet && mw.active(now) {
 			quiet[id], keep[id] = true, true
+			delete(release, id) // open alerts stay as they are
 		}
 	}
 	if len(quiet) > 0 {
 		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] })
 	}
-	return all, conds, keep, nil
+	return all, conds, keep, release, nil
 }
