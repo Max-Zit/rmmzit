@@ -86,6 +86,9 @@ type Helper struct {
 	Dump, Restore func(ctx context.Context, dbURL, path string) error
 	// InstallTimeout limits installing the package (0: 15 minutes).
 	InstallTimeout time.Duration
+	// healthWait is how long healthy waits for the new version (0: 5
+	// minutes; tests shorten it).
+	healthWait time.Duration
 }
 
 // RunCommand runs a program (the real Run).
@@ -245,10 +248,14 @@ func WriteServerInfo(dataDir string, info ServerInfo) error {
 	return os.WriteFile(filepath.Join(d, ServerFile), b, 0o600)
 }
 
-// readRequest reads the request file the console wrote: a regular file
-// (not a link, device or pipe) of at most 64 KiB, so nothing in the
-// console's directory can make the root helper read without end or hang.
-func readRequest(path string) ([]byte, error) {
+// readRequest reads the request file the console wrote.
+func readRequest(path string) ([]byte, error) { return readConsoleFile(path, "the request") }
+
+// readConsoleFile reads a file the console user wrote (the request,
+// server.json): a regular file (not a link, device or pipe) of at most
+// 64 KiB, so nothing in the console's directory can make the root helper
+// read without end or hang.
+func readConsoleFile(path, what string) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|noFollow|nonBlock, 0) // #nosec G304 -- the console's helper directory
 	if err != nil {
 		return nil, err
@@ -259,17 +266,17 @@ func readRequest(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, errors.New("the request is not a regular file")
+		return nil, errors.New(what + " is not a regular file")
 	}
 	if st.Size() > 64<<10 {
-		return nil, errors.New("request too large")
+		return nil, errors.New(what + " is too large")
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) > 64<<10 {
-		return nil, errors.New("request too large")
+		return nil, errors.New(what + " is too large")
 	}
 	return b, nil
 }

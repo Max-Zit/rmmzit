@@ -167,13 +167,29 @@ elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status:
     ufw allow 8443/tcp >/dev/null && ufw allow 8444/tcp >/dev/null
 fi
 
+# start_errors prints the console's last error lines since its restart
+# (nothing when journalctl is missing, e.g. in a container).
+start_errors() {
+    command -v journalctl >/dev/null 2>&1 || return 0
+    J=$(timeout 15 journalctl -u rmmzit-server --since "@$1" --no-pager -q -o cat -n 500 2>/dev/null) || return 0
+    L=$(printf '%s\n' "$J" | grep -E 'error:|level=ERROR' | uniq | tail -n 3) || true
+    [ -n "$L" ] || L=$(printf '%s\n' "$J" | tail -n 5)
+    [ -n "$L" ] || return 0
+    echo "The console's last messages:" >&2
+    printf '%s\n' "$L" | cut -c 1-300 | sed 's/^/    /' >&2
+}
+
 systemctl enable rmmzit-server >/dev/null 2>&1 || true
+STARTED=$(date +%s)
 systemctl restart rmmzit-server
 for i in $(seq 60); do
     curl -fsk -o /dev/null https://127.0.0.1:8443/login && break
     sleep 1
 done
-curl -fsk -o /dev/null https://127.0.0.1:8443/login || die "the console did not start; see: journalctl -u rmmzit-server"
+if ! curl -fsk -o /dev/null https://127.0.0.1:8443/login; then
+    start_errors "$STARTED"
+    die "the console did not start; see: journalctl -u rmmzit-server"
+fi
 
 IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')
 echo
