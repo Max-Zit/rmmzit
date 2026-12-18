@@ -279,6 +279,13 @@ func (s *Server) sftpOf(b BackupSettings) (backup.SFTP, error) {
 }
 
 func (s *Server) copyBackup(ctx context.Context, b BackupSettings, name string) error {
+	// A backup holds the secret key, every sealed secret and the agents'
+	// TLS key: it leaves this server only encrypted. Saving the settings
+	// checks this too, but SFTP copies switched on before 0.20 may have no
+	// passphrase.
+	if b.Passphrase == "" {
+		return errNoBackupPassphrase
+	}
 	c, err := s.sftpOf(b)
 	if err != nil {
 		return err
@@ -290,6 +297,8 @@ func (s *Server) copyBackup(ctx context.Context, b BackupSettings, name string) 
 	defer f.Close()
 	return backup.UploadSFTP(ctx, c, name, backupPrefix, b.Keep, f)
 }
+
+var errNoBackupPassphrase = errors.New("no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup")
 
 // ---- pages
 
