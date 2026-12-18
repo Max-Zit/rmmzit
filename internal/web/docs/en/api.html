@@ -2,12 +2,13 @@
 <p class="lead">The REST API lets scripts and other tools read devices, alerts and tasks and start work on devices, with the same rights as in the console.</p>
 
 <h2 id="tokens">Tokens</h2>
-<p>Create a token under <a href="/account#tokens">My account → API tokens</a>: a name, a role no higher than yours (read-only, technician or administrator) and how long it is valid. The token is shown once; store it like a password. It acts as you, with your customers. Send it in every request as <code>Authorization: Bearer czt_…</code> to the console address (port 8443), which accepts connections only from the allowed networks. Session cookies of the browser do not work on the API. Deleting the token on the account page ends its access at once. Creating a token asks for a code from your authenticator app. An administrator sees a user's tokens on the user's page and can revoke them; a new password set by an administrator and a reset of two-factor sign-in end all the user's tokens.</p>
+<p>Create a token under <a href="/account#tokens">My account → API tokens</a>: a name, a role no higher than yours (read-only, technician or administrator) and how long it is valid. The token is shown once; store it like a password. It acts as you, with your customers. Send it in every request as <code>Authorization: Bearer czt_…</code> to the console address (port 8443), which accepts connections only from the allowed networks. Session cookies of the browser do not work on the API. Deleting the token on the account page ends its access at once. Creating a token asks for a code from your authenticator app. If you have no authenticator app because two-factor sign-in is not required, it asks for your password. An administrator sees a user's tokens on the user's page and can revoke them; a new password set by an administrator and a reset of two-factor sign-in end all the user's tokens.</p>
 <p>Accounts of Active Directory / LDAP or single sign-on can create a token only within 15 minutes of signing in. While that sign-in method is switched off in the settings, their sessions and tokens do not work; they work again when it is switched back on. Revoke the tokens of people who leave under <a href="/users">Users</a>. Their tokens are valid for at most 90 days.</p>
 
 <h2 id="calls">Calls</h2>
 <table>
   <tr><th>Call</th><th>What it does</th></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, version, API version and the optional features of this server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); works without a token, and with a token also shows the server's <code>instance_id</code> and the token's name, role and end</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>who the token acts as, its role and customers</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>customers</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites of a customer</td></tr>
@@ -17,6 +18,7 @@
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>start a task on a device (technician)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>one task, to follow it until it ends</td></tr>
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>stop a running or cancel a waiting task (technician)</td></tr>
+  <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>the result of a script run (technician): exit code, duration, output (at most 1 MiB) and error, not the script itself; a script task carries its <code>run_id</code> once it has run; every read is written to the audit log</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>open alerts (state=all also resolved ones)</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>packages of the software library (technician)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>install a library package on devices, as a job (technician)</td></tr>
@@ -37,7 +39,10 @@
 {"kind": "choco", "action": "upgrade", "id": "firefox"}
 {"kind": "power", "action": "restart", "delay": 300, "message": "Restart for updates"}
 {"kind": "agent.update"}
-{"kind": "bitlocker.keys"}</code></pre>
+{"kind": "bitlocker.keys"}
+{"kind": "isolate", "message": "IT has disconnected this computer"}
+{"kind": "release"}</code></pre>
+<p><code>isolate</code> and <code>release</code> cut a computer off the network and let it back (see <a href="/docs/devices#isolate">Isolating a computer</a>); devices in the answers carry <code>isolated</code> (true or false) and, while isolated, <code>isolated_at</code>. With the header <code>Idempotency-Key</code> (1–200 characters) on <code>POST …/tasks</code> and <code>POST /api/v1/software/{id}/install</code>, a repeated request with the same key from the same token within 24 hours gets the first answer again (with the header <code>Idempotent-Replayed: true</code>) instead of starting a second task.</p>
 
 <h2 id="examples">Examples</h2>
 <p>A PowerShell script on device 9, then its result:</p>
@@ -50,4 +55,4 @@ $h = @{ Authorization = "Bearer $env:CZ_TOKEN" }
 Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code></pre>
 
 <h2 id="errors">Errors</h2>
-<p>Errors come as JSON <code>{"error": "…"}</code> with the HTTP status: 400 for a bad request, 401 for a missing, wrong or expired token, 403 when the token's role does not allow the call, 404 for something that does not exist or that the token may not see, 409 when a task has already ended or the device is locked (see <a href="/docs/devices#lock">Locking a device</a>), 429 after too many failed sign-ins from the address. Every change through the API is recorded in the audit log with the token's name.</p>
+<p>Errors come as JSON <code>{"error": "…"}</code> with the HTTP status: 400 for a bad request (also a NUL character in a value), 401 for a missing, wrong or expired token, 403 when the token's role does not allow the call, 404 for something that does not exist or that the token may not see, 409 when a task has already ended or the device is locked (see <a href="/docs/devices#lock">Locking a device</a>) or a request with the same Idempotency-Key is still running, 422 when an Idempotency-Key was already used for another request, 429 after too many failed sign-ins from the address. Every change through the API is recorded in the audit log with the token's name.</p>
