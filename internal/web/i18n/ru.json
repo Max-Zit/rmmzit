@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "Ваш код из приложения для подтверждения",
   "Your password, to confirm": "Ваш пароль для подтверждения",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "копия не отправлена: для копии на SFTP нужна парольная фраза резервной копии (резервные копии покидают сервер только зашифрованными); задайте её в разделе «Настройки → Резервная копия консоли»",
-  "the offline time must be 0 (off) or 3–10080 minutes": "время вне сети должно быть 0 (выкл.) или от 3 до 10080 минут"
+  "the offline time must be 0 (off) or 3–10080 minutes": "время вне сети должно быть 0 (выкл.) или от 3 до 10080 минут",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s включает сам сервер (127.0.0.0/8 или ::1). Входы через прокси на сервере приходят оттуда, поэтому это не может быть доверенной сетью.",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s включает доверенный прокси %s (Настройки → Сеть). Входы через прокси учитываются по адресу клиента; сам прокси не может быть доверенной сетью.",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Подтверждено вашим недавним входом (в течение 15 минут); если он был раньше, войдите снова.",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Код неверен. Проверьте, правильно ли установлено время на телефоне, и начните настройку заново.",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Двухфакторный вход для этой учётной записи не настроен. Войдите из доверенной сети и настройте его в разделе «Моя учётная запись» или обратитесь к администратору.",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "У вашей учётной записи ещё нет приложения-аутентификатора. Настройте его сейчас, чтобы входить и там, где код обязателен (например, вне доверенных сетей). Чтобы начать, введите пароль."
 }

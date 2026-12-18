@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "Onay için uygulamadaki kodunuz",
   "Your password, to confirm": "Onay için parolanız",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "kopya gönderilmedi: SFTP kopyası bir yedek parolası gerektirir (yedekler bu sunucudan yalnızca şifreli çıkar); Ayarlar → Konsol yedeği altında belirleyin",
-  "the offline time must be 0 (off) or 3–10080 minutes": "çevrimdışı süresi 0 (kapalı) veya 3–10080 dakika olmalıdır"
+  "the offline time must be 0 (off) or 3–10080 minutes": "çevrimdışı süresi 0 (kapalı) veya 3–10080 dakika olmalıdır",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s sunucunun kendisini içeriyor (127.0.0.0/8 veya ::1). Sunucudaki bir proxy üzerinden yapılan girişler oradan gelir, bu yüzden güvenilir ağ olamaz.",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s güvenilir proxy %s adresini içeriyor (Ayarlar → Ağ). Proxy üzerinden yapılan girişler istemci adresine göre değerlendirilir; proxy'nin kendisi güvenilir ağ olamaz.",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Son girişinizle onaylandı (15 dakika içinde); daha eskiyse yeniden giriş yapın.",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kod yanlış. Telefonunuzun saatinin doğru olduğunu kontrol edin ve kurulumu yeniden başlatın.",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Bu hesap için iki adımlı giriş kurulmamış. Güvenilir bir ağdan giriş yapıp Hesabım altında kurun veya bir yöneticiye başvurun.",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Hesabınızda henüz kimlik doğrulama uygulaması yok. Kodun zorunlu olduğu yerlerden de (örneğin güvenilir ağların dışından) giriş yapabilmek için şimdi kurun. Başlamak için parolanızı girin."
 }

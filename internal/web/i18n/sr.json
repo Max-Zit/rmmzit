@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "Vaš kôd iz aplikacije, za potvrdu",
   "Your password, to confirm": "Vaša lozinka, za potvrdu",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "kopija nije poslata: SFTP kopija traži lozinku rezervne kopije (rezervne kopije napuštaju ovaj server samo šifrovane); postavite je u Podešavanja → Rezervna kopija konzole",
-  "the offline time must be 0 (off) or 3–10080 minutes": "vreme van mreže mora biti 0 (isključeno) ili 3–10080 minuta"
+  "the offline time must be 0 (off) or 3–10080 minutes": "vreme van mreže mora biti 0 (isključeno) ili 3–10080 minuta",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s sadrži sam server (127.0.0.0/8 ili ::1). Prijave preko proxy servera na serveru dolaze odatle, pa to ne može biti pouzdana mreža.",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s sadrži pouzdani proxy server %s (Podešavanja → Mreža). Prijave preko proxy servera se računaju po adresi klijenta; sam proxy ne može biti pouzdana mreža.",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Potvrđeno vašom skorašnjom prijavom (u poslednjih 15 minuta); ako je starija, prijavite se ponovo.",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kôd nije ispravan. Proverite da li je vreme na telefonu tačno i ponovo započnite podešavanje.",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Prijava u dva koraka nije podešena za ovaj nalog. Prijavite se iz pouzdane mreže i podesite je u delu Moj nalog, ili se obratite administratoru.",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Vaš nalog još nema aplikaciju za autentifikaciju. Podesite je sada da biste se mogli prijaviti i tamo gde je kôd obavezan (na primer van pouzdanih mreža). Unesite lozinku da biste počeli."
 }

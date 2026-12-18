@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "Seu código da aplicação, para confirmar",
   "Your password, to confirm": "Sua senha, para confirmar",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "nenhuma cópia enviada: a cópia SFTP precisa de uma frase-passe de cópia de segurança (as cópias só saem deste servidor encriptadas); defina-a em Configurações → Backup da consola",
-  "the offline time must be 0 (off) or 3–10080 minutes": "o tempo offline deve ser 0 (desativado) ou 3–10080 minutos"
+  "the offline time must be 0 (off) or 3–10080 minutes": "o tempo offline deve ser 0 (desativado) ou 3–10080 minutos",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s contém o próprio servidor (127.0.0.0/8 ou ::1). Os inícios de sessão através de um proxy no servidor vêm daí, por isso não pode ser uma rede confiável.",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s contém o proxy confiável %s (Configurações → Rede). Os inícios de sessão através do proxy contam pelo endereço do cliente; o próprio proxy não pode ser uma rede confiável.",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Confirmado pelo seu início de sessão recente (nos últimos 15 minutos); entre novamente se for mais antigo.",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "O código está errado. Verifique se a hora do seu telefone está correta e comece a configuração de novo.",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "O início de sessão em dois passos não está configurado para esta conta. Entre a partir de uma rede confiável e configure-o em Minha conta, ou peça a um administrador.",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "A sua conta ainda não tem uma aplicação de autenticação. Configure uma agora para poder entrar também onde o código é obrigatório (por exemplo, fora das redes confiáveis). Introduza a sua senha para começar."
 }

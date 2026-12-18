@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "用于确认的应用验证码",
   "Your password, to confirm": "用于确认的密码",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "未发送副本：SFTP 副本需要备份密码短语（备份只以加密形式离开此服务器）；请在\"设置 → 控制台备份\"中设置",
-  "the offline time must be 0 (off) or 3–10080 minutes": "离线时间必须为 0（关闭）或 3–10080 分钟"
+  "the offline time must be 0 (off) or 3–10080 minutes": "离线时间必须为 0（关闭）或 3–10080 分钟",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s 包含服务器本身（127.0.0.0/8 或 ::1）。通过服务器上的代理进行的登录来自那里，因此不能作为受信任的网络。",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s 包含受信任的代理 %s（设置 → 网络）。通过代理的登录按客户端地址计算；代理本身不能作为受信任的网络。",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "已由您最近的登录（15 分钟内）确认；如果更早，请重新登录。",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "验证码错误。请检查手机时间是否正确，然后重新开始设置。",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "此帐户尚未设置双重验证登录。请从受信任的网络登录并在\"我的帐户\"中设置，或联系管理员。",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "您的帐户还没有身份验证器应用。请立即设置，以便在需要验证码的地方（例如受信任网络之外）也能登录。输入密码即可开始。"
 }

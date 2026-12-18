@@ -1936,5 +1936,11 @@
   "Your code from the app, to confirm": "Váš kód z aplikace pro potvrzení",
   "Your password, to confirm": "Vaše heslo pro potvrzení",
   "no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup": "kopie nebyla odeslána: kopie na SFTP potřebuje heslo zálohy (zálohy opouštějí tento server jen zašifrované); nastavte ho v Nastavení → Záloha konzole",
-  "the offline time must be 0 (off) or 3–10080 minutes": "doba offline musí být 0 (vypnuto) nebo 3–10080 minut"
+  "the offline time must be 0 (off) or 3–10080 minutes": "doba offline musí být 0 (vypnuto) nebo 3–10080 minut",
+  "%s contains the server itself (127.0.0.0/8 or ::1). Sign-ins through a proxy on the server come from there, so it cannot be a trusted network.": "%s obsahuje samotný server (127.0.0.0/8 nebo ::1). Přihlášení přes proxy na serveru přicházejí odtud, proto nemůže být důvěryhodnou sítí.",
+  "%s contains the trusted proxy %s (Settings → Network). Sign-ins through the proxy count by the client address; the proxy itself cannot be a trusted network.": "%s obsahuje důvěryhodnou proxy %s (Nastavení → Síť). Přihlášení přes proxy se posuzují podle adresy klienta; samotná proxy nemůže být důvěryhodnou sítí.",
+  "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older.": "Potvrzeno vaším nedávným přihlášením (do 15 minut); pokud je starší, přihlaste se znovu.",
+  "The code is wrong. Check that the time of your phone is correct and start the setup again.": "Kód je nesprávný. Zkontrolujte, zda má telefon správný čas, a začněte nastavení znovu.",
+  "Two-factor sign-in is not set up for this account. Sign in from a trusted network and set it up under My account, or ask an administrator.": "Dvoufázové přihlášení není pro tento účet nastaveno. Přihlaste se z důvěryhodné sítě a nastavte ho v sekci Můj účet, nebo se obraťte na správce.",
+  "Your account has no authenticator app yet. Set one up now, so you can also sign in where the code is required (for example from outside the trusted networks). Enter your password to start.": "Váš účet zatím nemá ověřovací aplikaci. Nastavte ji teď, abyste se mohli přihlásit i tam, kde je kód povinný (například mimo důvěryhodné sítě). Pro začátek zadejte heslo."
 }
