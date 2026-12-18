@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -711,7 +712,7 @@ func (g *loginGuard) success(ip, username string) {
 // ---- known browsers
 
 // A browser that completed a sign-in gets a long-lived cookie with a MAC
-// of the username (up to knownMax users per browser). It only lifts the
+// of the user (up to knownMax users per browser, see knownMAC). It only lifts the
 // username throttle: password and second factor are still checked. The
 // key lives in the settings, so restarts keep the cookies valid.
 const (
@@ -751,13 +752,25 @@ func (s *Server) knownKey(ctx context.Context) []byte {
 	return k
 }
 
+// knownMAC is the cookie entry of a user: a MAC over the user ID and the
+// user's known epoch, so it is different for every account and stops
+// counting when the epoch goes up (password changed or reset, second
+// factor reset, account disabled, signed out everywhere). "" for a
+// username that does not exist.
 func (s *Server) knownMAC(ctx context.Context, username string) string {
+	if username == "" {
+		return ""
+	}
 	k := s.knownKey(ctx)
 	if k == nil {
 		return ""
 	}
+	id, epoch, err := s.store.KnownEpoch(ctx, username)
+	if err != nil {
+		return ""
+	}
 	m := hmac.New(sha256.New, k)
-	m.Write([]byte("known-browser\x00" + strings.ToLower(username)))
+	m.Write([]byte("known-browser-v2\x00" + strconv.FormatInt(id, 10) + "\x00" + strconv.FormatInt(epoch, 10)))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:16])
 }
 

@@ -223,7 +223,8 @@ func (s *Store) SetPassword(ctx context.Context, userID int64, password string, 
 	if err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2, must_change_password=$3 WHERE id=$1`, userID, h, mustChange)
+	// known_epoch: browsers known before no longer lift the username throttle.
+	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2, must_change_password=$3, known_epoch=known_epoch+1 WHERE id=$1`, userID, h, mustChange)
 	if err != nil {
 		return err
 	}
@@ -251,7 +252,9 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, displayName, role stri
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE users SET display_name=$2, role=$3, all_customers=$4, disabled=$5 WHERE id=$1`,
+	// Disabling an account also ends its known browsers (known_epoch).
+	tag, err := tx.Exec(ctx, `UPDATE users SET display_name=$2, role=$3, all_customers=$4, disabled=$5,
+		known_epoch=known_epoch+CASE WHEN $5 AND NOT disabled THEN 1 ELSE 0 END WHERE id=$1`,
 		id, strings.TrimSpace(displayName), role, allCustomers, disabled)
 	if err != nil {
 		return err
@@ -363,7 +366,7 @@ func (s *Store) SetRecoveryCodes(ctx context.Context, userID int64, hashes []str
 // ResetTwoFactor removes the second factor (an administrator does this for
 // a user who lost the phone); the user sets it up again at the next sign-in.
 func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret='', totp_last_step=0, recovery_codes='{}' WHERE id=$1`, userID)
+	tag, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret='', totp_last_step=0, recovery_codes='{}', known_epoch=known_epoch+1 WHERE id=$1`, userID)
 	if err != nil {
 		return err
 	}
@@ -374,6 +377,21 @@ func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
 		return err
 	}
 	_, err = s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
+	return err
+}
+
+// KnownEpoch returns the ID and the known-browser epoch of a username
+// (ErrNotFound when there is none). The epoch goes up whenever the user's
+// older "known browser" cookies must stop counting.
+func (s *Store) KnownEpoch(ctx context.Context, username string) (id, epoch int64, err error) {
+	err = s.db.QueryRow(ctx, `SELECT id, known_epoch FROM users WHERE lower(username)=lower($1)`, strings.TrimSpace(username)).Scan(&id, &epoch)
+	return id, epoch, notFound(err)
+}
+
+// BumpKnownEpoch makes the user's older "known browser" cookies count as
+// unknown (the user signed out everywhere).
+func (s *Store) BumpKnownEpoch(ctx context.Context, userID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE users SET known_epoch=known_epoch+1 WHERE id=$1`, userID)
 	return err
 }
 

@@ -253,6 +253,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, storeErr(err))
 		return
 	}
+	// Other browsers no longer count as known (the epoch went up); this one does.
+	s.rememberBrowser(w, r, u.Username)
 	s.audit(r, "account.password", "user:"+u.Username, "password changed; other sessions ended")
 	s.redirect(w, r, "/account", "Password changed. Your other sessions were signed out.")
 }
@@ -289,6 +291,12 @@ func (s *Server) handleAccountSignout(w http.ResponseWriter, r *http.Request) {
 			n++
 		}
 	}
+	// Other browsers no longer count as known; this one does.
+	if err := s.store.BumpKnownEpoch(r.Context(), u.ID); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.rememberBrowser(w, r, u.Username)
 	s.audit(r, "account.signout", "user:"+u.Username, "signed out %d other sessions", n)
 	s.redirect(w, r, "/account", "Your other sessions were signed out.")
 }
