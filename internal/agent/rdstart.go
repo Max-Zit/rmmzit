@@ -162,7 +162,7 @@ func dialStream(ctx context.Context, dir, session, token string) (*websocket.Con
 	if err != nil {
 		return nil, err
 	}
-	hc := httpClient(pinnedTLS(cfg.Fingerprint, cert))
+	hc := serverClient(dir, cfg.ServerURL, pinnedTLS(cfg.Fingerprint, cert))
 	hc.Timeout = 0
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

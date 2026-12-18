@@ -7,9 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -87,18 +90,100 @@ func clipText(s string, n int) string {
 	return s
 }
 
-// dnsServers reads the resolvers of /etc/resolv.conf. With the
-// systemd-resolved stub (127.0.0.53, always allowed as loopback) its
-// upstream servers come from /run/systemd/resolve/resolv.conf.
-func dnsServers() []netip.Addr {
-	var out []netip.Addr
-	for _, f := range []string{"/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"} {
-		if b, err := os.ReadFile(f); err == nil { // #nosec G304 -- fixed system files
-			out = append(out, parseResolvConf(string(b))...)
+// readFiles reads the files of the patterns (missing ones are skipped).
+func readFiles(patterns ...string) []string {
+	var out []string
+	for _, p := range patterns {
+		files, _ := filepath.Glob(p)
+		for _, f := range files {
+			if b, err := os.ReadFile(f); err == nil { // #nosec G304 -- fixed system paths
+				out = append(out, string(b))
+			}
 		}
 	}
 	return out
 }
+
+// dnsServers reads the resolvers of /etc/resolv.conf and, as the agent's
+// lookups may go to a local stub or forwarder (127.0.0.53 of
+// systemd-resolved, 127.0.1.1 of NetworkManager's dnsmasq, a local dnsmasq
+// or unbound; loopback is always allowed), the upstream servers that
+// forwarder uses: the resolv.conf files systemd-resolved, NetworkManager,
+// dnsmasq and resolvconf keep, and the server lines of dnsmasq and unbound.
+func dnsServers() []netip.Addr {
+	var out []netip.Addr
+	for _, t := range readFiles("/etc/resolv.conf", "/run/systemd/resolve/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf",
+		"/run/NetworkManager/resolv.conf", "/run/dnsmasq/resolv.conf", "/run/resolvconf/interface/*", "/etc/resolvconf/run/interface/*") {
+		out = append(out, parseResolvConf(t)...)
+	}
+	for _, t := range readFiles("/etc/dnsmasq.conf", "/etc/dnsmasq.d/*", "/etc/NetworkManager/dnsmasq.d/*") {
+		servers, files := parseDnsmasq(t)
+		out = append(out, servers...)
+		for _, rt := range readFiles(files...) {
+			out = append(out, parseResolvConf(rt)...)
+		}
+	}
+	for _, t := range readFiles("/etc/unbound/unbound.conf", "/etc/unbound/unbound.conf.d/*.conf") {
+		out = append(out, parseUnboundForward(t)...)
+	}
+	return out
+}
+
+// timeServers resolves the time servers of systemd-timesyncd (its
+// configuration and the ones networkd learned by DHCP), chrony and ntpd.
+// Without any configured, timesyncd uses its built-in servers, which the
+// shipped timesyncd.conf names in a comment.
+func timeServers(ctx context.Context) []netip.Addr {
+	var names, defaults []string
+	for _, t := range readFiles("/etc/systemd/timesyncd.conf", "/etc/systemd/timesyncd.conf.d/*.conf", "/run/systemd/timesyncd.conf.d/*.conf",
+		"/usr/lib/systemd/timesyncd.conf.d/*.conf", "/run/systemd/netif/links/*") {
+		s, d := parseTimesyncd(t)
+		names, defaults = append(names, s...), append(defaults, d...)
+	}
+	for _, t := range readFiles("/etc/chrony/chrony.conf", "/etc/chrony.conf", "/etc/chrony/conf.d/*.conf", "/etc/chrony/sources.d/*.sources",
+		"/etc/ntp.conf", "/etc/ntpsec/ntp.conf") {
+		names = append(names, parseNTPConf(t)...)
+	}
+	if len(names) == 0 {
+		names = defaults
+	}
+	return resolveNames(ctx, names, maxNTPAddrs)
+}
+
+// dhcpServers: the Linux rules allow DHCP by its privileged client ports.
+func dhcpServers() []netip.Addr { return nil }
+
+// connInterface finds the interface with the local address and tells a
+// VPN or tunnel interface (see isTunnelLink).
+func connInterface(local netip.Addr) (string, bool, error) {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return "", false, err
+	}
+	for _, ifc := range ifs {
+		addrs, _ := ifc.Addrs()
+		for _, x := range addrs {
+			n, ok := x.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if ip, ok := netip.AddrFromSlice(n.IP); !ok || cleanAddr(ip) != local {
+				continue
+			}
+			sys := filepath.Join("/sys/class/net", filepath.Base(ifc.Name))
+			typ := -1
+			if b, err := os.ReadFile(filepath.Join(sys, "type")); err == nil { // #nosec G304 -- sysfs of a kernel interface name
+				typ, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+			}
+			_, terr := os.Stat(filepath.Join(sys, "tun_flags"))
+			return ifc.Name, isTunnelLink(ifc.Name, typ, terr == nil), nil
+		}
+	}
+	return "", false, nil
+}
+
+// IsAdmin: the local isolation commands need root.
+func IsAdmin() bool { return os.Geteuid() == 0 }
 
 // showUserMessage writes the message to the terminals of the signed-in
 // users (wall; desktop sessions do not show it).

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -21,6 +22,8 @@ import (
 var testPolicy = NetPolicy{
 	Servers: []netip.AddrPort{netip.MustParseAddrPort("192.0.2.10:8443"), netip.MustParseAddrPort("[2001:db8::10]:8443")},
 	DNS:     []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("2001:db8::1")},
+	NTP:     []netip.Addr{netip.MustParseAddr("192.0.2.123")},
+	DHCP:    []netip.Addr{netip.MustParseAddr("192.0.2.67")},
 }
 
 func TestNftRuleset(t *testing.T) {
@@ -37,7 +40,7 @@ table inet rmmzit_isolate {
 		ip saddr 192.0.2.1 tcp sport 53 ct state established accept
 		ip6 saddr 2001:db8::1 udp sport 53 ct state established accept
 		ip6 saddr 2001:db8::1 tcp sport 53 ct state established accept
-		udp sport 123 ct state established accept
+		ip saddr 192.0.2.123 udp sport 123 ct state established accept
 		udp sport 67 udp dport 68 accept
 		udp sport 547 udp dport 546 accept
 		icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
@@ -49,13 +52,13 @@ table inet rmmzit_isolate {
 	chain output {
 		type filter hook output priority 0; policy drop;
 		oif "lo" accept
-		ip daddr 192.0.2.10 tcp dport 8443 accept
-		ip6 daddr 2001:db8::10 tcp dport 8443 accept
+		meta skuid 0 ip daddr 192.0.2.10 tcp dport 8443 accept
+		meta skuid 0 ip6 daddr 2001:db8::10 tcp dport 8443 accept
 		ip daddr 192.0.2.1 udp dport 53 accept
 		ip daddr 192.0.2.1 tcp dport 53 accept
 		ip6 daddr 2001:db8::1 udp dport 53 accept
 		ip6 daddr 2001:db8::1 tcp dport 53 accept
-		udp dport 123 accept
+		ip daddr 192.0.2.123 udp dport 123 accept
 		udp sport 68 udp dport 67 accept
 		udp sport 546 udp dport 547 accept
 		icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept
@@ -69,6 +72,10 @@ table inet rmmzit_isolate {
 	// local resolver).
 	if r := nftRuleset(NetPolicy{Servers: testPolicy.Servers[:1]}); strings.Contains(r, "dport 53") {
 		t.Error("DNS allowed without DNS servers")
+	}
+	// Without time servers: no NTP at all.
+	if r := nftRuleset(NetPolicy{Servers: testPolicy.Servers[:1]}); strings.Contains(r, "123") {
+		t.Error("NTP allowed without time servers")
 	}
 	if nftRelease != "table inet rmmzit_isolate\ndelete table inet rmmzit_isolate\n" {
 		t.Error("release script")
@@ -121,9 +128,14 @@ func TestWFPRules(t *testing.T) {
 		"RMMZit server [2001:db8::10]:8443 v6": {wfpLayerConnectV6, true, 4},
 		"DNS 192.0.2.1":                        {wfpLayerConnectV4, true, 2},
 		"DNS 2001:db8::1 v6":                   {wfpLayerConnectV6, true, 2},
-		"NTP":                                  {wfpLayerConnectV4, true, 2},
-		"DHCP in":                              {wfpLayerAcceptV4, true, 2},
-		"DHCPv6 out v6":                        {wfpLayerConnectV6, true, 2},
+		"NTP 192.0.2.123":                      {wfpLayerConnectV4, true, 3},
+		"DHCP out 255.255.255.255":             {wfpLayerConnectV4, true, 4},
+		"DHCP out 192.0.2.67":                  {wfpLayerConnectV4, true, 4},
+		"DHCP in":                              {wfpLayerAcceptV4, true, 3},
+		"DHCPv6 out ff02::1:2 v6":              {wfpLayerConnectV6, true, 4},
+		"DHCPv6 in v6":                         {wfpLayerAcceptV6, true, 3},
+		"ICMP fragmentation needed in":         {wfpLayerAcceptV4, true, 3},
+		"ICMPv6 packet too big in v6":          {wfpLayerAcceptV6, true, 2},
 		"loopback in v6":                       {wfpLayerAcceptV6, true, 1},
 		"ICMPv6 type 135 in v6":                {wfpLayerAcceptV6, true, 2},
 	} {
@@ -150,7 +162,38 @@ func TestWFPRules(t *testing.T) {
 			}
 		}
 	}
-	if n := len(wfpRules(NetPolicy{Servers: make([]netip.AddrPort, maxServerAddrs), DNS: make([]netip.Addr, maxDNSServers)}, true)); n > wfpMaxFilters {
+	// DHCP out: UDP from the client port to the server port; the ICMP
+	// error filters: type in the local port, code in the remote port; no
+	// rule lets UDP 123 or DHCP go anywhere.
+	for _, r := range rules {
+		c := r.Conds
+		switch r.Name {
+		case "DHCP out 255.255.255.255":
+			if c[0].Addr != netip.MustParseAddr("255.255.255.255") || c[1].Num != ipprotoUDP || c[2].Field != wfpCondRemotePort || c[2].Num != 67 || c[3].Field != wfpCondLocalPort || c[3].Num != 68 {
+				t.Errorf("DHCP out %+v", c)
+			}
+		case "ICMP fragmentation needed in":
+			if c[0].Num != ipprotoICMP || c[1].Field != wfpCondLocalPort || c[1].Num != 3 || c[2].Field != wfpCondRemotePort || c[2].Num != 4 {
+				t.Errorf("ICMP %+v", c)
+			}
+		}
+		hasAddr, hasPort := false, false
+		for _, x := range c {
+			hasAddr = hasAddr || x.Field == wfpCondRemoteAddr
+			hasPort = hasPort || (x.Field == wfpCondRemotePort && (x.Num == 123 || x.Num == 67 || x.Num == 547))
+		}
+		if r.Layer == wfpLayerConnectV4 || r.Layer == wfpLayerConnectV6 {
+			if hasPort && !hasAddr {
+				t.Errorf("%s: NTP or DHCP to any address", r.Name)
+			}
+		}
+	}
+	for _, r := range wfpRules(NetPolicy{Servers: testPolicy.Servers}, true) {
+		if strings.HasPrefix(r.Name, "NTP") {
+			t.Error("NTP without time servers")
+		}
+	}
+	if n := len(wfpRules(NetPolicy{Servers: make([]netip.AddrPort, maxServerAddrs), DNS: make([]netip.Addr, maxDNSServers), NTP: make([]netip.Addr, maxNTPAddrs), DHCP: make([]netip.Addr, maxDHCPServers)}, true)); n > wfpMaxFilters {
 		t.Errorf("%d filters at the limits", n)
 	}
 	if wfpFilterKey(1) == wfpFilterKey(2) || wfpFilterKey(0) != wfpFilterBase || wfpFilterKey(258).Data4[6] != 1 || wfpFilterKey(258).Data4[7] != 2 {
@@ -186,11 +229,14 @@ func TestServerHostPort(t *testing.T) {
 
 // fakeFirewall records the rules instead of applying them.
 type fakeFirewall struct {
-	mu      sync.Mutex
-	active  bool
-	applied []NetPolicy
-	removes int
-	fail    error
+	mu        sync.Mutex
+	active    bool
+	applied   []NetPolicy
+	removes   int
+	fail      error // Apply fails
+	removeErr error // Remove fails
+	activeErr error // Active fails
+	onRemove  func()
 }
 
 func (f *fakeFirewall) ops() FirewallOps {
@@ -208,25 +254,94 @@ func (f *fakeFirewall) ops() FirewallOps {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.removes++
+			if f.onRemove != nil {
+				f.onRemove()
+			}
+			if f.removeErr != nil {
+				return f.removeErr
+			}
 			f.active = false
 			return nil
 		},
-		Active: func() (bool, error) { f.mu.Lock(); defer f.mu.Unlock(); return f.active, nil },
+		Active: func() (bool, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.activeErr != nil {
+				return false, f.activeErr
+			}
+			return f.active, nil
+		},
 	}
 }
 
+func (f *fakeFirewall) applies() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.applied) }
+
+func (f *fakeFirewall) last() NetPolicy {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.applied[len(f.applied)-1]
+}
+
+// fakeNet is what the fakes of the computer's network answer.
+type fakeNet struct {
+	mu      sync.Mutex
+	dns     []netip.Addr
+	ntp     []netip.Addr
+	dhcp    []netip.Addr
+	hosts   map[string][]netip.Addr
+	local   []netip.Addr
+	iface   string
+	tunnel  bool
+	lookups int
+}
+
+func (n *fakeNet) set(fn func(n *fakeNet)) { n.mu.Lock(); defer n.mu.Unlock(); fn(n) }
+
 func fakeIsolation(t *testing.T) (*fakeFirewall, func() int) {
+	f, _, msgs := fakeIsolationNet(t)
+	return f, msgs
+}
+
+func fakeIsolationNet(t *testing.T) (*fakeFirewall, *fakeNet, func() int) {
 	f := &fakeFirewall{}
-	oldF, oldM, oldD := Firewall, ShowMessage, DNSServers
+	n := &fakeNet{
+		dns:   []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("127.0.0.53")},
+		ntp:   []netip.Addr{netip.MustParseAddr("192.0.2.123")},
+		hosts: map[string][]netip.Addr{},
+		local: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("192.0.2.50")},
+		iface: "Ethernet",
+	}
+	oldF, oldM, oldD, oldT, oldH, oldL, oldA, oldC := Firewall, ShowMessage, DNSServers, TimeServers, DHCPServers, LookupHost, LocalAddrs, ConnInterface
 	var mu sync.Mutex
 	var msgs []string
 	Firewall = f.ops()
 	ShowMessage = func(m string) { mu.Lock(); msgs = append(msgs, m); mu.Unlock() }
-	DNSServers = func() []netip.Addr {
-		return []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("127.0.0.53")}
+	DNSServers = func() []netip.Addr { n.mu.Lock(); defer n.mu.Unlock(); return append([]netip.Addr(nil), n.dns...) }
+	TimeServers = func(context.Context) []netip.Addr {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return append([]netip.Addr(nil), n.ntp...)
 	}
-	t.Cleanup(func() { Firewall, ShowMessage, DNSServers = oldF, oldM, oldD })
-	return f, func() int { mu.Lock(); defer mu.Unlock(); return len(msgs) }
+	DHCPServers = func() []netip.Addr { n.mu.Lock(); defer n.mu.Unlock(); return append([]netip.Addr(nil), n.dhcp...) }
+	LookupHost = func(_ context.Context, host string) ([]netip.Addr, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.lookups++
+		if ips, ok := n.hosts[host]; ok {
+			return ips, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	LocalAddrs = func() ([]netip.Addr, error) { n.mu.Lock(); defer n.mu.Unlock(); return n.local, nil }
+	ConnInterface = func(netip.Addr) (string, bool, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return n.iface, n.tunnel, nil
+	}
+	t.Cleanup(func() {
+		Firewall, ShowMessage, DNSServers, TimeServers, DHCPServers, LookupHost, LocalAddrs, ConnInterface = oldF, oldM, oldD, oldT, oldH, oldL, oldA, oldC
+	})
+	return f, n, func() int { mu.Lock(); defer mu.Unlock(); return len(msgs) }
 }
 
 func testAgent(t *testing.T) *Agent {
