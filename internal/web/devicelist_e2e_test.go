@@ -26,7 +26,7 @@ func TestDeviceListSearchReport(t *testing.T) {
 		Software: []proto.Software{{Name: "Google Chrome", Version: "120.0"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: win.ID, Kind: "cpu", Severity: "warning", Message: "busy"}}, nil); err != nil {
+	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: win.ID, Kind: "cpu", Severity: "warning", Message: "busy"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	admin.post("/settings/fields", "action", "add", "scope", "device", "name", "Asset", "kind", "text")
