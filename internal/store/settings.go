@@ -133,3 +133,14 @@ func (s *Store) PurgeBlocks(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM login_blocks WHERE until < $1 AND updated_at < $1`, s.now().Add(-24*time.Hour))
 	return err
 }
+
+// InstanceID is the UUID of this RMMZit installation, made on the first
+// call and kept in the settings, so a console backup restores it too.
+func (s *Store) InstanceID(ctx context.Context) (string, error) {
+	if _, err := s.db.Exec(ctx, `INSERT INTO settings(key, value) VALUES('instance_id', to_jsonb(gen_random_uuid()::text)) ON CONFLICT (key) DO NOTHING`); err != nil {
+		return "", err
+	}
+	var id string
+	err := s.GetSetting(ctx, "instance_id", &id)
+	return id, err
+}

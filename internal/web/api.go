@@ -39,32 +39,62 @@ func apiErr(code int, format string, args ...any) error {
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(code)
-	enc := json.NewEncoder(w)
+	writeRawJSON(w, code, encodeJSON(v))
+}
+
+// encodeJSON is the JSON text of an answer (as writeJSON sends it).
+func encodeJSON(v any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
+	return b.Bytes()
+}
+
+func writeRawJSON(w http.ResponseWriter, code int, body []byte) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = w.Write(body) // #nosec G705 -- JSON made by this API, served as application/json
+}
+
+// apiToken checks the address block and the Authorization header: the
+// token's user (with the token's role) and the token. On false the answer
+// was sent.
+func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, *store.APIToken, bool) {
+	ip := clientIP(r)
+	if !s.apiNotBlocked(w, r) {
+		return nil, nil, false
+	}
+	secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	u, tok, err := s.store.TokenUser(r.Context(), strings.TrimSpace(secret))
+	if err != nil {
+		s.guard.fail(r.Context(), ip, "", "API token")
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
+		return nil, nil, false
+	}
+	if s.signInOff(r.Context(), u) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
+		return nil, nil, false
+	}
+	return u, tok, true
+}
+
+// apiNotBlocked answers 429 to an address blocked for failed sign-ins.
+func (s *Server) apiNotBlocked(w http.ResponseWriter, r *http.Request) bool {
+	if until := s.guard.blocked(r.Context(), clientIP(r)); !until.IsZero() {
+		w.Header().Set("Retry-After", strconv.Itoa(int(time.Until(until).Seconds())+1))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed sign-ins from this address"})
+		return false
+	}
+	return true
 }
 
 // apiAuth checks the token and the role, then runs h.
 func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		ip := clientIP(r)
-		if until := s.guard.blocked(r.Context(), ip); !until.IsZero() {
-			w.Header().Set("Retry-After", strconv.Itoa(int(time.Until(until).Seconds())+1))
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed sign-ins from this address"})
-			return
-		}
-		secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		u, tok, err := s.store.TokenUser(r.Context(), strings.TrimSpace(secret))
-		if err != nil {
-			s.guard.fail(r.Context(), ip, "", "API token")
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
-			return
-		}
-		if s.signInOff(r.Context(), u) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
+		u, tok, ok := s.apiToken(w, r)
+		if !ok {
 			return
 		}
 		if (role == store.RoleAdmin && !u.IsAdmin()) || (role == store.RoleTechnician && !u.CanWrite()) {
@@ -92,6 +122,41 @@ func (s *Server) apiAuth(role string, h apiFunc) http.HandlerFunc {
 		}
 		writeJSON(w, code, v)
 	}
+}
+
+// apiVersion is the version of /api/v1: it grows by additions only (new
+// calls and fields), listed in apiFeatures.
+const apiVersion = 1
+
+// apiFeatures are the optional parts of the API this version has; other
+// products (FullZit) use only what is listed here.
+var apiFeatures = []string{}
+
+// apiZitInfo answers GET /api/v1/zit/info: without a token the product,
+// version and features; with a valid token also the instance ID and the
+// token's name, role and end. A wrong token answers 401 like every call.
+func (s *Server) apiZitInfo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	out := map[string]any{"product": "rmmzit", "version": s.Version, "api_version": apiVersion, "features": apiFeatures}
+	if r.Header.Get("Authorization") == "" {
+		if s.apiNotBlocked(w, r) {
+			writeJSON(w, http.StatusOK, out)
+		}
+		return
+	}
+	u, tok, ok := s.apiToken(w, r)
+	if !ok {
+		return
+	}
+	id, err := s.store.InstanceID(r.Context())
+	if err != nil {
+		s.log.Error("api", "path", r.URL.Path, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	out["instance_id"] = id
+	out["token"] = map[string]any{"name": tok.Name, "role": u.Role, "expires_at": tok.ExpiresAt}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // apiBody decodes a JSON request body strictly. A NUL character (\u0000)
@@ -127,6 +192,8 @@ func (s *Server) APIHandler() http.Handler {
 	write := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleTechnician, h)) }
 	admin := func(p string, h apiFunc) { mux.HandleFunc(p, s.apiAuth(store.RoleAdmin, h)) }
 
+	// Works without a token too (the version and features only).
+	mux.HandleFunc("GET /api/v1/zit/info", s.apiZitInfo)
 	read("GET /api/v1/me", s.apiMe)
 	read("GET /api/v1/customers", s.apiCustomers)
 	read("GET /api/v1/customers/{id}/sites", s.apiSites)
