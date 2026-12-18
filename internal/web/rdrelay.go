@@ -52,10 +52,18 @@ func (h *rdHub) add(s *rdSession) {
 	h.sessions[s.id] = s
 }
 
-func (h *rdHub) take(id string) *rdSession {
+// take hands out a session once, and only to its device with its token:
+// it checks first and removes the session only then, so a wrong caller
+// neither gets nor uses up someone else's session.
+func (h *rdHub) take(id string, deviceID int64, token string) *rdSession {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.sessions[id]
+	s := h.sessions[id]
+	if s == nil || s.deviceID != deviceID || subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) != 1 {
+		return nil
+	}
+	delete(h.sessions, id)
+	return s
 }
 
 func (h *rdHub) remove(id string) {
@@ -284,8 +292,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		agentError(w, http.StatusUnauthorized, "unknown agent")
 		return
 	}
-	sess := s.rd.take(r.URL.Query().Get("session"))
-	if sess == nil || sess.deviceID != d.ID || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Cz-Session-Token")), []byte(sess.token)) != 1 {
+	sess := s.rd.take(r.URL.Query().Get("session"), d.ID, r.Header.Get("X-Cz-Session-Token"))
+	if sess == nil {
 		agentError(w, http.StatusForbidden, "no such remote desktop session")
 		return
 	}
