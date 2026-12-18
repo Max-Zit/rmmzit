@@ -183,7 +183,7 @@ func wfpOpen() (*wfpEngine, error) {
 	}
 	e := &wfpEngine{}
 	// No session: a normal (not dynamic) session, so persistent objects stay.
-	if err := wfpCall("opening the engine", procFwpmEngineOpen0, 0, rpcCAuthnDefault, 0, 0, uintptr(unsafe.Pointer(&e.h))); err != nil {
+	if err := wfpCall("opening the engine", procFwpmEngineOpen0, 0, rpcCAuthnDefault, 0, 0, uintptr(unsafe.Pointer(&e.h))); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 		return nil, err
 	}
 	return e, nil
@@ -194,14 +194,14 @@ func (e *wfpEngine) close() { _, _, _ = procFwpmEngineClose0.Call(uintptr(e.h)) 
 // exists asks a GetByKey function whether the object is there.
 func (e *wfpEngine) exists(op string, p *windows.LazyProc, key *wfpGUID, notFound uint32) (bool, error) {
 	var out uintptr
-	err := wfpCall(op, p, uintptr(e.h), uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&out)))
+	err := wfpCall(op, p, uintptr(e.h), uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&out))) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 	if isWFPCode(err, notFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	_, _, _ = procFwpmFreeMemory0.Call(uintptr(unsafe.Pointer(&out)))
+	_, _, _ = procFwpmFreeMemory0.Call(uintptr(unsafe.Pointer(&out))) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 	return true, nil
 }
 
@@ -252,7 +252,7 @@ func (e *wfpEngine) transaction(fn func() error) error {
 
 func (e *wfpEngine) deleteOwned(o *wfpOwned) error {
 	for i := range o.filters {
-		if err := wfpCall("deleting a filter", procFwpmFilterDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&o.filters[i]))); err != nil {
+		if err := wfpCall("deleting a filter", procFwpmFilterDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&o.filters[i]))); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 			return err
 		}
 	}
@@ -269,10 +269,10 @@ func agentAppID() (blob uintptr, free func(), err error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if err := wfpCall("reading the program's ID", procFwpmGetAppIdFromFileName0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&blob))); err != nil {
+	if err := wfpCall("reading the program's ID", procFwpmGetAppIdFromFileName0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&blob))); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 		return 0, nil, err
 	}
-	return blob, func() { _, _, _ = procFwpmFreeMemory0.Call(uintptr(unsafe.Pointer(&blob))) }, nil
+	return blob, func() { _, _, _ = procFwpmFreeMemory0.Call(uintptr(unsafe.Pointer(&blob))) }, nil // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 }
 
 func wfpText(s string) *uint16 {
@@ -300,7 +300,7 @@ func wfpConditions(conds []wfpCond, appID uintptr, keep *[]any) []fwpmFilterCond
 				b := new([16]byte)
 				*b = c.Addr.As16()
 				*keep = append(*keep, b)
-				x.Value = fwpValue0{Type: fwpByteArray16Type, Value: uintptr(unsafe.Pointer(b))}
+				x.Value = fwpValue0{Type: fwpByteArray16Type, Value: uintptr(unsafe.Pointer(b))} // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 			}
 		case wfpValUint8:
 			x.Value = fwpValue0{Type: fwpUint8, Value: uintptr(c.Num)}
@@ -345,7 +345,7 @@ func applyIsolation(p NetPolicy) error {
 		if !o.provider {
 			pr := fwpmProvider0{ProviderKey: wfpProviderKey, Flags: fwpmProviderFlagPersistent,
 				DisplayData: fwpmDisplayData0{Name: wfpText("RMMZit agent"), Description: wfpText("Network isolation of the RMMZit agent")}}
-			if err := wfpCall("adding the provider", procFwpmProviderAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&pr)), 0); err != nil {
+			if err := wfpCall("adding the provider", procFwpmProviderAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&pr)), 0); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 				return err
 			}
 			runtime.KeepAlive(&pr)
@@ -353,7 +353,7 @@ func applyIsolation(p NetPolicy) error {
 		if !o.sublayer {
 			sl := fwpmSublayer0{SubLayerKey: wfpSublayerKey, Flags: fwpmSublayerFlagPersistent, ProviderKey: &wfpProviderKey, Weight: 0x7fff,
 				DisplayData: fwpmDisplayData0{Name: wfpText("RMMZit network isolation"), Description: wfpText("Blocks all traffic except the RMMZit agent's channel")}}
-			if err := wfpCall("adding the sublayer", procFwpmSubLayerAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&sl)), 0); err != nil {
+			if err := wfpCall("adding the sublayer", procFwpmSubLayerAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&sl)), 0); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 				return err
 			}
 			runtime.KeepAlive(&sl)
@@ -373,7 +373,7 @@ func applyIsolation(p NetPolicy) error {
 				f.NumFilterConditions, f.FilterCondition = uint32(len(conds)), &conds[0] // #nosec G115 -- a few conditions
 			}
 			var id uint64
-			err := wfpCall("adding the filter "+r.Name, procFwpmFilterAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&f)), 0, uintptr(unsafe.Pointer(&id)))
+			err := wfpCall("adding the filter "+r.Name, procFwpmFilterAdd0, uintptr(e.h), uintptr(unsafe.Pointer(&f)), 0, uintptr(unsafe.Pointer(&id))) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 			runtime.KeepAlive(&f)
 			runtime.KeepAlive(conds)
 			runtime.KeepAlive(keep)
@@ -403,12 +403,12 @@ func removeIsolation() error {
 			return err
 		}
 		if o.sublayer {
-			if err := wfpCall("deleting the sublayer", procFwpmSubLayerDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&wfpSublayerKey))); err != nil {
+			if err := wfpCall("deleting the sublayer", procFwpmSubLayerDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&wfpSublayerKey))); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 				return err
 			}
 		}
 		if o.provider {
-			if err := wfpCall("deleting the provider", procFwpmProviderDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&wfpProviderKey))); err != nil {
+			if err := wfpCall("deleting the provider", procFwpmProviderDeleteByKey0, uintptr(e.h), uintptr(unsafe.Pointer(&wfpProviderKey))); err != nil { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 				return err
 			}
 		}
@@ -433,7 +433,7 @@ func forAdapters(flags uint32, fn func(a *windows.IpAdapterAddresses)) error {
 	size := uint32(15 << 10)
 	for range 3 {
 		buf := make([]byte, size)
-		first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
+		first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC, flags, 0, first, &size)
 		if errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) {
 			continue
@@ -548,18 +548,18 @@ func showUserMessage(msg string) {
 	if err := windows.WTSEnumerateSessions(0, 0, 1, &sessions, &count); err != nil {
 		return
 	}
-	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(sessions)))
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(sessions))) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 	title, _ := windows.UTF16FromString("RMMZit")
 	text, _ := windows.UTF16FromString(msg)
-	for _, s := range unsafe.Slice(sessions, count) {
+	for _, s := range unsafe.Slice(sessions, count) { // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 		if s.State != windows.WTSActive {
 			continue
 		}
 		var resp uint32
 		_, _, _ = procWTSSendMessageW.Call(0, uintptr(s.SessionID),
-			uintptr(unsafe.Pointer(&title[0])), uintptr((len(title)-1)*2),
-			uintptr(unsafe.Pointer(&text[0])), uintptr((len(text)-1)*2),
+			uintptr(unsafe.Pointer(&title[0])), uintptr((len(title)-1)*2), // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
+			uintptr(unsafe.Pointer(&text[0])), uintptr((len(text)-1)*2), // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 			uintptr(windows.MB_OK|windows.MB_ICONWARNING|windows.MB_SETFOREGROUND|windows.MB_TOPMOST), 0,
-			uintptr(unsafe.Pointer(&resp)), 0)
+			uintptr(unsafe.Pointer(&resp)), 0) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 	}
 }
