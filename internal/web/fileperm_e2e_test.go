@@ -40,6 +40,7 @@ func TestFilePermissions(t *testing.T) {
 			{Name: "index.php", Mode: "-rw-r--r--", Owner: "root", Group: "root"},
 			{Name: "run.sh", Mode: "-rwsr-xr-x", Owner: "root", Group: "adm"},
 			{Name: "tool", Mode: "-rwx--x--x", Owner: "1001", Group: "1001"},
+			{Name: "share", Dir: true, Mode: "drwxrwx---", Owner: `CORP\anna`, Group: "domain users"}, // names from a directory (SSSD)
 			{Name: "latest", Link: true, Mode: "lrwxrwxrwx", Owner: "root", Group: "root", Target: "/srv/releases/42"},
 		}}, nil
 	})
@@ -113,14 +114,14 @@ func TestFilePermissions(t *testing.T) {
 	// Linux with a 0.23 agent: columns, fields and the current values.
 	seen("0.23.0", "Ubuntu 24.04 LTS")
 	b := admin.get(list).body
-	for _, want := range []string{`title="0644">-rw-r--r--</span>`, `title="4755">-rwsr-xr-x</span>`, "www-data:www-data", "root:adm", "→ /srv/releases/42",
-		`<option selected>0644</option>`, `<option selected>0750</option>`, `value="custom" selected`, `value="0711"`, `value="www-data:www-data"`, `value="1001:1001"`} {
+	for _, want := range []string{`title="0644">-rw-r--r--</span>`, `title="4755">-rwsr-xr-x</span>`, "www-data:www-data", "root:adm", `CORP\anna:domain users`, "→ /srv/releases/42",
+		`<option selected>0644</option>`, `<option selected>0750</option>`, `value="custom" selected`, `value="0711"`, `value="www-data:www-data"`, `value="1001:1001"`, `name="owner_was" value="CORP\anna:domain users"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("listing lacks %q", want)
 		}
 	}
-	if n := strings.Count(b, `action="`+base+`/chmod"`); n != 4 {
-		t.Errorf("%d permission forms, want 4 (not for the link)", n)
+	if n := strings.Count(b, `action="`+base+`/chmod"`); n != 5 {
+		t.Errorf("%d permission forms, want 5 (not for the link)", n)
 	}
 	if strings.Contains(b, `value="4755"`) {
 		t.Error("a setuid mode is filled in")
@@ -157,6 +158,23 @@ func TestFilePermissions(t *testing.T) {
 		t.Errorf("chmods %+v", chmods)
 	}
 	mu.Unlock()
+	// Owner names the console would refuse (from a directory): only the
+	// changed part is sent, an unchanged owner not at all.
+	share := []string{"path", "/srv/www/share", "owner_was", `CORP\anna:domain users`}
+	if b := flash(admin, admin.post(base+"/chmod", append(share, "owner", `CORP\anna:web`)...)); !strings.Contains(b, "Permissions changed.") {
+		t.Fatal("group change next to a directory user refused")
+	}
+	if b := flash(admin, admin.post(base+"/chmod", append(share, "mode", "0770", "owner", `CORP\anna:domain users`)...)); !strings.Contains(b, "Permissions changed.") {
+		t.Fatal("mode change with a directory owner refused")
+	}
+	if b := flash(admin, admin.post(base+"/chmod", append(share, "owner", `CORP\anna:domain users`)...)); !strings.Contains(b, "Choose permissions or an owner.") {
+		t.Fatal("unchanged owner sent")
+	}
+	mu.Lock()
+	if c := chmods[2:]; len(c) != 2 || c[0] != (proto.FSChmod{Path: "/srv/www/share", Owner: ":web"}) || c[1] != (proto.FSChmod{Path: "/srv/www/share", Mode: "0770"}) {
+		t.Errorf("directory owner chmods %+v", c)
+	}
+	mu.Unlock()
 	if b := flash(admin, admin.post(base+"/chmod", "path", "/srv/www/index.php", "mode", "custom", "mode_custom", "4755")); !strings.Contains(b, "setuid, setgid and sticky bits cannot be set") {
 		t.Error("no message for a setuid mode")
 	}
@@ -186,7 +204,7 @@ func TestFilePermissions(t *testing.T) {
 	}
 	upload(admin, "mode", "0644")
 	upload(admin) // without permissions as before
-	if c, w := counts(); c != 2 || w != 2 {
+	if c, w := counts(); c != 4 || w != 2 {
 		t.Fatalf("old agent: %d chmods, %d writes", c, w)
 	}
 
@@ -218,8 +236,8 @@ func TestFilePermissions(t *testing.T) {
 	if r := tech.post(base+"/chmod", "path", "/srv/www/run.sh", "owner", ":adm"); r.code != http.StatusSeeOther {
 		t.Errorf("technician: %d", r.code)
 	}
-	if c, _ := counts(); c != 3 {
-		t.Fatalf("%d chmods after the role checks, want 3", c)
+	if c, _ := counts(); c != 5 {
+		t.Fatalf("%d chmods after the role checks, want 5", c)
 	}
 
 	b = admin.get("/audit").body
