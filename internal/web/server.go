@@ -53,6 +53,10 @@ type Server struct {
 	hub *hub
 	rd  rdHub
 
+	// securityMu: one change of the security settings at a time (every
+	// handler that writes settingSecurity reads, changes and writes it).
+	securityMu sync.Mutex
+
 	// ldapAuth replaces the directory check in tests (nil: the directory).
 	ldapAuth func(c LDAPSettings, bindPassword, username, password string) (*ldapAccount, error)
 

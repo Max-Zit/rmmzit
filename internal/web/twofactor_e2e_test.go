@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -478,5 +480,53 @@ func TestTwoFactorTrustedProxyNoClient(t *testing.T) {
 		if loc, _, _ := strings.Cut(r.loc, "?"); loc != x.want {
 			t.Errorf("from %s for %q: %d %s, want %s", x.ip, x.xff, r.code, loc, x.want)
 		}
+	}
+}
+
+// Session settings and the two-factor mode saved at the same time (review
+// finding 4): neither undoes the other.
+func TestSecuritySettingsConcurrentSaves(t *testing.T) {
+	e := newEnv(t)
+	admin, sec := e.setupAdmin("192.168.1.10")
+	e.advance(31 * time.Second)
+	code := e.code(sec)
+	// Each request gets its own browser with the admin's cookies (the
+	// cookie map is not safe for parallel use).
+	browser := func() *client {
+		c := e.client(admin.ip)
+		for k, v := range admin.cookies {
+			c.cookies[k] = v
+		}
+		return c
+	}
+	var wg sync.WaitGroup
+	codes := make(chan int, 11)
+	for i := range 10 {
+		c := browser()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes <- c.post("/settings/security", "session_hours", strconv.Itoa(1+i), "idle_minutes", "30", "max_attempts", "5", "window_minutes", "15", "block_minutes", "30").code
+		}()
+	}
+	c := browser()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		codes <- c.post("/settings/security/2fa", "two_factor", "off", "two_factor_networks", "", "confirm", code).code
+	}()
+	wg.Wait()
+	close(codes)
+	for n := range codes {
+		if n != http.StatusSeeOther {
+			t.Fatalf("a save failed: %d", n)
+		}
+	}
+	var x web.SecuritySettings
+	if err := e.st.GetSetting(context.Background(), "security", &x); err != nil {
+		t.Fatal(err)
+	}
+	if x.TwoFactor != "off" || x.SessionHours < 1 || x.SessionHours > 10 {
+		t.Fatalf("a save was undone: %+v", x)
 	}
 }

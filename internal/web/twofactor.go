@@ -240,6 +240,14 @@ func (s *Server) handleSecurity2FA(w http.ResponseWriter, r *http.Request) {
 	}, fail) {
 		return
 	}
+	// Only the two-factor fields change, on the settings as they are now
+	// (a session settings save may have come in meanwhile).
+	s.securityMu.Lock()
+	defer s.securityMu.Unlock()
+	old = s.security(r.Context())
+	cur := old
+	cur.TwoFactor, cur.TwoFactorNets = x.TwoFactor, x.TwoFactorNets
+	x = cur
 	if x.twoFAMode() == old.twoFAMode() && slices.Equal(x.TwoFactorNets, old.TwoFactorNets) {
 		s.redirect(w, r, "/settings/security", "Saved.")
 		return
