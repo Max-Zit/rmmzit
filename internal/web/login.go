@@ -555,7 +555,9 @@ type loginGuard struct {
 	ips   map[string][]time.Time
 	users map[string][]time.Time
 	steps map[string][]time.Time // wrong step-up answers per session (stepup.go)
-	swept time.Time
+	// apiFails: wrong API tokens of trusted API clients (apiclients.go)
+	apiFails map[string][]time.Time
+	swept    time.Time
 }
 
 const maxBlock = 7 * 24 * time.Hour
@@ -568,7 +570,7 @@ const (
 )
 
 func newLoginGuard(st *store.Store, now func() time.Time) *loginGuard {
-	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}, steps: map[string][]time.Time{}}
+	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}, steps: map[string][]time.Time{}, apiFails: map[string][]time.Time{}}
 }
 
 func (g *loginGuard) settings(ctx context.Context) SecuritySettings {
@@ -626,6 +628,14 @@ func (g *loginGuard) sweep(since time.Time) {
 			} else {
 				m[k] = v
 			}
+		}
+	}
+	// Wrong tokens of trusted API clients count for a minute.
+	for k, v := range g.apiFails {
+		if v = prune(v, g.now().Add(-time.Minute)); len(v) == 0 {
+			delete(g.apiFails, k)
+		} else {
+			g.apiFails[k] = v
 		}
 	}
 	// Step-up counts last as long as a session may.

@@ -68,7 +68,24 @@ func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, 
 		return nil, nil, false
 	}
 	secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	u, tok, err := s.store.TokenUser(r.Context(), strings.TrimSpace(secret))
+	secret = strings.TrimSpace(secret)
+	u, tok, err := s.store.TokenUser(r.Context(), secret)
+	if err != nil && s.trustedAPIClient(r) {
+		// Not counted toward the address block (apiclients.go), but
+		// held back by a small rate limit of its own.
+		if ok, wait := s.guard.apiClientFail(ip); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many calls with a wrong API token from this address; try again later"})
+			return nil, nil, false
+		}
+		reason, msg := "invalid_token", "missing, invalid or revoked API token"
+		if s.store.TokenExpired(r.Context(), secret) {
+			reason, msg = "expired_token", "the API token has expired"
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer error="`+reason+`"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
+		return nil, nil, false
+	}
 	if err != nil {
 		s.guard.fail(r.Context(), ip, "", "API token")
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
