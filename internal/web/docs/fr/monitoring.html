@@ -8,7 +8,7 @@
   <tr><td>Charge CPU</td><td>la charge reste au-dessus de la limite pendant les minutes choisies</td></tr>
   <tr><td>Mémoire utilisée</td><td>l'utilisation de la mémoire reste au-dessus de la limite pendant les minutes choisies</td></tr>
   <tr><td>Espace disque</td><td>un disque est plus rempli que le pourcentage, ou (sur les disques de plus du double) a moins d'espace libre que les Go indiqués</td></tr>
-  <tr><td>Appareil hors ligne</td><td>l'agent ne s'est pas connecté depuis plus de minutes que la valeur indiquée (0 = aucune alerte hors ligne ; l'appareil reste affiché hors ligne)</td></tr>
+  <tr><td>Appareil hors ligne</td><td>l'agent ne s'est pas connecté depuis plus de minutes que la valeur indiquée (0 = aucune alerte hors ligne ; l'appareil reste affiché hors ligne ; pendant les 3 minutes qui suivent le démarrage du serveur, aucune alerte hors ligne ne s'ouvre, pour que les agents puissent d'abord se reconnecter)</td></tr>
   <tr><td>Redémarrage en attente</td><td>un redémarrage est en attente et l'ordinateur est allumé depuis plus de jours que la valeur indiquée</td></tr>
   <tr><td>Microsoft Defender désactivé</td><td>l'antivirus ou sa protection en temps réel est désactivé (facultatif)</td></tr>
   <tr><td>Pare-feu désactivé</td><td>un profil du pare-feu Windows est désactivé (facultatif)</td></tr>
@@ -30,6 +30,7 @@
   <li>Ajoutez les <b>destinataires</b>, une adresse par ligne, et choisissez si un e-mail part aussi quand une alerte est résolue.</li>
   <li>Cliquez sur <b>Envoyer un e-mail de test</b>.</li>
 </ol>
+<p>Si un e-mail d'alerte ne peut pas être envoyé (par exemple pendant une panne du serveur de messagerie), il est renvoyé toutes les 10 minutes pendant une heure au plus, tant que l'alerte est ouverte et que personne ne l'a acquittée.</p>
 
 <h2 id="channels">Slack, Microsoft Teams et webhooks</h2>
 <p>Dans <b>Chat et webhooks</b>, ajoutez jusqu'à 20 canaux :</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — un workflow de canal <i>Lorsqu'une demande de webhook Teams est reçue</i>, et son URL.</li>
   <li><b>Webhook</b> — toute URL HTTPS qui accepte un POST JSON (système de tickets, automatisation). Avec un secret, chaque requête porte <code>X-RMMZit-Signature: sha256=&lt;HMAC du contenu&gt;</code>, pour que le destinataire vérifie qu'elle vient de votre serveur.</li>
 </ul>
-<p>Pour chaque canal, choisissez toutes les alertes ou seulement les critiques, et si les alertes résolues sont aussi envoyées. <b>Envoyer un test</b> envoie un message de test. Les adresses des canaux sont stockées chiffrées.</p>
+<p>Pour chaque canal, choisissez toutes les alertes ou seulement les critiques, et si les alertes résolues sont aussi envoyées. De nombreuses alertes simultanées sont envoyées dans des messages de 50 au plus, l'un après l'autre. <b>Envoyer un test</b> envoie un message de test. Les adresses des canaux sont stockées chiffrées.</p>
 
 <h2 id="metrics">Valeurs en direct</h2>
 <p>La page de l'appareil affiche la charge CPU actuelle, la mémoire et les disques, ainsi que les services automatiques arrêtés.</p>

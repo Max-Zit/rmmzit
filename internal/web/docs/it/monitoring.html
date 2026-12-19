@@ -8,7 +8,7 @@
   <tr><td>Carico CPU</td><td>il carico resta sopra il limite per i minuti scelti</td></tr>
   <tr><td>Uso della memoria</td><td>l'uso della memoria resta sopra il limite per i minuti scelti</td></tr>
   <tr><td>Spazio su disco</td><td>un disco è più pieno della percentuale, oppure (sui dischi più grandi del doppio) ha meno spazio libero dei GB indicati</td></tr>
-  <tr><td>Dispositivo offline</td><td>l'agent non si è connesso per più dei minuti indicati (0 = nessun avviso offline; il dispositivo appare comunque offline)</td></tr>
+  <tr><td>Dispositivo offline</td><td>l'agent non si è connesso per più dei minuti indicati (0 = nessun avviso offline; il dispositivo appare comunque offline; per 3 minuti dall'avvio del server non si aprono avvisi offline, così gli agent possono prima riconnettersi)</td></tr>
   <tr><td>Riavvio in sospeso</td><td>c'è un riavvio in sospeso e il computer è acceso da più dei giorni indicati</td></tr>
   <tr><td>Microsoft Defender disattivato</td><td>l'antivirus o la protezione in tempo reale è disattivato (facoltativo)</td></tr>
   <tr><td>Firewall disattivato</td><td>un profilo di Windows Firewall è disattivato (facoltativo)</td></tr>
@@ -30,6 +30,7 @@
   <li>Aggiungi i <b>destinatari</b>, un indirizzo per riga, e scegli se inviare un'email anche quando un avviso è risolto.</li>
   <li>Fai clic su <b>Invia un'email di prova</b>.</li>
 </ol>
+<p>Se un'email di avviso non può essere inviata (ad esempio mentre il server di posta non funziona), viene inviata di nuovo ogni 10 minuti per al massimo un'ora, finché l'avviso è aperto e nessuno l'ha confermato.</p>
 
 <h2 id="channels">Slack, Microsoft Teams e webhook</h2>
 <p>In <b>Chat e webhook</b> aggiungi fino a 20 canali:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — un flusso di lavoro del canale <i>Quando viene ricevuta una richiesta webhook di Teams</i> e il suo URL.</li>
   <li><b>Webhook</b> — qualsiasi URL HTTPS che accetta un POST JSON (sistema di ticket, automazione). Con un segreto, ogni richiesta porta <code>X-RMMZit-Signature: sha256=&lt;HMAC del corpo&gt;</code>, così il destinatario può verificare che arrivi dal tuo server.</li>
 </ul>
-<p>Per ogni canale scegli tutti gli avvisi o solo quelli critici e se inviare anche quelli risolti. <b>Invia prova</b> invia un messaggio di prova. Gli indirizzi dei canali sono salvati cifrati.</p>
+<p>Per ogni canale scegli tutti gli avvisi o solo quelli critici e se inviare anche quelli risolti. Molti avvisi insieme vengono inviati in messaggi di al massimo 50, uno dopo l'altro. <b>Invia prova</b> invia un messaggio di prova. Gli indirizzi dei canali sono salvati cifrati.</p>
 
 <h2 id="metrics">Valori attuali</h2>
 <p>La pagina del dispositivo mostra il carico CPU attuale, la memoria e i dischi e i servizi automatici non in esecuzione.</p>

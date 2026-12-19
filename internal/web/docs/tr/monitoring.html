@@ -8,7 +8,7 @@
   <tr><td>CPU yükü</td><td>yük seçilen dakika boyunca sınırın üzerinde kalırsa</td></tr>
   <tr><td>Bellek kullanımı</td><td>bellek kullanımı seçilen dakika boyunca sınırın üzerinde kalırsa</td></tr>
   <tr><td>Disk alanı</td><td>bir disk yüzdeden daha doluysa veya (bunun iki katından büyük disklerde) belirtilen GB'tan az boş alanı varsa</td></tr>
-  <tr><td>Cihaz çevrimdışı</td><td>ajan belirtilen dakikadan uzun süredir bağlanmadıysa (0 = çevrimdışı uyarısı yok; cihaz yine de çevrimdışı görünür)</td></tr>
+  <tr><td>Cihaz çevrimdışı</td><td>ajan belirtilen dakikadan uzun süredir bağlanmadıysa (0 = çevrimdışı uyarısı yok; cihaz yine de çevrimdışı görünür); sunucu başladıktan sonraki 3 dakika boyunca, ajanlar önce yeniden bağlanabilsin diye çevrimdışı uyarısı açılmaz</td></tr>
   <tr><td>Yeniden başlatma bekliyor</td><td>bir yeniden başlatma bekliyor ve bilgisayar belirtilen günden uzun süredir açıksa</td></tr>
   <tr><td>Microsoft Defender kapalı</td><td>virüsten koruma veya gerçek zamanlı koruma kapalıysa (isteğe bağlı)</td></tr>
   <tr><td>Güvenlik duvarı kapalı</td><td>bir Windows Güvenlik Duvarı profili kapalıysa (isteğe bağlı)</td></tr>
@@ -30,6 +30,7 @@
   <li><b>Alıcıları</b> her satıra bir adres olacak şekilde ekleyin ve bir uyarı çözüldüğünde de e-posta gidip gitmeyeceğini seçin.</li>
   <li><b>Test e-postası gönder</b>'e tıklayın.</li>
 </ol>
+<p>Bir uyarı e-postası gönderilemezse (örneğin e-posta sunucusu çalışmıyorken), uyarı açık olduğu ve kimse onaylamadığı sürece en fazla bir saat boyunca her 10 dakikada bir yeniden gönderilir.</p>
 
 <h2 id="channels">Slack, Microsoft Teams ve webhook'lar</h2>
 <p><b>Sohbet ve webhook'lar</b> altında en fazla 20 kanal ekleyin:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — <i>Bir Teams webhook isteği alındığında</i> kanal iş akışı ve URL'si.</li>
   <li><b>Webhook</b> — JSON POST kabul eden herhangi bir HTTPS URL'si (bilet sistemi, otomasyon). Bir gizli anahtarla her istek <code>X-RMMZit-Signature: sha256=&lt;gövdenin HMAC'i&gt;</code> taşır; böylece alıcı isteğin sunucunuzdan geldiğini doğrulayabilir.</li>
 </ul>
-<p>Her kanal için tüm uyarıları veya yalnızca kritik olanları ve çözülen uyarıların da gönderilip gönderilmeyeceğini seçin. <b>Test gönder</b> bir test iletisi gönderir. Kanal adresleri şifreli olarak saklanır.</p>
+<p>Her kanal için tüm uyarıları veya yalnızca kritik olanları ve çözülen uyarıların da gönderilip gönderilmeyeceğini seçin. Aynı anda gelen çok sayıda uyarı, en fazla 50 uyarılık iletiler halinde art arda gönderilir. <b>Test gönder</b> bir test iletisi gönderir. Kanal adresleri şifreli olarak saklanır.</p>
 
 <h2 id="metrics">Anlık değerler</h2>
 <p>Cihaz sayfası anlık CPU yükünü, belleği ve diskleri ve çalışmayan otomatik hizmetleri gösterir.</p>

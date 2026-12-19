@@ -8,7 +8,7 @@
   <tr><td>Obciążenie CPU</td><td>obciążenie pozostaje powyżej limitu przez wybraną liczbę minut</td></tr>
   <tr><td>Użycie pamięci</td><td>użycie pamięci pozostaje powyżej limitu przez wybraną liczbę minut</td></tr>
   <tr><td>Miejsce na dysku</td><td>dysk jest zapełniony bardziej niż procent lub (na dyskach większych niż dwukrotność) ma mniej wolnego miejsca niż podane GB</td></tr>
-  <tr><td>Urządzenie offline</td><td>agent nie połączył się dłużej niż podana liczba minut (0 = bez alertów offline; urządzenie nadal jest pokazywane jako offline)</td></tr>
+  <tr><td>Urządzenie offline</td><td>agent nie połączył się dłużej niż podana liczba minut (0 = bez alertów offline; urządzenie nadal jest pokazywane jako offline); przez 3 minuty po uruchomieniu serwera alerty offline nie są otwierane, aby agenci mogli najpierw ponownie się połączyć</td></tr>
   <tr><td>Oczekujący restart</td><td>restart oczekuje, a komputer działa dłużej niż podana liczba dni</td></tr>
   <tr><td>Microsoft Defender wyłączony</td><td>antywirus lub ochrona w czasie rzeczywistym jest wyłączona (opcjonalnie)</td></tr>
   <tr><td>Zapora wyłączona</td><td>profil Zapory systemu Windows jest wyłączony (opcjonalnie)</td></tr>
@@ -30,6 +30,7 @@
   <li>Dodaj <b>odbiorców</b>, jeden adres w wierszu, i wybierz, czy e-mail ma iść także po rozwiązaniu alertu.</li>
   <li>Kliknij <b>Wyślij testowy e-mail</b>.</li>
 </ol>
+<p>Jeśli e-maila z alertem nie można wysłać (na przykład gdy serwer poczty nie działa), jest on wysyłany ponownie co 10 minut przez maksymalnie godzinę, dopóki alert jest otwarty i nikt go nie potwierdził.</p>
 
 <h2 id="channels">Slack, Microsoft Teams i webhooki</h2>
 <p>W sekcji <b>Czat i webhooki</b> dodaj do 20 kanałów:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — przepływ pracy kanału <i>Po odebraniu żądania elementu webhook usługi Teams</i> i jego URL.</li>
   <li><b>Webhook</b> — dowolny URL HTTPS przyjmujący JSON POST (system zgłoszeń, automatyzacja). Z sekretem każde żądanie zawiera <code>X-RMMZit-Signature: sha256=&lt;HMAC treści&gt;</code>, więc odbiorca może sprawdzić, że pochodzi z Twojego serwera.</li>
 </ul>
-<p>Dla każdego kanału wybierz wszystkie alerty lub tylko krytyczne oraz czy wysyłać też rozwiązane. <b>Wyślij test</b> wysyła wiadomość testową. Adresy kanałów są przechowywane w postaci zaszyfrowanej.</p>
+<p>Dla każdego kanału wybierz wszystkie alerty lub tylko krytyczne oraz czy wysyłać też rozwiązane. Wiele alertów naraz jest wysyłanych jedna po drugiej w wiadomościach zawierających maksymalnie 50 alertów. <b>Wyślij test</b> wysyła wiadomość testową. Adresy kanałów są przechowywane w postaci zaszyfrowanej.</p>
 
 <h2 id="metrics">Bieżące wartości</h2>
 <p>Strona urządzenia pokazuje bieżące obciążenie CPU, pamięć i dyski oraz niedziałające usługi automatyczne.</p>

@@ -8,7 +8,7 @@
   <tr><td>Carga de CPU</td><td>la carga se mantiene por encima del límite durante los minutos elegidos</td></tr>
   <tr><td>Uso de memoria</td><td>el uso de memoria se mantiene por encima del límite durante los minutos elegidos</td></tr>
   <tr><td>Espacio en disco</td><td>un disco está más lleno que el porcentaje o (en discos de más del doble) tiene menos espacio libre que los GB indicados</td></tr>
-  <tr><td>Dispositivo sin conexión</td><td>el agente no se ha conectado durante más minutos de los indicados (0 = sin alertas de desconexión; el dispositivo sigue apareciendo sin conexión)</td></tr>
+  <tr><td>Dispositivo sin conexión</td><td>el agente no se ha conectado durante más minutos de los indicados (0 = sin alertas de desconexión; el dispositivo sigue apareciendo sin conexión; durante los 3 minutos posteriores al inicio del servidor no se abren alertas de desconexión, para que los agentes puedan reconectarse primero)</td></tr>
   <tr><td>Reinicio pendiente</td><td>hay un reinicio pendiente y el equipo lleva encendido más días de los indicados</td></tr>
   <tr><td>Microsoft Defender desactivado</td><td>el antivirus o su protección en tiempo real está desactivado (opcional)</td></tr>
   <tr><td>Cortafuegos desactivado</td><td>un perfil del Firewall de Windows está desactivado (opcional)</td></tr>
@@ -30,6 +30,7 @@
   <li>Añada los <b>destinatarios</b>, una dirección por línea, y elija si también se envía un correo cuando se resuelve una alerta.</li>
   <li>Haga clic en <b>Enviar un correo de prueba</b>.</li>
 </ol>
+<p>Si un correo de alerta no se puede enviar (por ejemplo, mientras el servidor de correo no funciona), se vuelve a enviar cada 10 minutos durante una hora como máximo, mientras la alerta siga abierta y nadie la haya confirmado.</p>
 
 <h2 id="channels">Slack, Microsoft Teams y webhooks</h2>
 <p>En <b>Chat y webhooks</b> añada hasta 20 canales:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b>: un flujo de trabajo de canal <i>Cuando se recibe una solicitud de webhook de Teams</i> y su URL.</li>
   <li><b>Webhook</b>: cualquier URL HTTPS que acepte un POST JSON (sistema de tickets, automatización). Con un secreto, cada solicitud lleva <code>X-RMMZit-Signature: sha256=&lt;HMAC del cuerpo&gt;</code>, para que el receptor compruebe que viene de su servidor.</li>
 </ul>
-<p>Para cada canal elija todas las alertas o solo las críticas, y si también se envían las resueltas. <b>Enviar prueba</b> envía un mensaje de prueba. Las direcciones de los canales se guardan cifradas.</p>
+<p>Para cada canal elija todas las alertas o solo las críticas, y si también se envían las resueltas. Muchas alertas a la vez se envían en mensajes de hasta 50, uno tras otro. <b>Enviar prueba</b> envía un mensaje de prueba. Las direcciones de los canales se guardan cifradas.</p>
 
 <h2 id="metrics">Valores actuales</h2>
 <p>La página del dispositivo muestra la carga de CPU actual, la memoria y los discos, y los servicios automáticos que no se ejecutan.</p>

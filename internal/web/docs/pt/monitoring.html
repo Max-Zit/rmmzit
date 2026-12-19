@@ -8,7 +8,7 @@
   <tr><td>Carga de CPU</td><td>a carga se mantém acima do limite durante os minutos escolhidos</td></tr>
   <tr><td>Uso de memória</td><td>o uso de memória se mantém acima do limite durante os minutos escolhidos</td></tr>
   <tr><td>Espaço em disco</td><td>um disco está mais cheio do que a percentagem ou (em discos com mais do dobro) tem menos espaço livre do que os GB indicados</td></tr>
-  <tr><td>Dispositivo offline</td><td>o agente não se liga há mais minutos do que o indicado (0 = sem alertas de offline; o dispositivo continua a aparecer como offline)</td></tr>
+  <tr><td>Dispositivo offline</td><td>o agente não se liga há mais minutos do que o indicado (0 = sem alertas de offline; o dispositivo continua a aparecer como offline); durante 3 minutos após o arranque do servidor não são abertos alertas de offline, para que os agentes possam primeiro voltar a ligar-se</td></tr>
   <tr><td>Reinício pendente</td><td>há um reinício pendente e o computador está ligado há mais dias do que o indicado</td></tr>
   <tr><td>Microsoft Defender desligado</td><td>o antivírus ou a proteção em tempo real está desligado (opcional)</td></tr>
   <tr><td>Firewall desligada</td><td>um perfil da Firewall do Windows está desligado (opcional)</td></tr>
@@ -30,6 +30,7 @@
   <li>Adicione os <b>destinatários</b>, um endereço por linha, e escolha se também é enviado um e-mail quando um alerta é resolvido.</li>
   <li>Clique em <b>Enviar um e-mail de teste</b>.</li>
 </ol>
+<p>Se um email de alerta não puder ser enviado (por exemplo, enquanto o servidor de email estiver em baixo), é enviado de novo a cada 10 minutos durante até uma hora, enquanto o alerta estiver aberto e ninguém o tiver confirmado.</p>
 
 <h2 id="channels">Slack, Microsoft Teams e webhooks</h2>
 <p>Em <b>Chat e webhooks</b> adicione até 20 canais:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — um fluxo de trabalho do canal <i>Quando é recebido um pedido de webhook do Teams</i> e o seu URL.</li>
   <li><b>Webhook</b> — qualquer URL HTTPS que aceite um POST JSON (sistema de tickets, automatização). Com um segredo, cada pedido leva <code>X-RMMZit-Signature: sha256=&lt;HMAC do corpo&gt;</code>, para que o recetor confirme que veio do seu servidor.</li>
 </ul>
-<p>Para cada canal escolha todos os alertas ou só os críticos, e se os resolvidos também são enviados. <b>Enviar teste</b> envia uma mensagem de teste. Os endereços dos canais são guardados encriptados.</p>
+<p>Para cada canal escolha todos os alertas ou só os críticos, e se os resolvidos também são enviados. Muitos alertas de uma só vez são enviados em mensagens de até 50, uma após a outra. <b>Enviar teste</b> envia uma mensagem de teste. Os endereços dos canais são guardados encriptados.</p>
 
 <h2 id="metrics">Valores atuais</h2>
 <p>A página do dispositivo mostra a carga de CPU atual, a memória e os discos, e os serviços automáticos que não estão em execução.</p>

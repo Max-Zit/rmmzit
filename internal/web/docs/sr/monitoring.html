@@ -8,7 +8,7 @@
   <tr><td>Opterećenje procesora</td><td>opterećenje ostane iznad granice izabrani broj minuta</td></tr>
   <tr><td>Zauzeće memorije</td><td>zauzeće memorije ostane iznad granice izabrani broj minuta</td></tr>
   <tr><td>Prostor na disku</td><td>je disk puniji od procenta, ili (na diskovima većim od dvostruke vrednosti) ima manje slobodnog prostora od zadatih GB</td></tr>
-  <tr><td>Uređaj van mreže</td><td>se agent nije povezao duže od zadatih minuta (0 = bez alarma za uređaje van mreže; uređaj se i dalje prikazuje kao van mreže)</td></tr>
+  <tr><td>Uređaj van mreže</td><td>se agent nije povezao duže od zadatih minuta (0 = bez alarma za uređaje van mreže; uređaj se i dalje prikazuje kao van mreže); prva 3 minuta posle pokretanja servera ne otvaraju se alarmi za uređaje van mreže, da bi agenti prvo mogli ponovo da se povežu</td></tr>
   <tr><td>Restart na čekanju</td><td>restart čeka, a računar radi duže od zadatih dana</td></tr>
   <tr><td>Microsoft Defender isključen</td><td>je antivirus ili njegova zaštita u realnom vremenu isključena (po izboru)</td></tr>
   <tr><td>Zaštitni zid isključen</td><td>je neki profil Windows zaštitnog zida isključen (po izboru)</td></tr>
@@ -30,6 +30,7 @@
   <li>Dodajte <b>primaoce</b>, jednu adresu po redu, i izaberite da li ide e-pošta i kad je upozorenje rešeno.</li>
   <li>Kliknite <b>Pošalji probnu poruku</b>.</li>
 </ol>
+<p>Ako mejl za alarm ne može da se pošalje (na primer dok mejl server ne radi), šalje se ponovo na svakih 10 minuta najduže sat vremena, dok god je alarm otvoren i niko nije potvrdio da ga je video.</p>
 
 <h2 id="channels">Slack, Microsoft Teams i webhookovi</h2>
 <p>U delu <b>Ćaskanje i webhookovi</b> dodajte do 20 kanala:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — tok posla kanala <i>When a Teams webhook request is received</i> i njegov URL.</li>
   <li><b>Webhook</b> — bilo koji HTTPS URL koji prima JSON POST (sistem za tikete, automatizacija). Sa tajnom, svaki zahtev nosi <code>X-RMMZit-Signature: sha256=&lt;HMAC tela&gt;</code>, pa primalac može da proveri da je stigao sa vašeg servera.</li>
 </ul>
-<p>Za svaki kanal birate sva upozorenja ili samo kritična i da li se šalju i rešena. <b>Pošalji probu</b> šalje probnu poruku. Adrese kanala se čuvaju šifrovano.</p>
+<p>Za svaki kanal birate sva upozorenja ili samo kritična i da li se šalju i rešena. Mnogo upozorenja odjednom šalje se u porukama od najviše 50, jedna za drugom. <b>Pošalji probu</b> šalje probnu poruku. Adrese kanala se čuvaju šifrovano.</p>
 
 <h2 id="metrics">Trenutne vrednosti</h2>
 <p>Stranica uređaja pokazuje trenutno opterećenje procesora, memoriju i diskove i automatske servise koji ne rade.</p>

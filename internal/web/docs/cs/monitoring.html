@@ -8,7 +8,7 @@
   <tr><td>Zatížení CPU</td><td>zatížení zůstane nad limitem po zvolený počet minut</td></tr>
   <tr><td>Využití paměti</td><td>využití paměti zůstane nad limitem po zvolený počet minut</td></tr>
   <tr><td>Místo na disku</td><td>je disk plnější než zadané procento, nebo (u disků větších než dvojnásobek) má méně volného místa než zadané GB</td></tr>
-  <tr><td>Zařízení offline</td><td>se agent nepřipojil déle než zadaný počet minut (0 = žádná upozornění na offline; zařízení se dál zobrazuje jako offline)</td></tr>
+  <tr><td>Zařízení offline</td><td>se agent nepřipojil déle než zadaný počet minut (0 = žádná upozornění na offline; zařízení se dál zobrazuje jako offline; 3 minuty po spuštění serveru se žádná upozornění na offline neotevírají, aby se agenti mohli nejdřív znovu připojit)</td></tr>
   <tr><td>Čekající restart</td><td>čeká restart a počítač běží déle než zadaný počet dní</td></tr>
   <tr><td>Microsoft Defender vypnutý</td><td>je antivirus nebo jeho ochrana v reálném čase vypnutá (volitelné)</td></tr>
   <tr><td>Firewall vypnutý</td><td>je některý profil brány Windows Firewall vypnutý (volitelné)</td></tr>
@@ -30,6 +30,7 @@
   <li>Přidejte <b>příjemce</b>, jednu adresu na řádek, a zvolte, zda se má e-mail poslat i při vyřešení upozornění.</li>
   <li>Klikněte na <b>Odeslat testovací e-mail</b>.</li>
 </ol>
+<p>Pokud upozornění e-mailem nelze odeslat (například když je e-mailový server mimo provoz), odesílá se znovu každých 10 minut až po dobu jedné hodiny, dokud je upozornění otevřené a nikdo ho nepotvrdil.</p>
 
 <h2 id="channels">Slack, Microsoft Teams a webhooky</h2>
 <p>V části <b>Chat a webhooky</b> přidejte až 20 kanálů:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — pracovní postup kanálu <i>Při přijetí požadavku webhooku Teams</i> a jeho URL.</li>
   <li><b>Webhook</b> — libovolná HTTPS URL, která přijímá JSON POST (ticketovací systém, automatizace). S tajemstvím nese každý požadavek <code>X-RMMZit-Signature: sha256=&lt;HMAC těla&gt;</code>, takže příjemce může ověřit, že přišel z vašeho serveru.</li>
 </ul>
-<p>Pro každý kanál zvolte všechna upozornění nebo jen kritická a zda se posílají i vyřešená. <b>Odeslat test</b> pošle testovací zprávu. Adresy kanálů se ukládají šifrovaně.</p>
+<p>Pro každý kanál zvolte všechna upozornění nebo jen kritická a zda se posílají i vyřešená. Mnoho upozornění najednou se posílá ve zprávách po nejvýše 50, jedna po druhé. <b>Odeslat test</b> pošle testovací zprávu. Adresy kanálů se ukládají šifrovaně.</p>
 
 <h2 id="metrics">Aktuální hodnoty</h2>
 <p>Stránka zařízení ukazuje aktuální zatížení CPU, paměť a disky a automatické služby, které neběží.</p>

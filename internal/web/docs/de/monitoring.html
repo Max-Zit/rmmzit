@@ -8,7 +8,7 @@
   <tr><td>CPU-Last</td><td>die Last für die gewählten Minuten über der Grenze bleibt</td></tr>
   <tr><td>Speichernutzung</td><td>die Speichernutzung für die gewählten Minuten über der Grenze bleibt</td></tr>
   <tr><td>Speicherplatz</td><td>ein Datenträger voller als der Prozentsatz ist oder (bei Datenträgern über dem Doppelten) weniger frei hat als die angegebenen GB</td></tr>
-  <tr><td>Gerät offline</td><td>der Agent sich länger als die angegebenen Minuten nicht verbunden hat (0 = keine Offline-Alarme; das Gerät wird trotzdem als offline angezeigt)</td></tr>
+  <tr><td>Gerät offline</td><td>der Agent sich länger als die angegebenen Minuten nicht verbunden hat (0 = keine Offline-Alarme; das Gerät wird trotzdem als offline angezeigt; in den ersten 3 Minuten nach dem Start des Servers werden keine Offline-Alarme geöffnet, damit sich die Agenten zuerst wieder verbinden können)</td></tr>
   <tr><td>Neustart ausstehend</td><td>ein Neustart aussteht und der Computer länger als die angegebenen Tage läuft</td></tr>
   <tr><td>Microsoft Defender aus</td><td>der Virenschutz oder sein Echtzeitschutz aus ist (optional)</td></tr>
   <tr><td>Firewall aus</td><td>ein Windows-Firewall-Profil aus ist (optional)</td></tr>
@@ -30,6 +30,7 @@
   <li>Fügen Sie die <b>Empfänger</b> hinzu, eine Adresse pro Zeile, und wählen Sie, ob auch bei behobenen Alarmen eine E-Mail geht.</li>
   <li>Klicken Sie auf <b>Test-E-Mail senden</b>.</li>
 </ol>
+<p>Kann eine Alarm-E-Mail nicht gesendet werden (zum Beispiel, während der E-Mail-Server ausgefallen ist), wird sie bis zu einer Stunde lang alle 10 Minuten erneut gesendet, solange der Alarm offen ist und niemand ihn bestätigt hat.</p>
 
 <h2 id="channels">Slack, Microsoft Teams und Webhooks</h2>
 <p>Unter <b>Chat und Webhooks</b> fügen Sie bis zu 20 Kanäle hinzu:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — ein Kanal-Workflow <i>Bei Empfang einer Teams-Webhookanforderung</i> und dessen URL.</li>
   <li><b>Webhook</b> — jede HTTPS-URL, die einen JSON-POST annimmt (Ticketsystem, Automatisierung). Mit einem Geheimnis trägt jede Anfrage <code>X-RMMZit-Signature: sha256=&lt;HMAC des Inhalts&gt;</code>, sodass der Empfänger prüfen kann, dass sie von Ihrem Server kommt.</li>
 </ul>
-<p>Wählen Sie für jeden Kanal alle Alarme oder nur kritische und ob behobene Alarme ebenfalls gesendet werden. <b>Test senden</b> sendet eine Testnachricht. Kanaladressen werden verschlüsselt gespeichert.</p>
+<p>Wählen Sie für jeden Kanal alle Alarme oder nur kritische und ob behobene Alarme ebenfalls gesendet werden. Viele Alarme auf einmal werden in Nachrichten mit bis zu 50 Alarmen nacheinander gesendet. <b>Test senden</b> sendet eine Testnachricht. Kanaladressen werden verschlüsselt gespeichert.</p>
 
 <h2 id="metrics">Aktuelle Werte</h2>
 <p>Die Geräteseite zeigt die aktuelle CPU-Last, Arbeitsspeicher und Datenträger sowie die automatischen Dienste, die nicht laufen.</p>

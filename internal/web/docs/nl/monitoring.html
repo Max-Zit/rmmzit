@@ -8,7 +8,7 @@
   <tr><td>CPU-belasting</td><td>de belasting de gekozen minuten boven de grens blijft</td></tr>
   <tr><td>Geheugengebruik</td><td>het geheugengebruik de gekozen minuten boven de grens blijft</td></tr>
   <tr><td>Schijfruimte</td><td>een schijf voller is dan het percentage, of (bij schijven groter dan het dubbele) minder vrij heeft dan de opgegeven GB</td></tr>
-  <tr><td>Apparaat offline</td><td>de agent langer dan de opgegeven minuten geen verbinding heeft gemaakt (0 = geen offline-waarschuwingen; het apparaat wordt nog wel als offline getoond)</td></tr>
+  <tr><td>Apparaat offline</td><td>de agent langer dan de opgegeven minuten geen verbinding heeft gemaakt (0 = geen offline-waarschuwingen; het apparaat wordt nog wel als offline getoond); de eerste 3 minuten na het starten van de server worden geen offline-waarschuwingen geopend, zodat de agents eerst opnieuw verbinding kunnen maken</td></tr>
   <tr><td>Herstart gepland</td><td>een herstart gepland staat en de computer langer aan staat dan de opgegeven dagen</td></tr>
   <tr><td>Microsoft Defender uit</td><td>het antivirus of de realtimebeveiliging uit staat (optioneel)</td></tr>
   <tr><td>Firewall uit</td><td>een Windows Firewall-profiel uit staat (optioneel)</td></tr>
@@ -30,6 +30,7 @@
   <li>Voeg de <b>ontvangers</b> toe, één adres per regel, en kies of er ook een e-mail gaat als een waarschuwing is opgelost.</li>
   <li>Klik op <b>Testmail verzenden</b>.</li>
 </ol>
+<p>Kan een waarschuwingsmail niet worden verzonden (bijvoorbeeld terwijl de mailserver plat ligt), dan wordt hij tot een uur lang elke 10 minuten opnieuw verzonden, zolang de waarschuwing open is en niemand haar heeft bevestigd.</p>
 
 <h2 id="channels">Slack, Microsoft Teams en webhooks</h2>
 <p>Voeg onder <b>Chat en webhooks</b> tot 20 kanalen toe:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — een kanaalwerkstroom <i>Wanneer een Teams-webhookaanvraag wordt ontvangen</i> en de URL daarvan.</li>
   <li><b>Webhook</b> — elke HTTPS-URL die een JSON-POST accepteert (ticketsysteem, automatisering). Met een geheim bevat elk verzoek <code>X-RMMZit-Signature: sha256=&lt;HMAC van de inhoud&gt;</code>, zodat de ontvanger kan controleren dat het van uw server komt.</li>
 </ul>
-<p>Kies per kanaal alle waarschuwingen of alleen kritieke, en of opgeloste waarschuwingen ook worden verzonden. <b>Test verzenden</b> verstuurt een testbericht. Kanaaladressen worden versleuteld opgeslagen.</p>
+<p>Kies per kanaal alle waarschuwingen of alleen kritieke, en of opgeloste waarschuwingen ook worden verzonden. Veel waarschuwingen tegelijk worden na elkaar verzonden in berichten van maximaal 50. <b>Test verzenden</b> verstuurt een testbericht. Kanaaladressen worden versleuteld opgeslagen.</p>
 
 <h2 id="metrics">Actuele waarden</h2>
 <p>De apparaatpagina toont de huidige CPU-belasting, het geheugen en de schijven, en de automatische services die niet draaien.</p>
