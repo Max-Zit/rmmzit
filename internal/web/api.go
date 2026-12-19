@@ -70,6 +70,14 @@ func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, 
 	secret, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	secret = strings.TrimSpace(secret)
 	u, tok, err := s.store.TokenUser(r.Context(), secret)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		// The database could not check the token: not a wrong token, so
+		// not counted toward the address block.
+		s.log.Error("API: cannot check the token", "err", err)
+		w.Header().Set("Retry-After", "30")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the server cannot check the token right now"})
+		return nil, nil, false
+	}
 	if err != nil && s.trustedAPIClient(r) {
 		// Not counted toward the address block (apiclients.go), but
 		// held back by a small rate limit of its own.

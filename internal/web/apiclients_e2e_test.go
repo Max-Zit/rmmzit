@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/store"
+	"github.com/max-zit/rmmzit/internal/web"
 )
 
 // apiFrom calls the API from ip with token and extra headers.
@@ -240,5 +241,44 @@ func TestTrustedAPIClients(t *testing.T) {
 	}
 	if w := apiFrom(e, "10.0.0.5", "czt_wrong", "/api/v1/devices"); w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("trusted proxy without a client treated as trusted client: %d %q", w.Code, w.Header().Get("WWW-Authenticate"))
+	}
+}
+
+// A token the database cannot check answers 503 and does not count toward
+// the address block, from a trusted API client or anybody else.
+func TestAPITokenDatabaseError(t *testing.T) {
+	e := newEnv(t)
+	admin, sec := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	r := e.newToken(admin, sec, "name", "tool", "role", "readonly", "days", "30")
+	tok := tokenRE.FindString(r.body)
+	if tok == "" {
+		t.Fatalf("token: %d", r.code)
+	}
+	x := web.DefaultSecurity
+	x.TrustedAPIClients = []string{"10.0.0.7"}
+	if err := e.st.SetSetting(ctx, "security", x); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE api_tokens RENAME TO x_api_tokens`)
+	for i := range 25 {
+		for _, ip := range []string{"192.168.1.20", "10.0.0.7"} {
+			w := apiFrom(e, ip, tok, "/api/v1/me")
+			if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "the server cannot check the token right now") {
+				t.Fatalf("call %d from %s with the database failing: %d %s", i, ip, w.Code, w.Body.String())
+			}
+		}
+	}
+	exec(`ALTER TABLE x_api_tokens RENAME TO api_tokens`)
+	for _, ip := range []string{"192.168.1.20", "10.0.0.7"} {
+		if w := apiFrom(e, ip, tok, "/api/v1/me"); w.Code != http.StatusOK {
+			t.Fatalf("valid token from %s after the database is back: %d %s", ip, w.Code, w.Body.String())
+		}
 	}
 }

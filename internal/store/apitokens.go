@@ -111,6 +111,9 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 		return nil, nil, notFound(err)
 	}
 	u, err := s.UserByID(ctx, t.UserID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, nil, err // the database, not the token
+	}
 	if err != nil || u.Disabled {
 		return nil, nil, ErrNotFound
 	}
