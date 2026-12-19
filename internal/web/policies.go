@@ -482,8 +482,6 @@ func (s *Server) RunPolicyAutomations(ctx context.Context) {
 		return
 	}
 	now := s.now().Local()
-	minute := now.Hour()*60 + now.Minute()
-	slot := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), 0, 0, now.Location())
 	type run struct {
 		policy  *store.Policy
 		auto    Automation
@@ -497,7 +495,7 @@ func (s *Server) RunPolicyAutomations(ctx context.Context) {
 			continue
 		}
 		for i, a := range au.Runs {
-			if a.Minute > minute || minute-a.Minute > 10 || !containsInt(a.Days, int(now.Weekday())) {
+			if _, ok := slotDue(a.Minute, now); !ok || !containsInt(a.Days, int(now.Weekday())) {
 				continue
 			}
 			k := strconv.FormatInt(l.Policy.ID, 10) + ":" + strconv.Itoa(i)
@@ -508,7 +506,7 @@ func (s *Server) RunPolicyAutomations(ctx context.Context) {
 		}
 	}
 	for k, r := range runs {
-		due := slot.Add(-time.Duration(minute-r.auto.Minute) * time.Minute)
+		due, _ := slotDue(r.auto.Minute, now)
 		if ok, err := s.store.MarkOnce(ctx, "automation:"+k+":"+strconv.FormatInt(r.auto.ScriptID, 10), due); err != nil || !ok {
 			continue
 		}
