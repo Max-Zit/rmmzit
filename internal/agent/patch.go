@@ -101,6 +101,8 @@ func (a *Agent) scanDue() bool {
 var (
 	PatchScan    = patchScan
 	PatchInstall = patchInstall
+	// restartAfterUpdates is scheduleRestart (tests replace it).
+	restartAfterUpdates = scheduleRestart
 )
 
 var errPatchBusy = errors.New("the agent is already scanning or installing updates; try again when it has finished")
@@ -169,11 +171,17 @@ func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
 		if ctx.Err() != nil && a.runCtx.Err() == nil {
 			run.Error = errStoppedByConsole.Error()
 		}
-	} else {
+	}
+	// A partial failure (Linux: the package manager ended with an error)
+	// still reports what was done and whether a restart is needed.
+	if res != nil {
 		run.Result, run.RebootRequired, run.Results = res.Result, res.RebootRequired, res.Results
+		if res.Note != "" {
+			a.Log.Warn(res.Note)
+		}
 	}
 	if run.RebootRequired && in.Reboot {
-		if err := scheduleRestart(5*time.Minute, "Windows updates were installed. The computer restarts in 5 minutes; save your work."); err != nil {
+		if err := restartAfterUpdates(5*time.Minute, "Windows updates were installed. The computer restarts in 5 minutes; save your work."); err != nil {
 			a.Log.Warn("cannot schedule the restart after updates", "err", err)
 		} else {
 			run.Rebooting = true
@@ -275,6 +283,7 @@ type PatchInstallResult struct {
 	Result         int                 `json:"result"`
 	RebootRequired bool                `json:"reboot"`
 	Results        []proto.PatchResult `json:"results"`
+	Note           string              `json:"-"` // written to the agent log
 }
 
 var errStoppedByConsole = errors.New("stopped from the console")
