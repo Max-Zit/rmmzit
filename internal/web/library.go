@@ -530,13 +530,11 @@ func (s *Server) RunSchedules(ctx context.Context) {
 		return
 	}
 	now := s.now().Local()
-	minute := now.Hour()*60 + now.Minute()
-	slot := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), 0, 0, now.Location())
 	for _, sc := range list {
-		if !sc.Enabled || sc.Minute > minute || minute-sc.Minute > 10 || !containsInt(sc.Days, int(now.Weekday())) {
+		due, ok := slotDue(sc.Minute, now)
+		if !sc.Enabled || !ok || !containsInt(sc.Days, int(now.Weekday())) {
 			continue
 		}
-		due := slot.Add(-time.Duration(minute-sc.Minute) * time.Minute)
 		if sc.LastFired != nil && !sc.LastFired.Before(due) {
 			continue
 		}

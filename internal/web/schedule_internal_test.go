@@ -1,8 +1,10 @@
 package web
 
 import (
+	"slices"
 	"testing"
 	"time"
+	_ "time/tzdata" // Europe/Belgrade on every test machine
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -86,5 +88,244 @@ func TestWingetSkips(t *testing.T) {
 	}
 	if !wingetCannotUpdate(int(int32(-1978335189))) || !wingetCannotUpdate(0x8A15008E) || wingetCannotUpdate(1) {
 		t.Fatal("winget codes")
+	}
+}
+
+// belgrade is a zone with DST: 2026-03-29 02:00 → 03:00 and 2026-10-25
+// 03:00 → 02:00.
+func belgrade(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation("Europe/Belgrade")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+// onceRuns walks from start minute by minute for days and returns the
+// times due reports a slot whose once key (only ever growing, like
+// MarkOnce) is new.
+func onceRuns(start time.Time, days int, due func(now time.Time) (time.Time, bool)) []string {
+	var runs []string
+	var mark time.Time
+	end := start.Add(time.Duration(days) * 24 * time.Hour)
+	for u := start; u.Before(end); u = u.Add(time.Minute) {
+		key, ok := due(u)
+		if !ok || !mark.Before(key) {
+			continue
+		}
+		mark = key
+		runs = append(runs, u.Format("Mon 01-02 15:04 MST"))
+	}
+	return runs
+}
+
+func TestWallClockDST(t *testing.T) {
+	loc := belgrade(t)
+	for _, c := range []struct {
+		day    time.Time
+		minute int
+		want   time.Time
+	}{
+		{time.Date(2026, 12, 19, 0, 0, 0, 0, loc), 22 * 60, time.Date(2026, 12, 19, 21, 0, 0, 0, time.UTC)},
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 2*60 + 30, time.Date(2026, 3, 29, 1, 0, 0, 0, time.UTC)},    // skipped: 03:00 CEST
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 2 * 60, time.Date(2026, 3, 29, 1, 0, 0, 0, time.UTC)},       // skipped: 03:00 CEST
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 4 * 60, time.Date(2026, 3, 29, 2, 0, 0, 0, time.UTC)},       // 04:00 CEST
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 2*60 + 30, time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC)}, // repeated: the first (CEST)
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 4 * 60, time.Date(2026, 10, 25, 3, 0, 0, 0, time.UTC)},     // 04:00 CET
+	} {
+		if got := wallClock(c.day, c.minute); !got.Equal(c.want) {
+			t.Errorf("%s %02d:%02d: %s, want %s", c.day.Format("2006-01-02"), c.minute/60, c.minute%60, got, c.want.In(loc))
+		}
+	}
+}
+
+// A maintenance window runs what it starts once per window start: a window
+// past midnight does not run again after midnight, a daily 22:00 window
+// runs at 22:00 every day, also on the DST days.
+func TestMaintenanceWindowOnce(t *testing.T) {
+	loc := belgrade(t)
+	all := []int{0, 1, 2, 3, 4, 5, 6}
+	in := func(m *MaintenancePolicy) func(time.Time) (time.Time, bool) {
+		return func(now time.Time) (time.Time, bool) { return scheduleDay(nil, 0, true, m, now.In(loc)) }
+	}
+	for _, c := range []struct {
+		name  string
+		w     MaintWindow
+		start time.Time
+		days  int
+		want  []string
+	}{
+		{"weekly Sat 22:00 4 h", MaintWindow{Days: []int{6}, Start: 22 * 60, Hours: 4}, time.Date(2026, 12, 19, 0, 0, 0, 0, loc), 8,
+			[]string{"Sat 12-19 22:00 CET", "Sat 12-26 22:00 CET"}},
+		{"daily 22:00 4 h", MaintWindow{Days: all, Start: 22 * 60, Hours: 4}, time.Date(2026, 12, 19, 12, 0, 0, 0, loc), 3,
+			[]string{"Sat 12-19 22:00 CET", "Sun 12-20 22:00 CET", "Mon 12-21 22:00 CET"}},
+		{"daily 22:00 over the spring change", MaintWindow{Days: all, Start: 22 * 60, Hours: 8}, time.Date(2026, 3, 28, 12, 0, 0, 0, loc), 2,
+			[]string{"Sat 03-28 22:00 CET", "Sun 03-29 22:00 CEST"}},
+		{"daily 22:00 over the autumn change", MaintWindow{Days: all, Start: 22 * 60, Hours: 8}, time.Date(2026, 10, 24, 12, 0, 0, 0, loc), 2,
+			[]string{"Sat 10-24 22:00 CEST", "Sun 10-25 22:00 CET"}},
+		{"04:00 on the spring change", MaintWindow{Days: []int{0}, Start: 4 * 60, Hours: 1}, time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 1,
+			[]string{"Sun 03-29 04:00 CEST"}},
+		{"04:00 on the autumn change", MaintWindow{Days: []int{0}, Start: 4 * 60, Hours: 1}, time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 1,
+			[]string{"Sun 10-25 04:00 CET"}},
+		{"02:30 in the spring gap", MaintWindow{Days: []int{0}, Start: 2*60 + 30, Hours: 2}, time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 1,
+			[]string{"Sun 03-29 03:00 CEST"}},
+		{"02:30 in the repeated autumn hour", MaintWindow{Days: []int{0}, Start: 2*60 + 30, Hours: 2}, time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 1,
+			[]string{"Sun 10-25 02:30 CEST"}},
+	} {
+		m := &MaintenancePolicy{Windows: []MaintWindow{c.w}}
+		if got := onceRuns(c.start, c.days, in(m)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: runs %v, want %v", c.name, got, c.want)
+		}
+	}
+	// The window stays active for its whole span (restarts and quiet mode).
+	m := &MaintenancePolicy{Windows: []MaintWindow{{Days: []int{6}, Start: 22 * 60, Hours: 4}}}
+	sat := time.Date(2026, 12, 19, 22, 0, 0, 0, loc)
+	if !m.active(sat) || !m.active(sat.Add(3*time.Hour+59*time.Minute)) || m.active(sat.Add(4*time.Hour)) || m.active(sat.Add(-time.Minute)) {
+		t.Fatal("window span")
+	}
+}
+
+// Days and hour: once a day; an hour the spring change skips runs right
+// after the gap, the repeated autumn hour runs once.
+func TestScheduleHourDST(t *testing.T) {
+	loc := belgrade(t)
+	at := func(hour int) func(time.Time) (time.Time, bool) {
+		return func(now time.Time) (time.Time, bool) { return scheduleDay([]int{0}, hour, false, nil, now.In(loc)) }
+	}
+	for _, c := range []struct {
+		start time.Time
+		hour  int
+		want  []string
+	}{
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 2, []string{"Sun 03-29 03:00 CEST"}},
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 3, []string{"Sun 03-29 03:00 CEST"}},
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 2, []string{"Sun 10-25 02:00 CEST"}},
+		{time.Date(2026, 12, 20, 0, 0, 0, 0, loc), 2, []string{"Sun 12-20 02:00 CET"}},
+	} {
+		if got := onceRuns(c.start, 1, at(c.hour)); !slices.Equal(got, c.want) {
+			t.Errorf("%s hour %d: runs %v, want %v", c.start.Format("2006-01-02"), c.hour, got, c.want)
+		}
+	}
+	// Due for the whole hour after the gap (a busy device tries again).
+	gap := time.Date(2026, 3, 29, 3, 59, 0, 0, loc)
+	if !scheduleDue([]int{0}, 2, false, nil, gap) || scheduleDue([]int{0}, 2, false, nil, gap.Add(time.Minute)) {
+		t.Fatal("the hour after the gap")
+	}
+}
+
+// Script schedules and automations: a time the spring change skips runs
+// right after the gap, the repeated autumn time once, up to 10 minutes late.
+func TestSlotDueDST(t *testing.T) {
+	loc := belgrade(t)
+	slot := func(minute int) func(time.Time) (time.Time, bool) {
+		return func(now time.Time) (time.Time, bool) { return slotDue(minute, now.In(loc)) }
+	}
+	for _, c := range []struct {
+		start  time.Time
+		minute int
+		want   []string
+	}{
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 2*60 + 30, []string{"Sun 03-29 03:00 CEST"}},
+		{time.Date(2026, 3, 29, 0, 0, 0, 0, loc), 2*60 + 55, []string{"Sun 03-29 03:00 CEST"}},
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 2*60 + 30, []string{"Sun 10-25 02:30 CEST"}},
+		{time.Date(2026, 10, 25, 0, 0, 0, 0, loc), 2*60 + 55, []string{"Sun 10-25 02:55 CEST"}},
+		{time.Date(2026, 12, 20, 0, 0, 0, 0, loc), 2*60 + 30, []string{"Sun 12-20 02:30 CET"}},
+	} {
+		if got := onceRuns(c.start, 1, slot(c.minute)); !slices.Equal(got, c.want) {
+			t.Errorf("%s %02d:%02d: runs %v, want %v", c.start.Format("2006-01-02"), c.minute/60, c.minute%60, got, c.want)
+		}
+	}
+	// Up to 10 minutes late (the monitor loop may be late), not 11.
+	at := time.Date(2026, 12, 20, 2, 30, 0, 0, loc)
+	if _, ok := slotDue(150, at.Add(10*time.Minute+59*time.Second)); !ok {
+		t.Fatal("10 minutes late")
+	}
+	if _, ok := slotDue(150, at.Add(11*time.Minute)); ok {
+		t.Fatal("11 minutes late")
+	}
+	if _, ok := slotDue(150, at.Add(-time.Second)); ok {
+		t.Fatal("early")
+	}
+}
+
+// A ring of 7 days with weekly runs installs on the next run, also in the
+// week of a DST change (167 hours) and when this run is a few seconds
+// earlier than the last one.
+func TestUpdateRingDST(t *testing.T) {
+	loc := belgrade(t)
+	first := time.Date(2026, 3, 23, 3, 0, 5, 0, loc)
+	if ringWaits(first, 7, time.Date(2026, 3, 30, 3, 0, 2, 0, loc)) {
+		t.Fatal("the spring week: the update waits another week")
+	}
+	if ringWaits(first.Add(-time.Hour), 7, time.Date(2026, 3, 30, 3, 0, 2, 0, loc)) {
+		t.Fatal("exactly 7 days")
+	}
+	if !ringWaits(first, 7, time.Date(2026, 3, 29, 3, 0, 5, 0, loc)) {
+		t.Fatal("6 days: still waits")
+	}
+	if ringWaits(time.Date(2026, 10, 19, 3, 0, 5, 0, loc), 7, time.Date(2026, 10, 26, 3, 0, 0, 0, loc)) {
+		t.Fatal("the autumn week")
+	}
+	// First seen late in the hour of the run (in UTC, as stored), the next
+	// run early in it.
+	if ringWaits(time.Date(2026, 3, 23, 3, 59, 0, 0, loc).UTC(), 7, time.Date(2026, 3, 30, 3, 0, 30, 0, loc)) {
+		t.Fatal("late in the hour")
+	}
+	if !ringWaits(first, 1, first.Add(22*time.Hour)) || ringWaits(first, 1, first.Add(23*time.Hour)) {
+		t.Fatal("a ring of one day")
+	}
+}
+
+// A restart at the deadline: once on the deadline day, then once a day
+// while the device still needs it and is connected; only connected; a
+// restart since the deadline waits for the new scan; in the window, once
+// per window start.
+func TestRestartDue(t *testing.T) {
+	loc := belgrade(t)
+	deadline := time.Date(2026, 12, 14, 14, 0, 0, 0, loc) // a Monday
+	connected := true
+	var boot *time.Time
+	var scanned time.Time
+	var mw *MaintenancePolicy
+	due := func(now time.Time) (time.Time, bool) {
+		return restartDue(deadline, mw, boot, scanned, connected, now.In(loc))
+	}
+	start := time.Date(2026, 12, 14, 0, 0, 0, 0, loc)
+	if got, want := onceRuns(start, 3, due), []string{"Mon 12-14 14:00 CET", "Tue 12-15 00:00 CET", "Wed 12-16 00:00 CET"}; !slices.Equal(got, want) {
+		t.Fatalf("connected: %v, want %v", got, want)
+	}
+	// Offline at the deadline and the next morning: as soon as it connects.
+	var runs []string
+	var mark time.Time
+	for u := start; u.Before(start.Add(2 * 24 * time.Hour)); u = u.Add(time.Minute) {
+		connected = u.After(time.Date(2026, 12, 15, 9, 30, 0, 0, loc))
+		if key, ok := due(u); ok && mark.Before(key) {
+			mark = key
+			runs = append(runs, u.Format("Mon 15:04"))
+		}
+	}
+	if want := []string{"Tue 09:31"}; !slices.Equal(runs, want) {
+		t.Fatalf("offline: %v, want %v", runs, want)
+	}
+	connected = true
+	// Restarted after the deadline: wait for the scan after the restart.
+	b := deadline.Add(10 * time.Minute)
+	boot, scanned = &b, deadline.Add(-time.Hour)
+	if _, ok := due(time.Date(2026, 12, 15, 10, 0, 0, 0, loc)); ok {
+		t.Fatal("restarted, report from before the restart")
+	}
+	scanned = b.Add(5 * time.Minute)
+	if key, ok := due(time.Date(2026, 12, 15, 10, 0, 0, 0, loc)); !ok || !key.Equal(time.Date(2026, 12, 15, 0, 0, 0, 0, loc)) {
+		t.Fatal("the scan after the restart still needs one: once the next day")
+	}
+	boot, scanned = nil, time.Time{}
+	if _, ok := due(deadline.Add(-time.Minute)); ok {
+		t.Fatal("before the deadline")
+	}
+	// With a Saturday 22:00 window of 4 hours: once per window.
+	mw = &MaintenancePolicy{Windows: []MaintWindow{{Days: []int{6}, Start: 22 * 60, Hours: 4}}}
+	if got, want := onceRuns(start, 14, due), []string{"Sat 12-19 22:00 CET", "Sat 12-26 22:00 CET"}; !slices.Equal(got, want) {
+		t.Fatalf("window: %v, want %v", got, want)
 	}
 }

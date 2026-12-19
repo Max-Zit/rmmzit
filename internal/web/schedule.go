@@ -48,10 +48,20 @@ func (w MaintWindow) Time() string { return fmt.Sprintf("%02d:%02d", w.Start/60,
 
 // active reports whether now is inside one of the windows.
 func (m *MaintenancePolicy) active(now time.Time) bool {
+	_, ok := m.windowStart(now)
+	return ok
+}
+
+// windowStart returns when the window now is inside started (the latest
+// start if windows overlap): what runs once per window keys on it, so a
+// window past midnight does not run again on the next day.
+func (m *MaintenancePolicy) windowStart(now time.Time) (time.Time, bool) {
 	if m == nil {
-		return false
+		return time.Time{}, false
 	}
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	day := midnight(now)
+	var start time.Time
+	found := false
 	for _, w := range m.Windows {
 		// A window can start today or on an earlier day and still run.
 		for back := 0; back <= 1; back++ {
@@ -59,13 +69,42 @@ func (m *MaintenancePolicy) active(now time.Time) bool {
 			if !containsInt(w.Days, int(d.Weekday())) {
 				continue
 			}
-			start := d.Add(time.Duration(w.Start) * time.Minute)
-			if !now.Before(start) && now.Before(start.Add(time.Duration(w.Hours)*time.Hour)) {
-				return true
+			st := wallClock(d, w.Start)
+			if !now.Before(st) && now.Before(st.Add(time.Duration(w.Hours)*time.Hour)) && (!found || st.After(start)) {
+				start, found = st, true
 			}
 		}
 	}
-	return false
+	return start, found
+}
+
+// midnight is the start of t's day.
+func midnight(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}
+
+// wallClock is the time minute (of the day) on day's date in day's
+// location. A time the spring DST change skips is the first instant after
+// the gap; a time the autumn change repeats is its first occurrence.
+func wallClock(day time.Time, minute int) time.Time {
+	h, m := minute/60, minute%60
+	t := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, day.Location())
+	if e := t.Add(-time.Hour); e.Day() == t.Day() && e.Hour() == h && e.Minute() == m {
+		return e // the repeated hour: the first one
+	}
+	if t.Hour() == h && t.Minute() == m {
+		return t
+	}
+	// Skipped: the change is at the start (or the end) of t's zone period.
+	start, end := t.ZoneBounds()
+	if t.Day() != day.Day() || t.Hour()*60+t.Minute() > minute {
+		if !start.IsZero() {
+			return start
+		}
+	} else if !end.IsZero() {
+		return end
+	}
+	return t
 }
 
 func (m *MaintenancePolicy) validate() error {
@@ -93,10 +132,39 @@ func (a *AppUpdatePolicy) validate() error {
 // scheduleDue reports whether an installation set for days and hour, or for
 // the maintenance window, is due now.
 func scheduleDue(days []int, hour int, inWindow bool, mw *MaintenancePolicy, now time.Time) bool {
+	_, ok := scheduleDay(days, hour, inWindow, mw, now)
+	return ok
+}
+
+// scheduleDay reports whether an installation set for days and hour, or for
+// the maintenance window, is due now, and the day its time slot started on
+// (the once-a-day key): for a window past midnight the day it started.
+func scheduleDay(days []int, hour int, inWindow bool, mw *MaintenancePolicy, now time.Time) (time.Time, bool) {
 	if inWindow {
-		return mw.active(now)
+		start, ok := mw.windowStart(now)
+		return midnight(start), ok
 	}
-	return containsInt(days, int(now.Weekday())) && now.Hour() == hour
+	if !containsInt(days, int(now.Weekday())) {
+		return time.Time{}, false
+	}
+	day := midnight(now)
+	if now.Hour() == hour {
+		return day, true
+	}
+	// An hour the spring DST change skips runs in the hour after the gap.
+	if st := wallClock(day, hour*60); st.Hour() != hour && st.Day() == day.Day() && !now.Before(st) && now.Before(st.Add(time.Hour)) {
+		return day, true
+	}
+	return time.Time{}, false
+}
+
+// slotDue reports whether a daily time slot at minute (of the day) is due
+// now, up to 10 minutes late, and its start (the once key). A time the
+// spring DST change skips is due right after the gap; the repeated autumn
+// hour is due once, in its first pass.
+func slotDue(minute int, now time.Time) (time.Time, bool) {
+	due := wallClock(midnight(now), minute)
+	return due, due.Day() == now.Day() && !now.Before(due) && now.Sub(due) < 11*time.Minute
 }
 
 func (pr *policyResolver) appUpdates(deviceID int64) (*AppUpdatePolicy, *policyLevel) {
@@ -117,10 +185,16 @@ func isWindowsOS(os string) bool { return os == "" || strings.Contains(os, "Wind
 
 // ---- update rings
 
+// ringSlack is how much earlier than its exact delay an update ring lets an
+// item through: a scheduled run anywhere in its hour, or a few seconds
+// earlier than the last one, must not wait a whole cycle.
+const ringSlack = time.Hour
+
 // waits reports whether a new item first seen at first still waits for the
-// ring's delay.
+// ring's delay. The days are calendar days in now's zone (a week with a DST
+// change has 167 or 169 hours).
 func ringWaits(first time.Time, delayDays int, now time.Time) bool {
-	return delayDays > 0 && !first.IsZero() && now.Sub(first) < time.Duration(delayDays)*24*time.Hour
+	return delayDays > 0 && !first.IsZero() && now.Before(first.In(now.Location()).AddDate(0, 0, delayDays).Add(-ringSlack))
 }
 
 // windowsUpdatesSeen records the updates of a report and returns when each
@@ -142,14 +216,14 @@ func (s *Server) windowsUpdatesSeen(ctx context.Context, deviceID int64, r *prot
 // ---- program updates
 
 // RunAppUpdates starts the program updates of policies that are due (monitor
-// loop, every minute), once a day per device.
+// loop, every minute), once a day per device (a window past midnight counts
+// for the day it started).
 func (s *Server) RunAppUpdates(ctx context.Context) {
 	pr, err := s.cachedPolicies(ctx)
 	if err != nil {
 		return
 	}
 	now := s.now().Local()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	choco := s.softwareSettings(ctx).Chocolatey
 	for id, sc := range pr.scopes {
 		a, l := pr.appUpdates(id)
@@ -157,10 +231,11 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 			continue
 		}
 		mw, _ := pr.maintenance(id)
-		if !scheduleDue(a.Days, a.Hour, a.InWindow, mw, now) {
+		day, due := scheduleDay(a.Days, a.Hour, a.InWindow, mw, now)
+		if !due {
 			continue
 		}
-		if ok, err := s.store.MarkOnce(ctx, "apps:"+strconv.FormatInt(id, 10), today); err != nil || !ok {
+		if ok, err := s.store.MarkOnce(ctx, "apps:"+strconv.FormatInt(id, 10), day); err != nil || !ok {
 			continue
 		}
 		d := &store.Device{ID: id, Hostname: sc.Hostname}
@@ -382,13 +457,12 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				s.log.Debug("restart notice", "device", dp.ID, "err", err)
 			}
 		}
-		if now.Before(req.Deadline) {
+		mw, _ := pr.maintenance(dp.ID)
+		key, due := restartDue(req.Deadline, mw, dp.BootTime, dp.Report.ScannedAt, s.Connected(dp.ID), now.Local())
+		if !due {
 			continue
 		}
-		if mw, _ := pr.maintenance(dp.ID); mw != nil && len(mw.Windows) > 0 && !mw.active(now.Local()) {
-			continue
-		}
-		if ok, err := s.store.MarkOnce(ctx, "restart:"+strconv.FormatInt(dp.ID, 10), req.Deadline); err != nil || !ok {
+		if ok, err := s.store.MarkOnce(ctx, "restart:"+strconv.FormatInt(dp.ID, 10), key); err != nil || !ok {
 			continue
 		}
 		p := proto.Power{Action: "restart", Delay: 600, Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
@@ -396,6 +470,34 @@ func (s *Server) RunRestarts(ctx context.Context) {
 			s.log.Warn("restart deadline", "device", dp.ID, "err", err)
 		}
 	}
+}
+
+// restartDue reports whether a device that still needs a restart is
+// restarted now, and the once key of that restart: the deadline on its own
+// day, then once on each later day (the day its window started) while the
+// device still needs it. The restart task lives a day, so it is queued only
+// while the agent is connected; and a restart since the deadline whose new
+// scan has not come yet waits for that scan (the agent scans again after a
+// restart).
+func restartDue(deadline time.Time, mw *MaintenancePolicy, boot *time.Time, scanned time.Time, connected bool, now time.Time) (time.Time, bool) {
+	if now.Before(deadline) {
+		return time.Time{}, false
+	}
+	slot := now
+	if mw != nil && len(mw.Windows) > 0 {
+		start, ok := mw.windowStart(now)
+		if !ok {
+			return time.Time{}, false
+		}
+		slot = start
+	}
+	if !connected || (boot != nil && boot.After(deadline) && boot.After(scanned)) {
+		return time.Time{}, false
+	}
+	if day := midnight(slot); day.After(deadline) {
+		return day, true
+	}
+	return deadline, true
 }
 
 // unknownVersion reports whether winget does not know the installed version

@@ -297,21 +297,25 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		s.log.Warn("patch schedule: cannot load devices", "err", err)
 		return
 	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	for _, dp := range list {
 		// The device's policy, or the built-in settings (off).
 		p, _ := pr.updates(dp.ID, def)
 		mw, _ := pr.maintenance(dp.ID)
-		if p.Mode == PatchAutoOff || !scheduleDue(p.Days, p.Hour, p.InWindow, mw, now) {
+		if p.Mode == PatchAutoOff {
+			continue
+		}
+		// Once a day; a window past midnight counts for the day it started.
+		day, due := scheduleDay(p.Days, p.Hour, p.InWindow, mw, now)
+		if !due {
 			continue
 		}
 		rep := dp.Report
 		if rep == nil || rep.State != proto.PatchIdle || !s.Connected(dp.ID) ||
-			(dp.AutoInstallOn != nil && dp.AutoInstallOn.Format("2006-01-02") == today.Format("2006-01-02")) {
+			(dp.AutoInstallOn != nil && dp.AutoInstallOn.Format("2006-01-02") == day.Format("2006-01-02")) {
 			continue
 		}
 		ids := p.pick(rep, s.windowsUpdatesSeen(ctx, dp.ID, rep), s.now())
-		if err := s.store.MarkAutoInstall(ctx, dp.ID, today); err != nil {
+		if err := s.store.MarkAutoInstall(ctx, dp.ID, day); err != nil {
 			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 			continue
 		}
