@@ -154,6 +154,12 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 	if err := send(ctx, c.ws, proto.TypeCommand, sc); err != nil {
 		return ErrOffline
 	}
+	return s.await(ctx, c, issuer, cmd, ch, out, timeout)
+}
+
+// await waits on ch for the result of cmd, sent on channel c.
+func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd proto.Command, ch chan proto.Result, out any, timeout time.Duration) error {
+	deviceID, kind := c.deviceID, cmd.Kind
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	dropped := false // the channel the command went out on ended
@@ -162,6 +168,11 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 		case res := <-ch:
 			return result(res, out)
 		case <-c.ctx.Done():
+			// The result may have come right before the channel ended (an
+			// agent that restarts or updates itself answers, then goes).
+			if res, ok := ready(ch); ok {
+				return result(res, out)
+			}
 			dropped = true
 			if !proto.KeepsResult(kind) {
 				return ErrOffline
@@ -173,10 +184,8 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 			}
 			if tctx.Err() == nil {
 				// A late result may have come with the new channel.
-				select {
-				case res := <-ch:
+				if res, ok := ready(ch); ok {
 					return result(res, out)
-				default:
 				}
 				return errInterrupted
 			}
@@ -188,6 +197,10 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 			go s.cancelCommand(deviceID, issuer, cmd.ID) // #nosec G118 -- outlives the cancelled call; own timeout
 			return context.Cause(ctx)
 		}
+		// A result that came at the last moment wins.
+		if res, ok := ready(ch); ok {
+			return result(res, out)
+		}
 		if dropped || c.ctx.Err() != nil {
 			if proto.KeepsResult(kind) {
 				return errInterrupted
@@ -198,6 +211,16 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 			return ErrOffline
 		}
 		return errors.New("the device did not answer in time")
+	}
+}
+
+// ready returns a result already in ch, without waiting.
+func ready(ch chan proto.Result) (proto.Result, bool) {
+	select {
+	case res := <-ch:
+		return res, true
+	default:
+		return proto.Result{}, false
 	}
 }
 
