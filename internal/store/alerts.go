@@ -163,7 +163,9 @@ type Condition struct {
 // opened and resolved (for notifications). Open alerts of the devices in
 // keep stay open even without a condition (their data is out of date),
 // except the alert kind release names for the device (a rule switched off).
-func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string) (opened, resolved []Alert, err error) {
+// Open alerts of the kinds in keepKinds stay open on every device: their
+// source could not be read this round (a failed query is not good news).
+func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string, keepKinds map[string]bool) (opened, resolved []Alert, err error) {
 	now := s.now()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -201,7 +203,7 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 			rows.Close()
 			return nil, nil, err
 		}
-		if !seen[a.ID] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
+		if !seen[a.ID] && !keepKinds[a.Kind] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
 			gone = append(gone, a)
 		}
 	}
@@ -280,6 +282,27 @@ func (s *Store) AlertDevice(ctx context.Context, id int64) (deviceID, customerID
 func (s *Store) MarkNotified(ctx context.Context, ids []int64) error {
 	_, err := s.db.Exec(ctx, `UPDATE alerts SET notified=true WHERE id = ANY($1)`, ids)
 	return err
+}
+
+// UnnotifiedAlerts lists the open, unacknowledged alerts opened between
+// from and to whose email did not go out (to send it again).
+func (s *Store) UnnotifiedAlerts(ctx context.Context, from, to time.Time) ([]Alert, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, device_id, kind, key, severity, message, opened_at FROM alerts
+		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND opened_at >= $1 AND opened_at <= $2
+		ORDER BY opened_at, id LIMIT 500`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Alert
+	for rows.Next() {
+		var a Alert
+		if err := rows.Scan(&a.ID, &a.DeviceID, &a.Kind, &a.Key, &a.Severity, &a.Message, &a.OpenedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // DeviceMetrics returns the latest metrics of a device.

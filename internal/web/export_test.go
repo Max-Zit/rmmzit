@@ -111,3 +111,30 @@ func (s *Server) SetLDAPForTest(check func(username, password string) bool) {
 		return &ldapAccount{DN: "cn=" + username, Username: username}, nil
 	}
 }
+
+// MarkStartedForTest records the start of the background work now (the
+// offline alerts wait offlineStartGrace).
+func (s *Server) MarkStartedForTest() {
+	s.alerts.Lock()
+	s.started = s.now()
+	s.alerts.Unlock()
+}
+
+// NotifyChannelsForTest sends opened alerts to the channels; the posts of
+// one channel follow each other without a pause.
+func (s *Server) NotifyChannelsForTest(ctx context.Context, opened []store.Alert) {
+	channelBatchPause = 0
+	s.notifyChannels(ctx, opened, nil, nil)
+}
+
+// SetAlertMailForTest replaces the sending of alert emails.
+func (s *Server) SetAlertMailForTest(fn func(ctx context.Context, e EmailSettings, to []string, subject, body string) error) {
+	s.alertMail = fn
+}
+
+// AlertMailRetryBusyForTest reports whether an email is being sent again.
+func (s *Server) AlertMailRetryBusyForTest() bool {
+	s.mailRetry.Lock()
+	defer s.mailRetry.Unlock()
+	return s.mailRetry.busy
+}

@@ -222,11 +222,12 @@ func (s *Server) checkMonitors(ctx context.Context, id int64, run proto.MonitorR
 }
 
 // monitorConditions are the alerts of the stored results under the
-// devices' current rules.
-func (s *Server) monitorConditions(ctx context.Context, pr *policyResolver) []store.Condition {
+// devices' current rules. ok is false when the results cannot be read.
+func (s *Server) monitorConditions(ctx context.Context, pr *policyResolver) ([]store.Condition, bool) {
 	results, err := s.store.MonitorResults(ctx, 0)
 	if err != nil {
-		return nil
+		s.log.Warn("alerts: cannot read the monitor results", "err", err)
+		return nil, false
 	}
 	var conds []store.Condition
 	for _, r := range results {
@@ -251,7 +252,7 @@ func (s *Server) monitorConditions(ctx context.Context, pr *policyResolver) []st
 			}
 		}
 	}
-	return conds
+	return conds, true
 }
 
 func idNote(e EventRule) string {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/store"
@@ -14,6 +15,9 @@ import (
 // part has its own loop, so a slow one (a mail server that does not answer,
 // a large report) does not hold up the others.
 func (s *Server) RunMonitor(ctx context.Context) {
+	s.alerts.Lock()
+	s.started = s.now()
+	s.alerts.Unlock()
 	if err := s.MigrateCustomerPolicies(ctx); err != nil {
 		s.log.Error("cannot add the Default policies of the customers", "err", err)
 	}
@@ -68,22 +72,23 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	s.alerts.Lock()
 	defer s.alerts.Unlock()
 	m := s.Monitoring(ctx)
-	states, conds, keep, release, err := s.evaluatePolicies(ctx, m)
+	states, conds, keep, release, keepKinds, err := s.evaluatePolicies(ctx, m)
 	if err != nil {
 		s.log.Error("monitor: cannot load devices", "err", err)
 		return
 	}
-	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep, release)
+	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep, release, keepKinds)
 	if err != nil {
 		s.log.Error("monitor: cannot update alerts", "err", err)
-		return
-	}
-	if len(opened) == 0 && len(resolved) == 0 {
 		return
 	}
 	names := map[int64]store.MonitorState{}
 	for _, d := range states {
 		names[d.ID] = d
+	}
+	s.retryAlertMail(ctx, m, names)
+	if len(opened) == 0 && len(resolved) == 0 {
+		return
 	}
 	s.notifyChannels(ctx, opened, resolved, names)
 	if len(opened) == 0 && !m.EmailOnResolve {
@@ -118,12 +123,102 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	go func() { // #nosec G118 -- the mail outlives this check; own timeout
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		if err := sendMail(ctx, e, m.Recipients, subject, body); err != nil {
+		if err := s.sendAlertMail(ctx, e, m.Recipients, subject, body); err != nil {
 			s.log.Error("alert email failed", "err", err)
 			_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
 			return
 		}
 		_ = s.store.MarkNotified(ctx, ids)
+	}()
+}
+
+func (s *Server) sendAlertMail(ctx context.Context, e EmailSettings, to []string, subject, body string) error {
+	if s.alertMail != nil {
+		return s.alertMail(ctx, e, to, subject, body)
+	}
+	return sendMail(ctx, e, to, subject, body)
+}
+
+// Alert emails that could not be sent go out again: open, unacknowledged
+// alerts of the last alertMailRetryWindow whose email failed, in one email
+// at most every alertMailRetryEvery (no email or audit entry a minute while
+// the mail server is down).
+const (
+	alertMailRetryWindow = time.Hour
+	alertMailRetryEvery  = 10 * time.Minute
+	// alertMailFirstTry: younger alerts may still be in their first email
+	// (it has 90 seconds).
+	alertMailFirstTry = 3 * time.Minute
+)
+
+// alertMailRetry is the state of the resending.
+type alertMailRetry struct {
+	sync.Mutex
+	last time.Time // the last try
+	busy bool      // a try is under way
+}
+
+// retryAlertMail sends the alerts whose email failed again, under the same
+// settings as the first email: alert emails on, recipients, a mail server,
+// and not for devices in a quiet maintenance window (an isolation excepted).
+func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names map[int64]store.MonitorState) {
+	if !m.EmailOnOpen || len(m.Recipients) == 0 {
+		return
+	}
+	now := s.now()
+	s.mailRetry.Lock()
+	wait := s.mailRetry.busy || (!s.mailRetry.last.IsZero() && now.Sub(s.mailRetry.last) < alertMailRetryEvery)
+	s.mailRetry.Unlock()
+	if wait {
+		return
+	}
+	e := s.Email(ctx)
+	if !e.Configured() {
+		return
+	}
+	list, err := s.store.UnnotifiedAlerts(ctx, now.Add(-alertMailRetryWindow), now.Add(-alertMailFirstTry))
+	if err != nil {
+		s.log.Warn("alerts: cannot read the alerts to email again", "err", err)
+		return
+	}
+	if len(list) == 0 {
+		return
+	}
+	pr, err := s.cachedPolicies(ctx)
+	if err != nil {
+		return
+	}
+	quiet := s.quietDevices(pr)
+	list = slices.DeleteFunc(list, func(a store.Alert) bool { return quiet[a.DeviceID] && a.Kind != AlertIsolated })
+	if len(list) == 0 {
+		return
+	}
+	s.mailRetry.Lock()
+	s.mailRetry.busy, s.mailRetry.last = true, now
+	s.mailRetry.Unlock()
+	subject, body := alertEmail(list, names)
+	ids := make([]int64, len(list))
+	for i, a := range list {
+		ids[i] = a.ID
+	}
+	go func() { // #nosec G118 -- the mail outlives this check; own timeout
+		defer func() {
+			s.mailRetry.Lock()
+			s.mailRetry.busy = false
+			s.mailRetry.Unlock()
+		}()
+		mctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
+		cancel()
+		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer acancel()
+		if err != nil {
+			s.log.Error("alert email failed again", "alerts", len(ids), "err", err)
+			_ = s.store.Audit(actx, "-", "server", "alert.email.failed", "settings",
+				fmt.Sprintf("alert email for %d alert(s) could not be sent again: %v", len(ids), err))
+			return
+		}
+		_ = s.store.MarkNotified(actx, ids)
 	}()
 }
 
@@ -165,14 +260,26 @@ func alertEmail(alerts []store.Alert, devs map[int64]store.MonitorState) (subjec
 	return subject, b.String()
 }
 
+// offlineStartGrace is how long after the server starts no offline alert
+// opens: after a long stop (an update with a migration) every device looks
+// offline until its agent reconnects, which takes up to about 90 seconds.
+const offlineStartGrace = 3 * time.Minute
+
+// offlineGrace reports whether the server started less than
+// offlineStartGrace ago (the caller holds s.alerts).
+func (s *Server) offlineGrace() bool {
+	return !s.started.IsZero() && s.now().Sub(s.started) < offlineStartGrace
+}
+
 // evaluatePolicies applies to each device the alert rules of its policy (or
 // the built-in ones). The load averages are computed per rule window.
 // release names the alert kind of a kept (offline) device that closes anyway:
-// its offline alert when the rule is switched off (0 minutes).
-func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, map[int64]string, error) {
+// its offline alert when the rule is switched off (0 minutes). keepKinds
+// are the alert kinds whose source could not be read this round.
+func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, map[int64]string, map[string]bool, error) {
 	pr, err := s.cachedPolicies(ctx)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	m = builtinAlerts(m)
 	rules := map[int64]MonitoringSettings{}
@@ -184,10 +291,11 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	}
 	all, err := s.store.MonitorStates(ctx, store.LoadWindow{CPUMinutes: m.CPUMinutes, MemMinutes: m.MemMinutes}, windows)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	var conds []store.Condition
 	keep, release := map[int64]bool{}, map[int64]string{}
+	grace := s.offlineGrace()
 	for _, st := range all {
 		r, ok := rules[st.ID]
 		if !ok {
@@ -195,6 +303,10 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 		st.IsolationError = s.isoErrs.get(st.ID)
 		c, k := evaluate(r, []store.MonitorState{st}, s.now())
+		if grace {
+			// The device still counts as offline (keep); only the alert waits.
+			c = slices.DeleteFunc(c, func(c store.Condition) bool { return c.Kind == AlertOffline })
+		}
 		conds = append(conds, c...)
 		for id := range k {
 			keep[id] = true
@@ -203,24 +315,52 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 			}
 		}
 	}
-	conds = append(conds, s.healthConditions(ctx, pr, rules)...)
-	conds = append(conds, s.blockedConditions(ctx, pr)...)
-	conds = append(conds, s.vulnConditions(ctx, rules)...)
-	conds = append(conds, s.scriptConditions(ctx, rules)...)
+	// A source that cannot be read keeps the open alerts of its kinds as
+	// they are this round, instead of resolving them all.
+	keepKinds := map[string]bool{}
+	c, failed := s.healthConditions(ctx, pr, rules)
+	conds = append(conds, c...)
+	for _, k := range failed {
+		keepKinds[k] = true
+	}
+	source := func(c []store.Condition, ok bool, kinds ...string) {
+		conds = append(conds, c...)
+		if !ok {
+			for _, k := range kinds {
+				keepKinds[k] = true
+			}
+		}
+	}
+	c, ok := s.blockedConditions(ctx, pr)
+	source(c, ok, AlertBlocked)
+	c, ok = s.vulnConditions(ctx, rules)
+	source(c, ok, AlertVuln)
+	c, ok = s.scriptConditions(ctx, rules)
+	source(c, ok, AlertScript)
 	conds = append(conds, s.forecastConditions(rules, m)...)
-	conds = append(conds, s.monitorConditions(ctx, pr)...)
+	c, ok = s.monitorConditions(ctx, pr)
+	source(c, ok, AlertEvent, AlertProcess)
 	// Devices in a quiet maintenance window open no new alerts; their open
 	// alerts stay as they are. An isolation alerts even then.
-	now := s.now().Local()
-	quiet := map[int64]bool{}
-	for id := range pr.scopes {
-		if mw, _ := pr.maintenance(id); mw != nil && mw.Quiet && mw.active(now) {
-			quiet[id], keep[id] = true, true
-			delete(release, id) // open alerts stay as they are
-		}
+	quiet := s.quietDevices(pr)
+	for id := range quiet {
+		keep[id] = true
+		delete(release, id) // open alerts stay as they are
 	}
 	if len(quiet) > 0 {
 		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] && c.Kind != AlertIsolated })
 	}
-	return all, conds, keep, release, nil
+	return all, conds, keep, release, keepKinds, nil
+}
+
+// quietDevices are the devices in a quiet maintenance window now.
+func (s *Server) quietDevices(pr *policyResolver) map[int64]bool {
+	now := s.now().Local()
+	quiet := map[int64]bool{}
+	for id := range pr.scopes {
+		if mw, _ := pr.maintenance(id); mw != nil && mw.Quiet && mw.active(now) {
+			quiet[id] = true
+		}
+	}
+	return quiet
 }

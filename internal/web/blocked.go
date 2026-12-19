@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -101,7 +102,9 @@ func taskBlockedRemove(s *Server, ctx context.Context, d *store.Device, t *store
 }
 
 // blockedConditions are the alerts of blocked programs found in inventories.
-func (s *Server) blockedConditions(ctx context.Context, pr *policyResolver) []store.Condition {
+// ok is false when a device cannot be read (the blocked-program alerts then
+// stay as they are).
+func (s *Server) blockedConditions(ctx context.Context, pr *policyResolver) ([]store.Condition, bool) {
 	var conds []store.Condition
 	for id := range pr.scopes {
 		sw, l := pr.software(id)
@@ -109,6 +112,10 @@ func (s *Server) blockedConditions(ctx context.Context, pr *policyResolver) []st
 			continue
 		}
 		d, err := s.store.Device(ctx, id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.log.Warn("alerts: cannot read a device for the blocked programs", "device", id, "err", err)
+			return nil, false
+		}
 		if err != nil || d.Inventory == nil {
 			continue
 		}
@@ -119,7 +126,7 @@ func (s *Server) blockedConditions(ctx context.Context, pr *policyResolver) []st
 			}
 		}
 	}
-	return conds
+	return conds, true
 }
 
 // blockedState is a blocked program and what of it a device has.
