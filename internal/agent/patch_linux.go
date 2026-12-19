@@ -171,8 +171,8 @@ func dnfNeedsReboot(ctx context.Context) (reboot, known bool) {
 	}
 	nctx, cancel := context.WithTimeout(ctx, needsRestartingMax)
 	defer cancel()
-	_, code, err := runOut(nctx, "needs-restarting", "-r")
-	return needsRestartingVerdict(code, err)
+	out, code, err := runOut(nctx, "needs-restarting", "-r")
+	return needsRestartingVerdict(code, out, err)
 }
 
 func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error) {
@@ -214,6 +214,10 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	}
 	for _, id := range ids {
 		res.Results = append(res.Results, proto.PatchResult{ID: id, Title: id, Result: result})
+	}
+	if code != 0 && ctx.Err() != nil {
+		// killed: stopped from the console or over the time limit
+		return res, fmt.Errorf("the package manager was stopped before it finished: %s", lastLines(out, 4))
 	}
 	if code != 0 {
 		return res, fmt.Errorf("the package manager ended with code %d: %s", code, lastLines(out, 4))

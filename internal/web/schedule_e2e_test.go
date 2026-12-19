@@ -100,11 +100,12 @@ func TestProgramUpdatesAndRestart(t *testing.T) {
 		t.Fatal("no restart request on the policy page")
 	}
 	waitFor(t, "restart at the deadline", func() bool {
+		e.srv.RunRestarts(ctx) // the request is forced from the round after it was made
 		mu.Lock()
 		defer mu.Unlock()
 		return len(restarts) == 1 && restarts[0].Action == "restart" && restarts[0].Delay == 600
 	})
-	e.srv.RunRestarts(ctx) // once per deadline
+	e.srv.RunRestarts(ctx) // once a day
 	time.Sleep(500 * time.Millisecond)
 	mu.Lock()
 	if len(restarts) != 1 {

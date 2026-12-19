@@ -50,17 +50,19 @@ func parseDnfCheckUpdate(out string) []dnfUpdate {
 }
 
 // needsRestartingVerdict reads the result of `needs-restarting -r`: exit
-// code 1 means a restart is needed, 0 means it is not. Anything else (the
-// tool failed, was killed after the time limit) counts as unknown, so no
-// automatic restart happens.
-func needsRestartingVerdict(code int, err error) (reboot, known bool) {
+// code 0 means no restart is needed. Exit code 1 means a restart is needed
+// only when the tool says so ("Reboot is required", LANG=C is forced): dnf
+// and Python errors end with code 1 too. Anything else (the tool failed,
+// was killed after the time limit, code 1 without that line) counts as
+// unknown, so no automatic restart happens.
+func needsRestartingVerdict(code int, out string, err error) (reboot, known bool) {
 	if err != nil {
 		return false, false
 	}
-	switch code {
-	case 0:
+	switch {
+	case code == 0:
 		return false, true
-	case 1:
+	case code == 1 && strings.Contains(out, "Reboot is required"):
 		return true, true
 	}
 	return false, false
