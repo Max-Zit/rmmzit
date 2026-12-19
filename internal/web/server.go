@@ -41,6 +41,7 @@ type Server struct {
 	forecast    forecasts       // disk-full forecasts of all devices
 	backups     backupRunner    // one console backup at a time
 	isoErrs     isolationErrors // isolation errors the agents report
+	started     time.Time       // when the background work started (under alerts)
 	log         *slog.Logger
 	tmpl        map[string]*template.Template
 	now         func() time.Time

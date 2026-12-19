@@ -14,6 +14,9 @@ import (
 // part has its own loop, so a slow one (a mail server that does not answer,
 // a large report) does not hold up the others.
 func (s *Server) RunMonitor(ctx context.Context) {
+	s.alerts.Lock()
+	s.started = s.now()
+	s.alerts.Unlock()
 	if err := s.MigrateCustomerPolicies(ctx); err != nil {
 		s.log.Error("cannot add the Default policies of the customers", "err", err)
 	}
@@ -165,6 +168,17 @@ func alertEmail(alerts []store.Alert, devs map[int64]store.MonitorState) (subjec
 	return subject, b.String()
 }
 
+// offlineStartGrace is how long after the server starts no offline alert
+// opens: after a long stop (an update with a migration) every device looks
+// offline until its agent reconnects, which takes up to about 90 seconds.
+const offlineStartGrace = 3 * time.Minute
+
+// offlineGrace reports whether the server started less than
+// offlineStartGrace ago (the caller holds s.alerts).
+func (s *Server) offlineGrace() bool {
+	return !s.started.IsZero() && s.now().Sub(s.started) < offlineStartGrace
+}
+
 // evaluatePolicies applies to each device the alert rules of its policy (or
 // the built-in ones). The load averages are computed per rule window.
 // release names the alert kind of a kept (offline) device that closes anyway:
@@ -189,6 +203,7 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	}
 	var conds []store.Condition
 	keep, release := map[int64]bool{}, map[int64]string{}
+	grace := s.offlineGrace()
 	for _, st := range all {
 		r, ok := rules[st.ID]
 		if !ok {
@@ -196,6 +211,10 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 		st.IsolationError = s.isoErrs.get(st.ID)
 		c, k := evaluate(r, []store.MonitorState{st}, s.now())
+		if grace {
+			// The device still counts as offline (keep); only the alert waits.
+			c = slices.DeleteFunc(c, func(c store.Condition) bool { return c.Kind == AlertOffline })
+		}
 		conds = append(conds, c...)
 		for id := range k {
 			keep[id] = true

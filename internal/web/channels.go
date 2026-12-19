@@ -186,17 +186,41 @@ func (s *Server) notifyChannels(ctx context.Context, opened, resolved []store.Al
 		if len(events) == 0 {
 			continue
 		}
-		if len(events) > 50 {
-			events = events[:50]
+		go s.postChannelBatches(c, events) // #nosec G118 -- posting must not end with the monitor pass; own timeouts
+	}
+}
+
+// channelBatch is the most events in one post (a chat message or card
+// stays readable and within the size limits of Slack and Teams).
+const channelBatch = 50
+
+// channelBatchPause spaces the posts of one notification (chat webhooks
+// limit the rate to about one message a second).
+var channelBatchPause = time.Second
+
+// postChannelBatches sends all events to a channel, channelBatch per post,
+// one post after the other. At the first failure it stops: the channel is
+// down, and one audit entry says how many events were not sent.
+func (s *Server) postChannelBatches(c Channel, events []alertEvent) {
+	for i := 0; i < len(events); i += channelBatch {
+		if i > 0 {
+			time.Sleep(channelBatchPause)
 		}
-		go func(c Channel, events []alertEvent) { // #nosec G118 -- posting must not end with the monitor pass; own 30 s timeout
-			cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := s.postChannel(cctx, c, events); err != nil {
-				s.log.Warn("alert channel failed", "channel", c.Name, "err", err)
-				_ = s.store.Audit(cctx, "-", "server", "alert.channel.failed", "settings", "channel "+c.Name+": "+err.Error())
+		batch := events[i:min(i+channelBatch, len(events))]
+		cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := s.postChannel(cctx, c, batch)
+		cancel()
+		if err != nil {
+			msg := err.Error()
+			if len(events) > channelBatch {
+				msg = fmt.Sprintf("%s (%d of %d events not sent)", msg, len(events)-i, len(events))
 			}
-		}(c, events)
+			s.log.Warn("alert channel failed", "channel", c.Name, "err", msg)
+			actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = s.store.Audit(actx, "-", "server", "alert.channel.failed", "settings", "channel "+c.Name+": "+msg)
+			acancel()
+			return
+		}
 	}
 }
 
