@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "Přeskočeno izolovaných zařízení: %d (nejprve zrušte síťovou izolaci). Ostatní vybraná zařízení byla odebrána.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "Přeskočeno zamčených zařízení: %d a izolovaných: %d (nejprve je odemkněte nebo zrušte síťovou izolaci). Ostatní vybraná zařízení byla odebrána.",
   "Not in force on the computer: %s": "Na počítači neplatí: %s",
-  "Release the network isolation first.": "Nejprve zrušte síťovou izolaci."
+  "Release the network isolation first.": "Nejprve zrušte síťovou izolaci.",
+  "%q is not an IP address.": "%q není IP adresa.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s je síť. Zadejte jednotlivé adresy centrálních konzolí (nejvýše /32 nebo /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s je samotný server. Volání odtud se nikdy neblokují a volání přes proxy na serveru přicházejí odtud.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s je důvěryhodná proxy %s (Nastavení → Síť). Volání přes proxy se posuzují podle adresy klienta; samotná proxy nemůže být důvěryhodným klientem API.",
+  "At most %d trusted API clients.": "Nejvýše %d důvěryhodných klientů API.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Jednotlivé adresy centrálních konzolí, které volají API, jedna na řádek, nejvýše 20. Chybný nebo prošlý token API z těchto adres se nezapočítává do blokování adresy; smějí zadat nejvýše 30 chybných tokenů za minutu. Přihlášení do konzole z těchto adres je chráněno jako vždy. Za reverzní proxy se adresa klienta bere z důvěryhodných proxy (Nastavení → Síť).",
+  "Trusted API clients": "Důvěryhodní klienti API",
+  "interrupted: the device disconnected while the command ran": "přerušeno: zařízení se odpojilo, zatímco příkaz běžel"
 }

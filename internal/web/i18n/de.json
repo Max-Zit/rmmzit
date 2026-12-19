@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d isolierte Geräte wurden übersprungen (heben Sie zuerst die Netzwerkisolierung auf). Die anderen gewählten Geräte wurden entfernt.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d gesperrte und %d isolierte Geräte wurden übersprungen (entsperren Sie sie oder heben Sie zuerst die Netzwerkisolierung auf). Die anderen gewählten Geräte wurden entfernt.",
   "Not in force on the computer: %s": "Auf dem Computer nicht wirksam: %s",
-  "Release the network isolation first.": "Heben Sie zuerst die Netzwerkisolierung auf."
+  "Release the network isolation first.": "Heben Sie zuerst die Netzwerkisolierung auf.",
+  "%q is not an IP address.": "%q ist keine IP-Adresse.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s ist ein Netz. Geben Sie einzelne Adressen der zentralen Konsolen ein (höchstens /32 oder /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s ist der Server selbst. Aufrufe von dort werden ohnehin nie gesperrt, und Aufrufe über einen Proxy auf dem Server kommen von dort.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s ist der vertrauenswürdige Proxy %s (Einstellungen → Netzwerk). Aufrufe über den Proxy zählen nach der Client-Adresse; der Proxy selbst kann kein vertrauenswürdiger API-Client sein.",
+  "At most %d trusted API clients.": "Höchstens %d vertrauenswürdige API-Clients.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Einzelne Adressen zentraler Konsolen, die die API aufrufen, eine pro Zeile, höchstens 20. Ein falsches oder abgelaufenes API-Token von diesen Adressen zählt nicht zur Adresssperre; sie dürfen höchstens 30 falsche Tokens pro Minute senden. Anmeldungen an der Konsole von diesen Adressen sind wie immer geschützt. Hinter einem Reverse-Proxy wird die Client-Adresse von den vertrauenswürdigen Proxys übernommen (Einstellungen → Netzwerk).",
+  "Trusted API clients": "Vertrauenswürdige API-Clients",
+  "interrupted: the device disconnected while the command ran": "unterbrochen: Das Gerät hat die Verbindung getrennt, während der Befehl lief"
 }

@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d yalıtılmış cihaz atlandı (önce ağ yalıtımını kaldırın). Seçilen diğer cihazlar kaldırıldı.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d kilitli ve %d yalıtılmış cihaz atlandı (önce kilitlerini açın veya ağ yalıtımını kaldırın). Seçilen diğer cihazlar kaldırıldı.",
   "Not in force on the computer: %s": "Bilgisayarda etkin değil: %s",
-  "Release the network isolation first.": "Önce ağ yalıtımını kaldırın."
+  "Release the network isolation first.": "Önce ağ yalıtımını kaldırın.",
+  "%q is not an IP address.": "%q bir IP adresi değil.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s bir ağ. Merkezi konsolların tek tek adreslerini girin (en fazla /32 veya /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s sunucunun kendisi. Oradan gelen çağrılar zaten asla engellenmez ve sunucudaki bir proxy üzerinden gelen çağrılar oradan gelir.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s güvenilir proxy %s (Ayarlar → Ağ). Proxy üzerinden gelen çağrılar istemci adresine göre değerlendirilir; proxy'nin kendisi güvenilir API istemcisi olamaz.",
+  "At most %d trusted API clients.": "En fazla %d güvenilir API istemcisi.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "API'yi çağıran merkezi konsolların tek tek adresleri, her satıra bir tane, en fazla 20. Bu adreslerden gelen yanlış veya süresi dolmuş bir API belirteci adres engeline sayılmaz; dakikada en fazla 30 yanlış belirteç gönderebilirler. Bu adreslerden konsola girişler her zamanki gibi korunur. Ters proxy arkasında istemci adresi güvenilir proxy'lerden alınır (Ayarlar → Ağ).",
+  "Trusted API clients": "Güvenilir API istemcileri",
+  "interrupted: the device disconnected while the command ran": "kesildi: komut çalışırken cihazın bağlantısı kesildi"
 }

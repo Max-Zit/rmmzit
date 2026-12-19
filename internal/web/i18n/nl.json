@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d geïsoleerde apparaten zijn overgeslagen (hef eerst de netwerkisolatie op). De andere gekozen apparaten zijn verwijderd.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d vergrendelde en %d geïsoleerde apparaten zijn overgeslagen (ontgrendel ze of hef eerst de netwerkisolatie op). De andere gekozen apparaten zijn verwijderd.",
   "Not in force on the computer: %s": "Niet van kracht op de computer: %s",
-  "Release the network isolation first.": "Hef eerst de netwerkisolatie op."
+  "Release the network isolation first.": "Hef eerst de netwerkisolatie op.",
+  "%q is not an IP address.": "%q is geen IP-adres.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s is een netwerk. Voer losse adressen van de centrale consoles in (hoogstens /32 of /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s is de server zelf. Aanroepen vanaf daar worden toch nooit geblokkeerd, en aanroepen via een proxy op de server komen daarvandaan.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s is de vertrouwde proxy %s (Instellingen → Netwerk). Aanroepen via de proxy tellen op het clientadres; de proxy zelf kan geen vertrouwde API-client zijn.",
+  "At most %d trusted API clients.": "Hoogstens %d vertrouwde API-clients.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Losse adressen van centrale consoles die de API aanroepen, één per regel, hoogstens 20. Een onjuist of verlopen API-token vanaf deze adressen telt niet mee voor de adresblokkering; ze mogen hoogstens 30 onjuiste tokens per minuut sturen. Aanmeldingen bij de console vanaf deze adressen worden zoals altijd bewaakt. Achter een reverse proxy wordt het clientadres van de vertrouwde proxy's genomen (Instellingen → Netwerk).",
+  "Trusted API clients": "Vertrouwde API-clients",
+  "interrupted: the device disconnected while the command ran": "onderbroken: het apparaat verbrak de verbinding terwijl de opdracht liep"
 }

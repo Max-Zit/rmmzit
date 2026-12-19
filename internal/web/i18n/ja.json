@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "隔離中のデバイス %d 台をスキップしました（先にネットワーク隔離を解除してください）。選択したほかのデバイスは削除されました。",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "ロック中のデバイス %d 台と隔離中のデバイス %d 台をスキップしました（先にロックを解除するか、ネットワーク隔離を解除してください）。選択したほかのデバイスは削除されました。",
   "Not in force on the computer: %s": "コンピューター上で有効になっていません: %s",
-  "Release the network isolation first.": "先にネットワーク隔離を解除してください。"
+  "Release the network isolation first.": "先にネットワーク隔離を解除してください。",
+  "%q is not an IP address.": "%q は IP アドレスではありません。",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s はネットワークです。中央コンソールの個別のアドレス（最大 /32 または /128）を入力してください。",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s はサーバー自身です。そこからの呼び出しはもともとブロックされず、サーバー上のプロキシ経由の呼び出しはそこから来ます。",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s は信頼するプロキシ %s（設定 → ネットワーク）です。プロキシ経由の呼び出しはクライアントのアドレスで判断されるため、プロキシ自体を信頼する API クライアントにはできません。",
+  "At most %d trusted API clients.": "信頼する API クライアントは最大 %d 件です。",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "API を呼び出す中央コンソールの個別のアドレス。1 行に 1 つ、最大 20 件。これらのアドレスからの誤った、または期限切れの API トークンはアドレスのブロックに数えられません。誤ったトークンは 1 分あたり最大 30 回までです。これらのアドレスからのコンソールへのサインインは通常どおり保護されます。リバースプロキシの背後では、クライアントのアドレスは信頼するプロキシから取得されます（設定 → ネットワーク）。",
+  "Trusted API clients": "信頼する API クライアント",
+  "interrupted: the device disconnected while the command ran": "中断: コマンドの実行中にデバイスの接続が切れました"
 }

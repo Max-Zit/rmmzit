@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "Пропущено изолированных устройств: %d (сначала снимите сетевую изоляцию). Остальные выбранные устройства удалены.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "Пропущено заблокированных устройств: %d и изолированных: %d (сначала разблокируйте их или снимите сетевую изоляцию). Остальные выбранные устройства удалены.",
   "Not in force on the computer: %s": "Не действует на компьютере: %s",
-  "Release the network isolation first.": "Сначала снимите сетевую изоляцию."
+  "Release the network isolation first.": "Сначала снимите сетевую изоляцию.",
+  "%q is not an IP address.": "%q не является IP-адресом.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s — это сеть. Укажите отдельные адреса центральных консолей (не шире /32 или /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s — это сам сервер. Вызовы оттуда и так никогда не блокируются, а вызовы через прокси на сервере приходят оттуда.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s — это доверенный прокси %s (Настройки → Сеть). Вызовы через прокси учитываются по адресу клиента; сам прокси не может быть доверенным клиентом API.",
+  "At most %d trusted API clients.": "Не более %d доверенных клиентов API.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Отдельные адреса центральных консолей, которые вызывают API, по одному в строке, не более 20. Неверный или просроченный токен API с этих адресов не учитывается при блокировке адреса; они могут прислать не более 30 неверных токенов в минуту. Входы в консоль с этих адресов защищены как обычно. За обратным прокси адрес клиента берётся у доверенных прокси (Настройки → Сеть).",
+  "Trusted API clients": "Доверенные клиенты API",
+  "interrupted: the device disconnected while the command ran": "прервано: устройство отключилось во время выполнения команды"
 }

@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d appareils isolés ont été ignorés (levez d'abord l'isolement réseau). Les autres appareils choisis ont été supprimés.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d appareils verrouillés et %d appareils isolés ont été ignorés (déverrouillez-les ou levez d'abord l'isolement réseau). Les autres appareils choisis ont été supprimés.",
   "Not in force on the computer: %s": "Non appliqué sur l'ordinateur : %s",
-  "Release the network isolation first.": "Levez d'abord l'isolement réseau."
+  "Release the network isolation first.": "Levez d'abord l'isolement réseau.",
+  "%q is not an IP address.": "%q n'est pas une adresse IP.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s est un réseau. Saisissez des adresses individuelles des consoles centrales (au plus /32 ou /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s est le serveur lui-même. Les appels de là ne sont jamais bloqués, et les appels via un proxy sur le serveur viennent de là.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s est le proxy de confiance %s (Paramètres → Réseau). Les appels via le proxy comptent selon l'adresse du client ; le proxy lui-même ne peut pas être un client d'API de confiance.",
+  "At most %d trusted API clients.": "Au plus %d clients d'API de confiance.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Adresses individuelles des consoles centrales qui appellent l'API, une par ligne, 20 au maximum. Un jeton d'API faux ou expiré depuis ces adresses ne compte pas pour le blocage de l'adresse ; elles peuvent envoyer au plus 30 jetons faux par minute. Les connexions à la console depuis ces adresses restent protégées comme toujours. Derrière un proxy inverse, l'adresse du client est prise des proxys de confiance (Paramètres → Réseau).",
+  "Trusted API clients": "Clients d'API de confiance",
+  "interrupted: the device disconnected while the command ran": "interrompu : l'appareil s'est déconnecté pendant l'exécution de la commande"
 }

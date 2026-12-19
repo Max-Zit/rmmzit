@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "已跳过 %d 台隔离的设备（请先解除网络隔离）。所选的其他设备已删除。",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "已跳过 %d 台锁定的设备和 %d 台隔离的设备（请先解锁或解除网络隔离）。所选的其他设备已删除。",
   "Not in force on the computer: %s": "未在计算机上生效：%s",
-  "Release the network isolation first.": "请先解除网络隔离。"
+  "Release the network isolation first.": "请先解除网络隔离。",
+  "%q is not an IP address.": "%q 不是 IP 地址。",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s 是一个网络。请输入中央控制台的单个地址（最多 /32 或 /128）。",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s 是服务器本身。来自那里的调用本来就不会被封锁，经由服务器上代理的调用也来自那里。",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s 是受信任的代理 %s（设置 → 网络）。经由代理的调用按客户端地址计算；代理本身不能作为受信任的 API 客户端。",
+  "At most %d trusted API clients.": "受信任的 API 客户端最多 %d 个。",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "调用 API 的中央控制台的单个地址，每行一个，最多 20 个。来自这些地址的错误或过期 API 令牌不计入地址封锁；每分钟最多允许 30 次错误令牌。来自这些地址的控制台登录照常受到保护。在反向代理之后，客户端地址取自受信任的代理（设置 → 网络）。",
+  "Trusted API clients": "受信任的 API 客户端",
+  "interrupted: the device disconnected while the command ran": "已中断：命令运行期间设备断开了连接"
 }

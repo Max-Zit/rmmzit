@@ -1946,5 +1946,13 @@
   "%d isolated devices were skipped (release the network isolation first). The other chosen devices were removed.": "%d dispositivi isolati sono stati saltati (rimuovi prima l'isolamento di rete). Gli altri dispositivi scelti sono stati rimossi.",
   "%d locked and %d isolated devices were skipped (unlock them or release the network isolation first). The other chosen devices were removed.": "%d dispositivi bloccati e %d isolati sono stati saltati (sbloccali o rimuovi prima l'isolamento di rete). Gli altri dispositivi scelti sono stati rimossi.",
   "Not in force on the computer: %s": "Non attivo sul computer: %s",
-  "Release the network isolation first.": "Rimuovi prima l'isolamento di rete."
+  "Release the network isolation first.": "Rimuovi prima l'isolamento di rete.",
+  "%q is not an IP address.": "%q non è un indirizzo IP.",
+  "%s is a network. Enter single addresses of the central consoles (a /32 or /128 at most).": "%s è una rete. Inserisci singoli indirizzi delle console centrali (al massimo /32 o /128).",
+  "%s is the server itself. Calls from there are never blocked anyway, and calls through a proxy on the server come from there.": "%s è il server stesso. Le chiamate da lì non vengono mai bloccate e le chiamate tramite un proxy sul server provengono da lì.",
+  "%s is the trusted proxy %s (Settings → Network). Calls through the proxy count by the client address; the proxy itself cannot be a trusted API client.": "%s è il proxy attendibile %s (Impostazioni → Rete). Le chiamate tramite il proxy contano in base all'indirizzo del client; il proxy stesso non può essere un client API attendibile.",
+  "At most %d trusted API clients.": "Al massimo %d client API attendibili.",
+  "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Singoli indirizzi delle console centrali che chiamano l'API, uno per riga, al massimo 20. Un token API errato o scaduto da questi indirizzi non conta per il blocco dell'indirizzo; possono inviare al massimo 30 token errati al minuto. Gli accessi alla console da questi indirizzi sono protetti come sempre. Dietro un reverse proxy l'indirizzo del client viene preso dai proxy attendibili (Impostazioni → Rete).",
+  "Trusted API clients": "Client API attendibili",
+  "interrupted: the device disconnected while the command ran": "interrotto: il dispositivo si è disconnesso mentre il comando era in esecuzione"
 }
