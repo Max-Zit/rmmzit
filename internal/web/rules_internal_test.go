@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/mail"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +127,10 @@ func TestMonitoringValidate(t *testing.T) {
 }
 
 // fakeSMTP accepts one message and returns it.
-func fakeSMTP(t *testing.T) (string, <-chan string) {
+func fakeSMTP(t *testing.T) (string, <-chan string) { return fakeSMTPQuit(t, "221 bye") }
+
+// fakeSMTPQuit is fakeSMTP that answers QUIT with quit.
+func fakeSMTPQuit(t *testing.T, quit string) (string, <-chan string) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -167,7 +171,7 @@ func fakeSMTP(t *testing.T) (string, <-chan string) {
 				inData = true
 				w("354 go ahead")
 			case cmd == "QUIT":
-				w("221 bye")
+				w(quit)
 				return
 			default:
 				w("250 ok")
@@ -316,5 +320,20 @@ func TestDevicePaths(t *testing.T) {
 	cr := crumbs("/etc/ssh")
 	if len(cr) != 3 || cr[0].Path != "/" || cr[1].Path != "/etc" || cr[2].Path != "/etc/ssh" {
 		t.Errorf("crumbs: %+v", cr)
+	}
+}
+
+// A message the server accepted counts as sent even when QUIT fails: an
+// error would make the alert email go out again.
+func TestSendMailQuitError(t *testing.T) {
+	addr, got := fakeSMTPQuit(t, "421 closing")
+	host, port, _ := net.SplitHostPort(addr)
+	p, _ := strconv.Atoi(port)
+	e := EmailSettings{Host: host, Port: p, Security: "none", From: "rmm@example.com"}
+	if err := sendMail(context.Background(), e, []string{"it@example.com"}, "Subject", "body"); err != nil {
+		t.Fatalf("accepted message reported as failed: %v", err)
+	}
+	if msg := <-got; !strings.Contains(msg, "Subject: Subject") {
+		t.Fatalf("message: %s", msg)
 	}
 }

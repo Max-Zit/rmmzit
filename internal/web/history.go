@@ -47,6 +47,7 @@ type forecasts struct {
 	byDevice map[int64][]DiskForecast
 	at       time.Time
 	purged   time.Time
+	failed   bool // the last update could not read the trends
 }
 
 // forecastOf turns a trend into a forecast; ok is false when the drive does
@@ -104,6 +105,9 @@ func (s *Server) updateForecasts(ctx context.Context) {
 	trends, err := s.store.DiskTrends(ctx, now.Add(-forecastWindow))
 	if err != nil {
 		s.log.Warn("disk forecast", "err", err)
+		s.forecast.mu.Lock()
+		s.forecast.failed = true
+		s.forecast.mu.Unlock()
 		return
 	}
 	by := map[int64][]DiskForecast{}
@@ -116,7 +120,7 @@ func (s *Server) updateForecasts(ctx context.Context) {
 		slices.SortFunc(l, func(a, b DiskForecast) int { return strings.Compare(a.Drive, b.Drive) })
 	}
 	s.forecast.mu.Lock()
-	s.forecast.byDevice, s.forecast.at = by, now
+	s.forecast.byDevice, s.forecast.at, s.forecast.failed = by, now, false
 	s.forecast.mu.Unlock()
 }
 
@@ -128,10 +132,15 @@ func (s *Server) deviceForecasts(id int64) []DiskForecast {
 }
 
 // forecastConditions opens an alert for each drive that will be full within
-// the days of the device's rules.
-func (s *Server) forecastConditions(rules map[int64]MonitoringSettings, def MonitoringSettings) []store.Condition {
+// the days of the device's rules. ok is false while there are no forecasts
+// to go by: none computed since the server started (they live in memory)
+// or the last update failed; the open alerts then stay as they are.
+func (s *Server) forecastConditions(rules map[int64]MonitoringSettings, def MonitoringSettings) ([]store.Condition, bool) {
 	s.forecast.mu.Lock()
 	defer s.forecast.mu.Unlock()
+	if s.forecast.at.IsZero() || s.forecast.failed {
+		return nil, false
+	}
 	var conds []store.Condition
 	for id, list := range s.forecast.byDevice {
 		r, ok := rules[id]
@@ -150,7 +159,7 @@ func (s *Server) forecastConditions(rules map[int64]MonitoringSettings, def Moni
 				Message: fmt.Sprintf("%s full in about %.0f days (grows %s a day, %s free)", f.Drive, math.Ceil(f.Days), gb(uint64(f.GrowthPerDay)), gb(uint64(max(f.Free, 0))))}) // #nosec G115 -- non-negative
 		}
 	}
-	return conds
+	return conds, true
 }
 
 // ---- history page

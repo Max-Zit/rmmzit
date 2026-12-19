@@ -99,6 +99,7 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 		s.log.Info("alert opened", "device", d.Hostname, "kind", a.Kind, "key", a.Key, "message", a.Message)
 	}
 	if !m.EmailOnOpen || len(m.Recipients) == 0 {
+		s.skipAlertMail(ctx, opened)
 		return
 	}
 	var send []store.Alert
@@ -111,6 +112,11 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	}
 	e := s.Email(ctx)
 	if !e.Configured() {
+		// No mail server (not a settings read that failed): no email to send later.
+		var raw EmailSettings
+		if s.store.GetSetting(ctx, settingEmail, &raw) == nil && !raw.Configured() {
+			s.skipAlertMail(ctx, opened)
+		}
 		return
 	}
 	subject, body := alertEmail(send, names)
@@ -121,15 +127,35 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	// The mail goes out in the background: a slow mail server must not hold
 	// the alert check (and everything waiting for its lock).
 	go func() { // #nosec G118 -- the mail outlives this check; own timeout
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		if err := s.sendAlertMail(ctx, e, m.Recipients, subject, body); err != nil {
+		mctx, cancel := context.WithTimeout(context.Background(), alertMailTimeout)
+		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
+		cancel()
+		// A fresh context: a send that used up its time still gets written.
+		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer acancel()
+		if err != nil {
 			s.log.Error("alert email failed", "err", err)
-			_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
+			_ = s.store.Audit(actx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
 			return
 		}
-		_ = s.store.MarkNotified(ctx, ids)
+		_ = s.store.MarkNotified(actx, ids)
 	}()
+}
+
+// skipAlertMail marks alerts whose email is not sent on purpose (alert
+// emails off, no recipients, no mail server) as handled: switching emails
+// on later does not send them all at once.
+func (s *Server) skipAlertMail(ctx context.Context, opened []store.Alert) {
+	if len(opened) == 0 {
+		return
+	}
+	ids := make([]int64, len(opened))
+	for i, a := range opened {
+		ids[i] = a.ID
+	}
+	if err := s.store.MarkNotified(ctx, ids); err != nil {
+		s.log.Warn("alerts: cannot mark alerts without an email", "err", err)
+	}
 }
 
 func (s *Server) sendAlertMail(ctx context.Context, e EmailSettings, to []string, subject, body string) error {
@@ -149,7 +175,13 @@ const (
 	// alertMailFirstTry: younger alerts may still be in their first email
 	// (it has 90 seconds).
 	alertMailFirstTry = 3 * time.Minute
+	// alertMailGiveUpFrom: alerts that left the window up to this old are
+	// counted as given up (older ones are from before this check existed).
+	alertMailGiveUpFrom = 2 * time.Hour
 )
+
+// alertMailTimeout is the time of one alert email (a variable for tests).
+var alertMailTimeout = 90 * time.Second
 
 // alertMailRetry is the state of the resending.
 type alertMailRetry struct {
@@ -175,6 +207,14 @@ func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names
 	e := s.Email(ctx)
 	if !e.Configured() {
 		return
+	}
+	// Alerts that left the window without their email are given up: one
+	// audit entry for all of them this round (each is counted once).
+	if n, err := s.store.GiveUpAlertMail(ctx, now.Add(-alertMailGiveUpFrom), now.Add(-alertMailRetryWindow)); err != nil {
+		s.log.Warn("alerts: cannot give up old alert emails", "err", err)
+	} else if n > 0 {
+		s.log.Warn("alert email given up", "alerts", n)
+		_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", fmt.Sprintf("alert email for %d alert(s) given up", n))
 	}
 	list, err := s.store.UnnotifiedAlerts(ctx, now.Add(-alertMailRetryWindow), now.Add(-alertMailFirstTry))
 	if err != nil {
@@ -207,7 +247,7 @@ func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names
 			s.mailRetry.busy = false
 			s.mailRetry.Unlock()
 		}()
-		mctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		mctx, cancel := context.WithTimeout(context.Background(), alertMailTimeout)
 		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
 		cancel()
 		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -316,15 +356,23 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 	}
 	// A source that cannot be read keeps the open alerts of its kinds as
-	// they are this round, instead of resolving them all.
+	// they are this round, instead of resolving them all. sources tells
+	// which sources were read (forecasts not counted: they wait for their
+	// hourly update after a start).
 	keepKinds := map[string]bool{}
+	sources := map[string]bool{}
 	c, failed := s.healthConditions(ctx, pr, rules)
 	conds = append(conds, c...)
 	for _, k := range failed {
 		keepKinds[k] = true
 	}
-	source := func(c []store.Condition, ok bool, kinds ...string) {
+	sources["network checks"] = !slices.Contains(failed, AlertNetCheck)
+	sources["disk health"] = !slices.Contains(failed, AlertDiskHealth)
+	source := func(name string, c []store.Condition, ok bool, kinds ...string) {
 		conds = append(conds, c...)
+		if name != "" {
+			sources[name] = ok
+		}
 		if !ok {
 			for _, k := range kinds {
 				keepKinds[k] = true
@@ -332,14 +380,16 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 	}
 	c, ok := s.blockedConditions(ctx, pr)
-	source(c, ok, AlertBlocked)
+	source("blocked programs", c, ok, AlertBlocked)
 	c, ok = s.vulnConditions(ctx, rules)
-	source(c, ok, AlertVuln)
+	source("vulnerabilities", c, ok, AlertVuln)
 	c, ok = s.scriptConditions(ctx, rules)
-	source(c, ok, AlertScript)
-	conds = append(conds, s.forecastConditions(rules, m)...)
+	source("script results", c, ok, AlertScript)
+	c, ok = s.forecastConditions(rules, m)
+	source("", c, ok, AlertDiskFull)
 	c, ok = s.monitorConditions(ctx, pr)
-	source(c, ok, AlertEvent, AlertProcess)
+	source("monitors", c, ok, AlertEvent, AlertProcess)
+	s.noteSources(ctx, sources)
 	// Devices in a quiet maintenance window open no new alerts; their open
 	// alerts stay as they are. An isolation alerts even then.
 	quiet := s.quietDevices(pr)
@@ -363,4 +413,35 @@ func (s *Server) quietDevices(pr *policyResolver) map[int64]bool {
 		}
 	}
 	return quiet
+}
+
+// sourceFailLimit is how many alert checks in a row (one a minute) a source
+// may fail before an audit entry says so.
+const sourceFailLimit = 10
+
+// noteSources counts the alert checks in a row each source could not be
+// read: at sourceFailLimit one audit entry, and one more when it reads
+// again (the caller holds s.alerts).
+func (s *Server) noteSources(ctx context.Context, read map[string]bool) {
+	if s.srcFails == nil {
+		s.srcFails = map[string]int{}
+	}
+	for name, ok := range read {
+		n := s.srcFails[name]
+		if ok {
+			if n >= sourceFailLimit {
+				s.log.Info("alerts: a source can be read again", "source", name)
+				_ = s.store.Audit(ctx, "-", "server", "alert.source.recovered", "settings", "alerts: "+name+" can be read again")
+			}
+			delete(s.srcFails, name)
+			continue
+		}
+		n++
+		s.srcFails[name] = n
+		if n == sourceFailLimit {
+			s.log.Warn("alerts: a source could not be read for 10 minutes; its alerts are kept as they were", "source", name)
+			_ = s.store.Audit(ctx, "-", "server", "alert.source.failed", "settings",
+				"alerts: "+name+" could not be read for 10 minutes; its alerts are kept as they were")
+		}
+	}
 }

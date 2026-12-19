@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/auth"
@@ -186,7 +187,68 @@ func (s *Server) notifyChannels(ctx context.Context, opened, resolved []store.Al
 		if len(events) == 0 {
 			continue
 		}
-		go s.postChannelBatches(c, events) // #nosec G118 -- posting must not end with the monitor pass; own timeouts
+		s.chanQueue.add(s, c, events)
+	}
+}
+
+// channelQueues hold the notifications waiting per channel: the posts of
+// one channel go out one after the other and in order (consecutive alert
+// rounds in parallel would break the rate limits of chat webhooks and
+// arrive out of order), without holding up the alert check.
+type channelQueues struct {
+	mu sync.Mutex
+	m  map[string]*channelQueue // by channel ID
+}
+
+type channelQueue struct {
+	pending []channelPost
+}
+
+type channelPost struct {
+	c      Channel
+	events []alertEvent
+}
+
+// channelQueueMax is the most notifications waiting for one channel; more
+// are dropped (a channel that hangs must not fill the memory).
+const channelQueueMax = 100
+
+// add queues a notification and starts the channel's sender if none runs.
+func (q *channelQueues) add(s *Server, c Channel, events []alertEvent) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.m == nil {
+		q.m = map[string]*channelQueue{}
+	}
+	cq := q.m[c.ID]
+	if cq == nil {
+		cq = &channelQueue{}
+		q.m[c.ID] = cq
+		go q.run(s, c.ID, cq) // #nosec G118 -- posting must not end with the monitor pass; own timeouts
+	}
+	if len(cq.pending) >= channelQueueMax {
+		s.log.Warn("alert channel: too many notifications waiting, one dropped", "channel", c.Name, "events", len(events))
+		return
+	}
+	cq.pending = append(cq.pending, channelPost{c: c, events: events})
+}
+
+// run sends the queued notifications of a channel until none is left.
+func (q *channelQueues) run(s *Server, id string, cq *channelQueue) {
+	for first := true; ; first = false {
+		q.mu.Lock()
+		if len(cq.pending) == 0 {
+			delete(q.m, id)
+			q.mu.Unlock()
+			return
+		}
+		p := cq.pending[0]
+		cq.pending = cq.pending[1:]
+		q.mu.Unlock()
+		if !first {
+			time.Sleep(channelBatchPause)
+		}
+		s.postChannelBatches(p.c, p.events)
 	}
 }
 

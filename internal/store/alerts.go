@@ -284,6 +284,18 @@ func (s *Store) MarkNotified(ctx context.Context, ids []int64) error {
 	return err
 }
 
+// GiveUpAlertMail marks the open, unacknowledged alerts opened between from
+// and before (no longer sent again) whose email did not go out as handled
+// and returns how many there were, so each is counted once.
+func (s *Store) GiveUpAlertMail(ctx context.Context, from, before time.Time) (int64, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE alerts SET notified=true
+		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND opened_at >= $1 AND opened_at < $2`, from, before)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // UnnotifiedAlerts lists the open, unacknowledged alerts opened between
 // from and to whose email did not go out (to send it again).
 func (s *Store) UnnotifiedAlerts(ctx context.Context, from, to time.Time) ([]Alert, error) {
