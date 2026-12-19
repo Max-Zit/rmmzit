@@ -3,11 +3,20 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/store"
+	"github.com/max-zit/rmmzit/internal/testdb"
 )
 
 // A result that is already there when the channel ends (or the time runs
@@ -117,5 +126,62 @@ func TestWaitIdle(t *testing.T) {
 	s.hub.remove(s.hub.conns[3])
 	if <-done {
 		t.Fatal("the update went ahead for a device that went offline")
+	}
+}
+
+// R4: when the hello cannot be recorded, the server closes the connection
+// (the agent says hello again on a new one) instead of leaving the agent
+// without a welcome, which would keep it from sending the results the
+// server waits for.
+func TestHelloStoreFailureClosesConnection(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, testdb.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(ctx, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close() // every store write fails from now on
+
+	accepted := make(chan *websocket.Conn, 1)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		accepted <- ws
+		<-r.Context().Done()
+	}))
+	defer ts.Close()
+	agentWS, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer agentWS.CloseNow()
+	closed := make(chan error, 1)
+	go func() {
+		_, _, err := agentWS.Read(ctx)
+		closed <- err
+	}()
+
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c := &agentConn{deviceID: 1, ws: <-accepted, ctx: cctx, cancel: cancel, calls: newCallSet(), hello: make(chan struct{})}
+	data, _ := json.Marshal(proto.Hello{AgentVersion: "0.25.0", Hostname: "pc", Resume: []string{"install"}})
+	if err := srv.agentMessage(cctx, c, &store.Device{ID: 1}, "", proto.Envelope{Type: proto.TypeHello, Data: data}); err == nil {
+		t.Fatal("a hello the store could not record passed")
+	}
+	if cctx.Err() == nil {
+		t.Fatal("the channel was not ended")
+	}
+	select {
+	case err := <-closed:
+		if websocket.CloseStatus(err) != websocket.StatusTryAgainLater {
+			t.Fatalf("the agent saw %v, want a close with 'try again later'", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the connection was not closed")
 	}
 }

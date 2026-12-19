@@ -721,10 +721,15 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		c.helloed = true
 		h := m.Hello
 		want := c.resumeFrom(h.Resume)
-		if err := s.store.AgentSeen(ctx, d.ID, h, ip); err != nil {
-			return err
+		err := s.store.AgentSeen(ctx, d.ID, h, ip)
+		if err == nil {
+			err = s.agentIsolation(ctx, d, h.Isolation)
 		}
-		if err := s.agentIsolation(ctx, d, h.Isolation); err != nil {
+		if err != nil {
+			// Without the welcome the agent would not send the results the
+			// server waits for: it says hello again on a new connection.
+			c.cancel()
+			_ = c.ws.Close(websocket.StatusTryAgainLater, "try again")
 			return err
 		}
 		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub(), Want: want}); err != nil {
