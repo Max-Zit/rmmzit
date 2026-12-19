@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 
@@ -48,5 +49,38 @@ func TestAwaitResultBeforeChannelEnd(t *testing.T) {
 				t.Fatalf("%s, round %d: %v (ok %v)", tc.name, i, err, out.OK)
 			}
 		}
+	}
+}
+
+// Pending stops: bounded (the oldest goes), past ones dropped, each taken
+// once and only for the commands the agent lists.
+func TestPendingStops(t *testing.T) {
+	cs := newCallSet()
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	cs.addStop(pendingStop{id: "past", until: now.Add(time.Minute)}, now)
+	cs.addStop(pendingStop{id: "a", issuer: "ana", until: now.Add(time.Hour)}, now)
+	later := now.Add(2 * time.Minute)
+	if got := cs.takeStops([]string{"past", "other"}, later); len(got) != 0 {
+		t.Fatalf("past stop taken: %+v", got)
+	}
+	got := cs.takeStops([]string{"a"}, later)
+	if len(got) != 1 || got[0].id != "a" || got[0].issuer != "ana" {
+		t.Fatalf("stops %+v", got)
+	}
+	if got := cs.takeStops([]string{"a"}, later); len(got) != 0 {
+		t.Fatal("a stop was taken twice")
+	}
+	for i := range maxPendingStops + 5 {
+		cs.addStop(pendingStop{id: "n" + strconv.Itoa(i), until: now.Add(time.Hour + time.Duration(i)*time.Second)}, now)
+	}
+	if len(cs.stops) != maxPendingStops {
+		t.Fatalf("%d stops kept", len(cs.stops))
+	}
+	if _, ok := cs.stops["n0"]; ok {
+		t.Fatal("the oldest stop was kept")
+	}
+	cs.dropStop("n10")
+	if _, ok := cs.stops["n10"]; ok {
+		t.Fatal("a stop that reached the agent was kept")
 	}
 }

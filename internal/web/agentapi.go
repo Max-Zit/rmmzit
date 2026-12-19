@@ -69,9 +69,70 @@ type hub struct {
 type callSet struct {
 	mu sync.Mutex
 	m  map[string]chan proto.Result
+	// stops are the commands stopped from the console that the agent may
+	// still run (proto.KeepsResult) because the stop did not reach it: they
+	// are stopped when the agent comes back and lists them in Hello.Resume.
+	stops map[string]pendingStop
 }
 
+// pendingStop is a stop that did not reach the agent yet.
+type pendingStop struct {
+	id, issuer string
+	until      time.Time // the agent ends the command by then anyway
+}
+
+// maxPendingStops is the most stops a device keeps (the oldest goes).
+const maxPendingStops = proto.MaxResume
+
 func newCallSet() *callSet { return &callSet{m: map[string]chan proto.Result{}} }
+
+// addStop records a stop that may not reach the agent now.
+func (cs *callSet) addStop(p pendingStop, now time.Time) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.stops == nil {
+		cs.stops = map[string]pendingStop{}
+	}
+	for id, x := range cs.stops {
+		if now.After(x.until) {
+			delete(cs.stops, id)
+		}
+	}
+	for len(cs.stops) >= maxPendingStops {
+		oldest := ""
+		for id, x := range cs.stops {
+			if oldest == "" || x.until.Before(cs.stops[oldest].until) {
+				oldest = id
+			}
+		}
+		delete(cs.stops, oldest)
+	}
+	cs.stops[p.id] = p
+}
+
+// dropStop forgets a stop that reached the agent.
+func (cs *callSet) dropStop(id string) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	delete(cs.stops, id)
+}
+
+// takeStops returns and forgets the pending stops of the given commands
+// (Hello.Resume) that are not past their time.
+func (cs *callSet) takeStops(ids []string, now time.Time) []pendingStop {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	var out []pendingStop
+	for _, id := range ids[:min(len(ids), proto.MaxResume)] {
+		if x, ok := cs.stops[id]; ok {
+			delete(cs.stops, id)
+			if !now.After(x.until) {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
+}
 
 func (cs *callSet) add(id string, ch chan proto.Result) {
 	cs.mu.Lock()
@@ -194,7 +255,11 @@ func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd pro
 		// The time is up, or the call was cancelled.
 		if errors.Is(context.Cause(ctx), errTaskCancelled) {
 			// The task was cancelled: the agent stops the command too.
-			go s.cancelCommand(deviceID, issuer, cmd.ID) // #nosec G118 -- outlives the cancelled call; own timeout
+			var until time.Time // the command ends with the channel
+			if proto.KeepsResult(kind) {
+				until = cmd.Expires.Add(proto.MaxCommandAge)
+			}
+			go s.cancelCommand(deviceID, issuer, cmd.ID, until) // #nosec G118 -- outlives the cancelled call; own timeout
 			return context.Cause(ctx)
 		}
 		// A result that came at the last moment wins.
@@ -265,12 +330,37 @@ func (h *hub) resumed(ctx context.Context, old *agentConn, id string) (*agentCon
 	}
 }
 
-// cancelCommand asks an agent to stop a command it still runs.
-func (s *Server) cancelCommand(deviceID int64, issuer, id string) {
+// cancelCommand asks an agent to stop a command it still runs. A command
+// that outlives the channel (until set: when the agent ends it anyway) is
+// stopped when the agent comes back if the stop does not reach it now.
+func (s *Server) cancelCommand(deviceID int64, issuer, id string, until time.Time) {
+	calls := s.hub.callsOf(deviceID)
+	if !until.IsZero() {
+		// Recorded before the stop is sent: the agent may come back while
+		// it fails.
+		calls.addStop(pendingStop{id: id, issuer: issuer, until: until}, s.now())
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 	defer cancel()
-	if err := s.call(ctx, deviceID, issuer, proto.KindCancel, proto.Cancel{ID: id}, nil, actionTimeout); err != nil {
+	err := s.call(ctx, deviceID, issuer, proto.KindCancel, proto.Cancel{ID: id}, nil, actionTimeout)
+	var agentErr *AgentError
+	if err == nil || errors.As(err, &agentErr) { // the stop reached the agent
+		calls.dropStop(id)
+	}
+	switch {
+	case err == nil:
+	case agentErr == nil && !until.IsZero():
+		s.log.Info("cannot stop a command on the agent now; it is stopped when the device is back", "device", deviceID, "err", err)
+	default:
 		s.log.Warn("cannot stop a command on the agent", "device", deviceID, "err", err)
+	}
+}
+
+// stopResumed stops the commands a returning agent still runs that were
+// stopped from the console while it was away.
+func (s *Server) stopResumed(c *agentConn, resume []string) {
+	for _, p := range c.calls.takeStops(resume, s.now()) {
+		go s.cancelCommand(c.deviceID, p.issuer, p.id, p.until) // #nosec G118 -- outlives the agent's message; own timeout
 	}
 }
 
@@ -633,6 +723,7 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub(), Want: want}); err != nil {
 			return err
 		}
+		s.stopResumed(c, h.Resume)
 		go s.autoUpdate(d, h.AgentVersion) // #nosec G118 -- outlives the agent's message; own timeouts inside
 		// Only this device's waiting work: after a server restart hundreds
 		// of agents connect within seconds.
