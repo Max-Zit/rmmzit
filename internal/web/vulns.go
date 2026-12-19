@@ -740,11 +740,13 @@ const AlertVuln = "vulnerability"
 func init() { alertTitles[AlertVuln] = "Critical vulnerability" }
 
 // vulnConditions open an alert per program with critical vulnerabilities
-// on devices whose alert rules ask for it.
-func (s *Server) vulnConditions(ctx context.Context, rules map[int64]MonitoringSettings) []store.Condition {
+// on devices whose alert rules ask for it. ok is false when
+// the vulnerabilities cannot be read (their alerts then stay as they are).
+func (s *Server) vulnConditions(ctx context.Context, rules map[int64]MonitoringSettings) ([]store.Condition, bool) {
 	list, err := s.store.DeviceVulns(ctx, 0)
 	if err != nil {
-		return nil
+		s.log.Warn("alerts: cannot read the vulnerabilities", "err", err)
+		return nil, false
 	}
 	type key struct {
 		dev     int64
@@ -768,5 +770,5 @@ func (s *Server) vulnConditions(ctx context.Context, rules map[int64]MonitoringS
 		conds = append(conds, store.Condition{DeviceID: k.dev, Kind: AlertVuln, Key: k.product, Severity: "critical",
 			Message: fmt.Sprintf("%d critical vulnerabilities in %s %s (for example %s)", n, f.Product, f.Version, f.ID)})
 	}
-	return conds
+	return conds, true
 }

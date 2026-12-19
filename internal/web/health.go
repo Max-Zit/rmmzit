@@ -195,12 +195,15 @@ func (s *Server) RunDiskHealth(ctx context.Context) {
 }
 
 // healthConditions are the alerts of failing network checks, expiring
-// certificates and disk or RAID problems.
-func (s *Server) healthConditions(ctx context.Context, pr *policyResolver, rules map[int64]MonitoringSettings) []store.Condition {
-	var conds []store.Condition
+// certificates and disk or RAID problems. failed lists the alert kinds
+// whose data could not be read (their alerts then stay as they are).
+func (s *Server) healthConditions(ctx context.Context, pr *policyResolver, rules map[int64]MonitoringSettings) (conds []store.Condition, failed []string) {
 	now := s.now()
 	checks, err := s.store.NetChecks(ctx, 0)
-	if err == nil {
+	if err != nil {
+		s.log.Warn("alerts: cannot read the network checks", "err", err)
+		failed = append(failed, AlertNetCheck, AlertCert)
+	} else {
 		for _, c := range checks {
 			n, _ := pr.netChecks(c.DeviceID)
 			if n == nil {
@@ -223,7 +226,8 @@ func (s *Server) healthConditions(ctx context.Context, pr *policyResolver, rules
 	}
 	health, err := s.store.DiskHealth(ctx, 0)
 	if err != nil {
-		return conds
+		s.log.Warn("alerts: cannot read the disk health", "err", err)
+		return conds, append(failed, AlertDiskHealth, AlertRAID)
 	}
 	for id, h := range health {
 		r, ok := rules[id]
@@ -266,7 +270,7 @@ func (s *Server) healthConditions(ctx context.Context, pr *policyResolver, rules
 				Message: strings.TrimSpace(a.Name + " " + a.Level + ": " + a.State)})
 		}
 	}
-	return conds
+	return conds, failed
 }
 
 // collectDiskHealth asks a device for its disk health and stores it.

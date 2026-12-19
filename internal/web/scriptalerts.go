@@ -18,12 +18,12 @@ func init() { alertTitles[AlertScript] = "Script failed" }
 // scriptConditions open an alert per library script whose last runs on a
 // device failed (or expired, if the rules count those), when the device's
 // alert rules ask for it. The alert stays open until the script runs well
-// on that device again.
-func (s *Server) scriptConditions(ctx context.Context, rules map[int64]MonitoringSettings) []store.Condition {
+// on that device again. ok is false when the results cannot be read.
+func (s *Server) scriptConditions(ctx context.Context, rules map[int64]MonitoringSettings) ([]store.Condition, bool) {
 	list, err := s.store.ScriptStreaks(ctx)
 	if err != nil {
 		s.log.Warn("alerts: cannot read the script results", "err", err)
-		return nil
+		return nil, false
 	}
 	var conds []store.Condition
 	for _, x := range list {
@@ -35,7 +35,7 @@ func (s *Server) scriptConditions(ctx context.Context, rules map[int64]Monitorin
 			conds = append(conds, store.Condition{DeviceID: x.DeviceID, Kind: AlertScript, Key: x.Name, Severity: "warning", Message: msg})
 		}
 	}
-	return conds
+	return conds, true
 }
 
 // scriptAlert says whether the streak opens an alert under the rules, and

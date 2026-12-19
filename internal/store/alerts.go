@@ -163,7 +163,9 @@ type Condition struct {
 // opened and resolved (for notifications). Open alerts of the devices in
 // keep stay open even without a condition (their data is out of date),
 // except the alert kind release names for the device (a rule switched off).
-func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string) (opened, resolved []Alert, err error) {
+// Open alerts of the kinds in keepKinds stay open on every device: their
+// source could not be read this round (a failed query is not good news).
+func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string, keepKinds map[string]bool) (opened, resolved []Alert, err error) {
 	now := s.now()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -201,7 +203,7 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 			rows.Close()
 			return nil, nil, err
 		}
-		if !seen[a.ID] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
+		if !seen[a.ID] && !keepKinds[a.Kind] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
 			gone = append(gone, a)
 		}
 	}

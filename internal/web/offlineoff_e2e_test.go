@@ -27,7 +27,7 @@ func TestOfflineAlertSwitchedOff(t *testing.T) {
 	}
 	pid := customerPolicy(t, admin, d.CustomerID, rules("15")...)
 	// An alert from before the device went offline (its data is old now).
-	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: d.ID, Kind: "cpu", Severity: "warning", Message: "busy"}}, nil, nil); err != nil {
+	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: d.ID, Kind: "cpu", Severity: "warning", Message: "busy"}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	open := func() string {

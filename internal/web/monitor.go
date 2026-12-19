@@ -68,12 +68,12 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	s.alerts.Lock()
 	defer s.alerts.Unlock()
 	m := s.Monitoring(ctx)
-	states, conds, keep, release, err := s.evaluatePolicies(ctx, m)
+	states, conds, keep, release, keepKinds, err := s.evaluatePolicies(ctx, m)
 	if err != nil {
 		s.log.Error("monitor: cannot load devices", "err", err)
 		return
 	}
-	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep, release)
+	opened, resolved, err := s.store.SyncAlerts(ctx, conds, keep, release, keepKinds)
 	if err != nil {
 		s.log.Error("monitor: cannot update alerts", "err", err)
 		return
@@ -168,11 +168,12 @@ func alertEmail(alerts []store.Alert, devs map[int64]store.MonitorState) (subjec
 // evaluatePolicies applies to each device the alert rules of its policy (or
 // the built-in ones). The load averages are computed per rule window.
 // release names the alert kind of a kept (offline) device that closes anyway:
-// its offline alert when the rule is switched off (0 minutes).
-func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, map[int64]string, error) {
+// its offline alert when the rule is switched off (0 minutes). keepKinds
+// are the alert kinds whose source could not be read this round.
+func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]store.MonitorState, []store.Condition, map[int64]bool, map[int64]string, map[string]bool, error) {
 	pr, err := s.cachedPolicies(ctx)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	m = builtinAlerts(m)
 	rules := map[int64]MonitoringSettings{}
@@ -184,7 +185,7 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	}
 	all, err := s.store.MonitorStates(ctx, store.LoadWindow{CPUMinutes: m.CPUMinutes, MemMinutes: m.MemMinutes}, windows)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	var conds []store.Condition
 	keep, release := map[int64]bool{}, map[int64]string{}
@@ -203,12 +204,31 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 			}
 		}
 	}
-	conds = append(conds, s.healthConditions(ctx, pr, rules)...)
-	conds = append(conds, s.blockedConditions(ctx, pr)...)
-	conds = append(conds, s.vulnConditions(ctx, rules)...)
-	conds = append(conds, s.scriptConditions(ctx, rules)...)
+	// A source that cannot be read keeps the open alerts of its kinds as
+	// they are this round, instead of resolving them all.
+	keepKinds := map[string]bool{}
+	c, failed := s.healthConditions(ctx, pr, rules)
+	conds = append(conds, c...)
+	for _, k := range failed {
+		keepKinds[k] = true
+	}
+	source := func(c []store.Condition, ok bool, kinds ...string) {
+		conds = append(conds, c...)
+		if !ok {
+			for _, k := range kinds {
+				keepKinds[k] = true
+			}
+		}
+	}
+	c, ok := s.blockedConditions(ctx, pr)
+	source(c, ok, AlertBlocked)
+	c, ok = s.vulnConditions(ctx, rules)
+	source(c, ok, AlertVuln)
+	c, ok = s.scriptConditions(ctx, rules)
+	source(c, ok, AlertScript)
 	conds = append(conds, s.forecastConditions(rules, m)...)
-	conds = append(conds, s.monitorConditions(ctx, pr)...)
+	c, ok = s.monitorConditions(ctx, pr)
+	source(c, ok, AlertEvent, AlertProcess)
 	// Devices in a quiet maintenance window open no new alerts; their open
 	// alerts stay as they are. An isolation alerts even then.
 	now := s.now().Local()
@@ -222,5 +242,5 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	if len(quiet) > 0 {
 		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] && c.Kind != AlertIsolated })
 	}
-	return all, conds, keep, release, nil
+	return all, conds, keep, release, keepKinds, nil
 }
