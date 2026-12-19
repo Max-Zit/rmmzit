@@ -183,6 +183,10 @@ type Agent struct {
 	connLocal  atomic.Pointer[netip.Addr]
 	isoPending atomic.Bool
 	isoErr     atomic.Pointer[string]
+	// kept holds the commands that outlive a connection, out the connection
+	// open now (nil between connections).
+	kept keeper
+	out  atomic.Pointer[channel]
 }
 
 // SysInfo is the cheap status sent with hello and heartbeats.
@@ -242,10 +246,8 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		// Jitter, so many agents do not reconnect at the same moment.
 		wait := backoff + time.Duration(rand.Int64N(int64(backoff/2)+1)) // #nosec G404 -- jitter only
-		select {
-		case <-ctx.Done():
+		if !a.waitRetry(ctx, wait, err) {
 			return nil
-		case <-time.After(wait):
 		}
 		// At most about a minute and a half: after a server restart the
 		// devices should be back online quickly.
@@ -254,6 +256,26 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// waitRetry waits before the next connection attempt and keeps the status
+// for the tray fresh meanwhile (false: ctx ended).
+func (a *Agent) waitRetry(ctx context.Context, wait time.Duration, err error) bool {
+	a.publishOffline(err)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	tick := time.NewTicker(StatusEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return true
+		case <-tick.C:
+			a.publishOffline(err)
+		}
+	}
 }
 
 var errUnknownAgent = errors.New("unknown agent")
@@ -306,7 +328,7 @@ func (a *Agent) session(ctx context.Context) error {
 	host, _ := os.Hostname()
 	a.refreshIsolation()
 	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, AgentVersion: Version, Hostname: host,
-		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport()}); err != nil {
+		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport(), Resume: a.kept.ids()}); err != nil {
 		return err
 	}
 	a.Log.Info("connected to the server", "server", a.Cfg.ServerURL)
@@ -315,6 +337,9 @@ func (a *Agent) session(ctx context.Context) error {
 
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	out := &channel{ctx: sctx, ws: ws}
+	a.out.Store(out)
+	defer a.out.CompareAndSwap(out, nil)
 	msgs := make(chan proto.Envelope, 8)
 	readErr := make(chan error, 1)
 	go func() {
@@ -430,6 +455,7 @@ func (a *Agent) session(ctx context.Context) error {
 						inventoryEvery = time.Duration(w.InventoryHours) * time.Hour
 					}
 					a.learnCommandKey(w.CommandKey)
+					a.sendWanted(sctx, ws, w.Want)
 				}
 			case proto.TypeInventoryRequest:
 				collect()

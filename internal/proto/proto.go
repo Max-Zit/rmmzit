@@ -92,6 +92,10 @@ type Hello struct {
 	LoggedOnUser string    `json:"logged_on_user"`
 	// Isolation: agents of IsolateVersion and newer (nil: unknown).
 	Isolation *Isolation `json:"isolation,omitempty"`
+	// Resume lists the commands that outlived the agent's previous
+	// connection (see KeepsResult): still running, or finished with their
+	// result kept (agents 0.25+).
+	Resume []string `json:"resume,omitempty"`
 }
 
 // Welcome tells the agent how often to report.
@@ -101,6 +105,24 @@ type Welcome struct {
 	InventoryHours   int   `json:"inventory_hours"`
 	// CommandKey is sent to agents enrolled before command signing existed.
 	CommandKey []byte `json:"command_key,omitempty"`
+	// Want lists the commands of Hello.Resume whose result the server still
+	// waits for; the agent sends their kept results (servers 0.25+).
+	Want []string `json:"want,omitempty"`
+}
+
+// MaxResume is the most command IDs Hello.Resume and Welcome.Want carry.
+const MaxResume = 32
+
+// KeepsResult reports whether a command kind outlives a lost connection:
+// installs, uninstalls and scripts are not stopped when the channel drops
+// (an installer killed halfway can break a program), and their result is
+// sent after the agent reconnects. Other commands end with the connection.
+func KeepsResult(kind string) bool {
+	switch kind {
+	case KindScriptRun, KindPackageInstall, KindWinget, KindChoco, KindUninstall:
+		return true
+	}
+	return false
 }
 
 // Heartbeat is the periodic sign of life.

@@ -46,7 +46,7 @@ func TestAgentMessageBudget(t *testing.T) {
 // few KB on the wire) is cut to the refill rate before decoding; results
 // the server waits for (1 MB file chunks) all pass, however many.
 func TestAgentResultFlood(t *testing.T) {
-	c := &agentConn{pending: map[string]chan proto.Result{}}
+	c := &agentConn{calls: newCallSet()}
 	srv := &Server{}
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
@@ -80,7 +80,7 @@ func TestAgentResultFlood(t *testing.T) {
 	c.tokens, c.refilled = 0, now
 	for i := range 300 {
 		ch := make(chan proto.Result, 1)
-		c.pending["chunk"] = ch
+		c.calls.add("chunk", ch)
 		if !c.admit(now, len(raw)) && !c.awaited(raw) {
 			t.Fatalf("chunk %d dropped", i)
 		}
@@ -90,7 +90,7 @@ func TestAgentResultFlood(t *testing.T) {
 		<-ch
 	}
 	// Once its call is done, the ID passes an empty budget no more.
-	delete(c.pending, "chunk")
+	c.calls.remove("chunk")
 	if c.tokens, c.refilled = 0, now; c.admit(now, len(raw)) || c.awaited(raw) {
 		t.Fatal("a result nobody waits for passed an empty budget")
 	}
@@ -222,7 +222,8 @@ func TestZipEntryName(t *testing.T) {
 // A message whose start names a pending result but which decodes as
 // something else (JSON takes the last of duplicate keys) gets no free pass.
 func TestAwaitedNeedsRealResult(t *testing.T) {
-	c := &agentConn{pending: map[string]chan proto.Result{"abc": make(chan proto.Result, 1)}}
+	c := &agentConn{calls: newCallSet()}
+	c.calls.add("abc", make(chan proto.Result, 1))
 	for _, tc := range []struct {
 		raw  string
 		pass bool

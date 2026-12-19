@@ -138,3 +138,19 @@ func (s *Server) AlertMailRetryBusyForTest() bool {
 	defer s.mailRetry.Unlock()
 	return s.mailRetry.busy
 }
+
+// CallKindForTest sends a command without arguments with a time limit.
+func (s *Server) CallKindForTest(ctx context.Context, deviceID int64, kind string, timeout time.Duration) error {
+	return s.call(ctx, deviceID, "test", kind, nil, nil, timeout)
+}
+
+// DropAgentForTest ends the channel of a device as a lost network would.
+func (s *Server) DropAgentForTest(deviceID int64) {
+	if c := s.hub.get(deviceID); c != nil {
+		c.cancel()
+		_ = c.ws.CloseNow()
+	}
+}
+
+// ErrInterruptedForTest: a command that outlives the channel was lost with it.
+var ErrInterruptedForTest = errInterrupted
