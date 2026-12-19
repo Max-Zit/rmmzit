@@ -246,10 +246,8 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		// Jitter, so many agents do not reconnect at the same moment.
 		wait := backoff + time.Duration(rand.Int64N(int64(backoff/2)+1)) // #nosec G404 -- jitter only
-		select {
-		case <-ctx.Done():
+		if !a.waitRetry(ctx, wait, err) {
 			return nil
-		case <-time.After(wait):
 		}
 		// At most about a minute and a half: after a server restart the
 		// devices should be back online quickly.
@@ -258,6 +256,26 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// waitRetry waits before the next connection attempt and keeps the status
+// for the tray fresh meanwhile (false: ctx ended).
+func (a *Agent) waitRetry(ctx context.Context, wait time.Duration, err error) bool {
+	a.publishOffline(err)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	tick := time.NewTicker(StatusEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return true
+		case <-tick.C:
+			a.publishOffline(err)
+		}
+	}
 }
 
 var errUnknownAgent = errors.New("unknown agent")

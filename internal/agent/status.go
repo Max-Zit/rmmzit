@@ -22,6 +22,9 @@ type Status struct {
 	Since       time.Time `json:"since"`
 	LastContact time.Time `json:"last_contact"`
 	Updated     time.Time `json:"updated"`
+	// LastError is why the last connection attempt failed (short; empty
+	// while connected).
+	LastError string `json:"last_error,omitempty"`
 	// For the agent window.
 	Hostname string         `json:"hostname"`
 	OS       string         `json:"os"`
@@ -66,6 +69,7 @@ func (a *Agent) publishStatus(connected bool) {
 	a.status.Connected = connected
 	if connected {
 		a.status.LastContact = now
+		a.status.LastError = ""
 	}
 	a.status.Version = Version
 	if u, err := url.Parse(a.Cfg.ServerURL); err == nil {
@@ -107,3 +111,25 @@ func ReadStatus(path string) (Status, error) {
 	}
 	return s, json.Unmarshal(b, &s)
 }
+
+// publishOffline publishes that the agent runs but is not connected, with
+// why the last attempt failed. It is called after every failed attempt and
+// every StatusEvery while waiting for the next, so the tray icon does not
+// take a running agent for a stopped one (it looks at Updated).
+func (a *Agent) publishOffline(err error) {
+	if err != nil {
+		msg := err.Error()
+		if r := []rune(msg); len(r) > 200 {
+			msg = string(r[:200]) + "…"
+		}
+		statusMu.Lock()
+		a.status.LastError = msg
+		statusMu.Unlock()
+	}
+	a.publishStatus(false)
+}
+
+// StatusEvery is how often the status is refreshed while the agent waits
+// to connect again (a variable for tests; the tray takes a status older
+// than 3 minutes for a stopped agent).
+var StatusEvery = time.Minute
