@@ -53,7 +53,7 @@
   {{$u := .Data.Updates}}
   <p>{{if eq $u.Mode "off"}}{{.T "Off: updates are installed only from the console"}}{{else if eq $u.Mode "security"}}{{.T "Security and critical updates, Defender definitions"}}{{else}}{{.T "All updates except feature upgrades"}}{{end}}{{if ne $u.Mode "off"}} · {{if $u.InWindow}}{{.T "In the maintenance window"}}{{else}}{{range $i, $x := $u.Days}}{{if $i}}, {{end}}{{$.T (weekday $x)}}{{end}} {{printf "%02d:00" $u.Hour}}{{end}}{{if $u.DelayDays}} · {{.T "update ring: %d days" $u.DelayDays}}{{end}}{{end}}</p>
   <p class="small">{{.T "Restart when an update needs it"}}: {{if eq $u.RestartMode "auto"}}{{.T "automatically after 5 minutes"}}{{else if eq $u.RestartMode "deadline"}}{{.T "the user is asked; automatically after %d days" $u.DeadlineDays}}{{else}}{{.T "never automatically"}}{{end}}</p>
-  {{with .Data.Restart}}<p class="flash warn">{{template "icon" "restart"}}<span>{{$.T "A restart is pending; the user was asked on %s. The computer restarts automatically after %s." ($.Time .RequestedAt) ($.Time .Deadline)}}</span></p>{{end}}
+  {{with .Data.Restart}}<p class="flash warn">{{template "icon" "restart"}}<span>{{if $.Data.RestartGivenUp}}{{$.T "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates." ($.Time .RequestedAt)}}{{else}}{{$.T "A restart is pending; the user was asked on %s. The computer restarts automatically after %s." ($.Time .RequestedAt) ($.Time .Deadline)}}{{end}}</span></p>{{end}}
 </section>
 
 <section class="panel">

@@ -295,37 +295,23 @@ func TestUpdateRingDST(t *testing.T) {
 }
 
 // A restart at the deadline: once on the deadline day, then once a day
-// while the device still needs it and is connected; only connected; a
-// restart since the deadline waits for the new scan; in the window, once
-// per window start.
+// while the device still needs it, connected or not (the task waits until
+// it comes on); a restart since the deadline waits for the new scan and is
+// not forced again on the day it happened; in the window, once per window
+// start, also for a deadline inside a window past midnight.
 func TestRestartDue(t *testing.T) {
 	loc := belgrade(t)
 	deadline := time.Date(2026, 12, 14, 14, 0, 0, 0, loc) // a Monday
-	connected := true
 	var boot *time.Time
 	var scanned time.Time
 	var mw *MaintenancePolicy
 	due := func(now time.Time) (time.Time, bool) {
-		return restartDue(deadline, mw, boot, scanned, connected, now.In(loc))
+		return restartDue(deadline, mw, boot, scanned, now.In(loc))
 	}
 	start := time.Date(2026, 12, 14, 0, 0, 0, 0, loc)
 	if got, want := onceRuns(start, 3, due), []string{"Mon 12-14 14:00 CET", "Tue 12-15 00:00 CET", "Wed 12-16 00:00 CET"}; !slices.Equal(got, want) {
-		t.Fatalf("connected: %v, want %v", got, want)
+		t.Fatalf("daily: %v, want %v", got, want)
 	}
-	// Offline at the deadline and the next morning: as soon as it connects.
-	var runs []string
-	var mark time.Time
-	for u := start; u.Before(start.Add(2 * 24 * time.Hour)); u = u.Add(time.Minute) {
-		connected = u.After(time.Date(2026, 12, 15, 9, 30, 0, 0, loc))
-		if key, ok := due(u); ok && mark.Before(key) {
-			mark = key
-			runs = append(runs, u.Format("Mon 15:04"))
-		}
-	}
-	if want := []string{"Tue 09:31"}; !slices.Equal(runs, want) {
-		t.Fatalf("offline: %v, want %v", runs, want)
-	}
-	connected = true
 	// Restarted after the deadline: wait for the scan after the restart.
 	b := deadline.Add(10 * time.Minute)
 	boot, scanned = &b, deadline.Add(-time.Hour)
@@ -333,8 +319,18 @@ func TestRestartDue(t *testing.T) {
 		t.Fatal("restarted, report from before the restart")
 	}
 	scanned = b.Add(5 * time.Minute)
+	// The scan after the restart still asks for one: not again that day.
+	if _, ok := due(b.Add(30 * time.Minute)); ok {
+		t.Fatal("forced again on the day of the restart")
+	}
 	if key, ok := due(time.Date(2026, 12, 15, 10, 0, 0, 0, loc)); !ok || !key.Equal(time.Date(2026, 12, 15, 0, 0, 0, 0, loc)) {
 		t.Fatal("the scan after the restart still needs one: once the next day")
+	}
+	// A restart before the deadline does not hold the forced one back.
+	early := deadline.Add(-3 * time.Hour)
+	boot, scanned = &early, early.Add(5*time.Minute)
+	if _, ok := due(deadline); !ok {
+		t.Fatal("restarted before the deadline")
 	}
 	boot, scanned = nil, time.Time{}
 	if _, ok := due(deadline.Add(-time.Minute)); ok {
@@ -344,6 +340,13 @@ func TestRestartDue(t *testing.T) {
 	mw = &MaintenancePolicy{Windows: []MaintWindow{{Days: []int{6}, Start: 22 * 60, Hours: 4}}}
 	if got, want := onceRuns(start, 14, due), []string{"Sat 12-19 22:00 CET", "Sat 12-26 22:00 CET"}; !slices.Equal(got, want) {
 		t.Fatalf("window: %v, want %v", got, want)
+	}
+	// A deadline inside a daily window past midnight (22:00 for 4 hours):
+	// at the deadline, then in every following window, no day skipped.
+	mw = &MaintenancePolicy{Windows: []MaintWindow{{Days: []int{0, 1, 2, 3, 4, 5, 6}, Start: 22 * 60, Hours: 4}}}
+	deadline = time.Date(2026, 12, 15, 1, 0, 0, 0, loc)
+	if got, want := onceRuns(start, 4, due), []string{"Tue 12-15 01:00 CET", "Tue 12-15 22:00 CET", "Wed 12-16 22:00 CET", "Thu 12-17 22:00 CET"}; !slices.Equal(got, want) {
+		t.Fatalf("deadline in a window past midnight: %v, want %v", got, want)
 	}
 }
 

@@ -437,7 +437,8 @@ func (n *restartNotices) forget(id int64) {
 // RunRestarts handles the restarts that policies ask for (monitor loop):
 // a device that needs a restart after updates gets a request with a
 // deadline, its user is asked by the tray icon, and at the deadline (in the
-// maintenance window, if the device has one) the server restarts it.
+// maintenance window, if the device has one) the server restarts it: at
+// most maxForcedRestarts times per request, then it is left to people.
 func (s *Server) RunRestarts(ctx context.Context) {
 	pr, err := s.cachedPolicies(ctx)
 	if err != nil {
@@ -479,29 +480,129 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				s.log.Debug("restart notice", "device", dp.ID, "err", err)
 			}
 		}
+		if !has || now.Before(req.Deadline) {
+			continue // a new request is forced from the next round on, as stored
+		}
+		id := strconv.FormatInt(dp.ID, 10)
+		n, err := s.forcedRestarts(ctx, id, req)
+		if err != nil || (n == 0 && s.oldRestartMark(ctx, id, req, now.Local())) {
+			continue
+		}
 		mw, _ := pr.maintenance(dp.ID)
-		key, due := restartDue(req.Deadline, mw, dp.BootTime, dp.Report.ScannedAt, s.Connected(dp.ID), now.Local())
+		key, due := restartDue(req.Deadline, mw, dp.BootTime, dp.Report.ScannedAt, now.Local())
 		if !due {
 			continue
 		}
-		if ok, err := s.store.MarkOnce(ctx, "restart:"+strconv.FormatInt(dp.ID, 10), key); err != nil || !ok {
-			continue
-		}
-		p := proto.Power{Action: "restart", Delay: 600, Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
-		if _, err := s.queueTask(ctx, d, "policy "+l.Policy.Name, "power", "Restart in %s seconds", []string{"600"}, p); err != nil {
-			s.log.Warn("restart deadline", "device", dp.ID, "err", err)
-		}
+		s.forceRestart(ctx, d, l.Policy.Name, req, n, key)
 	}
 }
 
+// maxForcedRestarts is how often a policy restarts a device for one restart
+// request: a device that still needs a restart after that has a problem a
+// restart does not fix.
+const maxForcedRestarts = 2
+
+// Marks (policy_marks) of the forced restarts of a device:
+//   - restart:<id> is the once-a-day key: the day (its first instant) of the
+//     last forced restart. Before 0.25 it held the deadline of the request.
+//   - restart1:<id> and restart2:<id> hold the request time of the request
+//     whose first and second forced restart they count.
+//   - restartstop:<id> holds the request time of the request for which the
+//     forced restarts were given up (audited once).
+
+// forcedRestarts counts the forced restarts of the request req.
+func (s *Server) forcedRestarts(ctx context.Context, id string, req store.RestartRequest) (int, error) {
+	n := 0
+	for i := 1; i <= maxForcedRestarts; i++ {
+		at, err := s.store.Marked(ctx, "restart"+strconv.Itoa(i)+":"+id)
+		if err != nil {
+			return 0, err
+		}
+		if !at.IsZero() && !at.Before(req.RequestedAt) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// oldRestartMark handles the upgrade from before 0.25, whose once key was
+// the deadline: a mark at or after the request time means the old version
+// already forced this restart. It is counted and taken as forced today, so
+// the change of the key does not restart the device at once; the next
+// forced restart comes on the next day (or in the next day's window).
+func (s *Server) oldRestartMark(ctx context.Context, id string, req store.RestartRequest, now time.Time) bool {
+	at, err := s.store.Marked(ctx, "restart:"+id)
+	if err != nil || at.IsZero() || at.Before(req.RequestedAt) {
+		return err != nil
+	}
+	_, _ = s.store.MarkOnce(ctx, "restart1:"+id, req.RequestedAt)
+	_, _ = s.store.MarkOnce(ctx, "restart:"+id, midnight(now))
+	return true
+}
+
+// forceRestart queues the restart of a device whose deadline is over (n
+// forced restarts so far), once for the day key, unless it was already
+// forced maxForcedRestarts times for this request or a forced restart still
+// waits for the device (a device that is off gets it when it comes on: the
+// task waits a day).
+func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy string, req store.RestartRequest, n int, key time.Time) {
+	id := strconv.FormatInt(d.ID, 10)
+	if n >= maxForcedRestarts {
+		if ok, err := s.store.MarkOnce(ctx, "restartstop:"+id, req.RequestedAt); err == nil && ok {
+			_ = s.store.Audit(ctx, "system", "", "restart.request", deviceTarget(d),
+				fmt.Sprintf("policy %q restarted %q automatically %d times and it still needs a restart; it is not restarted automatically again", policy, d.Hostname, n))
+		}
+		return
+	}
+	if s.policyRestartWaits(ctx, d.ID) {
+		return // not marked: the day is tried again when that task is gone
+	}
+	if ok, err := s.store.MarkOnce(ctx, "restart:"+id, key); err != nil || !ok {
+		return
+	}
+	if _, err := s.store.MarkOnce(ctx, "restart"+strconv.Itoa(n+1)+":"+id, req.RequestedAt); err != nil {
+		return
+	}
+	p := proto.Power{Action: "restart", Delay: 600, Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
+	if _, err := s.queueTask(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p); err != nil {
+		s.log.Warn("restart deadline", "device", d.ID, "err", err)
+	}
+}
+
+// policyRestartWaits reports whether a restart a policy queued has not run
+// yet (the device was off): another one would restart it twice.
+func (s *Server) policyRestartWaits(ctx context.Context, deviceID int64) bool {
+	list, err := s.store.DeviceTasks(ctx, deviceID, 0)
+	if err != nil {
+		return true
+	}
+	now := s.now()
+	for _, t := range list {
+		if t.Active() && t.Kind == "power" && strings.HasPrefix(t.CreatedBy, "policy ") && t.ExpiresAt.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
+// restartsGivenUp reports whether the policy gave up forcing the restart of
+// the request req (shown on the device's Policy tab).
+func (s *Server) restartsGivenUp(ctx context.Context, req store.RestartRequest) bool {
+	at, err := s.store.Marked(ctx, "restartstop:"+strconv.FormatInt(req.DeviceID, 10))
+	return err == nil && !at.IsZero() && !at.Before(req.RequestedAt)
+}
+
 // restartDue reports whether a device that still needs a restart is
-// restarted now, and the once key of that restart: the deadline on its own
-// day, then once on each later day (the day its window started) while the
-// device still needs it. The restart task lives a day, so it is queued only
-// while the agent is connected; and a restart since the deadline whose new
-// scan has not come yet waits for that scan (the agent scans again after a
-// restart).
-func restartDue(deadline time.Time, mw *MaintenancePolicy, boot *time.Time, scanned time.Time, connected bool, now time.Time) (time.Time, bool) {
+// restarted now, and the once key of that restart: the day (its first
+// instant) of now, or of the start of the maintenance window now is in, so
+// a restart is forced at most once a day (once per window, also for a
+// deadline inside a window past midnight). It is due whether the device is
+// connected or not (the task waits until it comes on). A device that
+// restarted since the deadline waits for the scan after that restart (the
+// agent scans again after a restart), and if that scan still asks for a
+// restart, it is not forced again on the day (or in the window) it
+// restarted.
+func restartDue(deadline time.Time, mw *MaintenancePolicy, boot *time.Time, scanned time.Time, now time.Time) (time.Time, bool) {
 	if now.Before(deadline) {
 		return time.Time{}, false
 	}
@@ -513,13 +614,11 @@ func restartDue(deadline time.Time, mw *MaintenancePolicy, boot *time.Time, scan
 		}
 		slot = start
 	}
-	if !connected || (boot != nil && boot.After(deadline) && boot.After(scanned)) {
+	day := midnight(slot)
+	if boot != nil && boot.After(deadline) && (boot.After(scanned) || !boot.Before(day)) {
 		return time.Time{}, false
 	}
-	if day := midnight(slot); day.After(deadline) {
-		return day, true
-	}
-	return deadline, true
+	return day, true
 }
 
 // unknownVersion reports whether winget does not know the installed version

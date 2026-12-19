@@ -609,23 +609,24 @@ type policyPart struct {
 }
 
 type devicePolicyData struct {
-	CanChange   bool // the user may set the device's own policy
-	D           *store.Device
-	Chain       []*policyLevel
-	Parts       []policyPart
-	Updates     PatchPolicy
-	Alerts      MonitoringSettings
-	Required    []RequiredAppState
-	Runs        []Automation
-	ScriptNames map[int64]string
-	Assigned    *policyLevel // the device's own assignment
-	BitLocker   bool         // the policy requires BitLocker
-	Apps        *AppUpdatePolicy
-	Maint       *MaintenancePolicy
-	InWindow    bool                  // a maintenance window is open now
-	Restart     *store.RestartRequest // a restart the policy asks for
-	Blocked     []blockedState
-	Policies    []store.Policy
+	CanChange      bool // the user may set the device's own policy
+	D              *store.Device
+	Chain          []*policyLevel
+	Parts          []policyPart
+	Updates        PatchPolicy
+	Alerts         MonitoringSettings
+	Required       []RequiredAppState
+	Runs           []Automation
+	ScriptNames    map[int64]string
+	Assigned       *policyLevel // the device's own assignment
+	BitLocker      bool         // the policy requires BitLocker
+	Apps           *AppUpdatePolicy
+	Maint          *MaintenancePolicy
+	InWindow       bool                  // a maintenance window is open now
+	Restart        *store.RestartRequest // a restart the policy asks for
+	RestartGivenUp bool                  // the policy stopped forcing that restart
+	Blocked        []blockedState
+	Policies       []store.Policy
 }
 
 func (s *Server) handleDevicePolicy(w http.ResponseWriter, r *http.Request) {
@@ -678,6 +679,7 @@ func (s *Server) handleDevicePolicy(w http.ResponseWriter, r *http.Request) {
 	if reqs, err := s.store.RestartRequests(ctx); err == nil {
 		if q, ok := reqs[d.ID]; ok {
 			dd.Restart = &q
+			dd.RestartGivenUp = s.restartsGivenUp(ctx, q)
 		}
 	}
 	if au != nil {
