@@ -85,3 +85,52 @@ func TestAlertSourceFailureKeepsAlerts(t *testing.T) {
 		t.Fatalf("open alerts after all sources read: %q", got)
 	}
 }
+
+// A source that fails ten alert checks in a row gets one audit entry, and
+// one more when it reads again; no entry a minute.
+func TestAlertSourceFailureAudited(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.device(t, "PC-AUD", "Microsoft Windows 11 Pro")
+	count := func(action string) int {
+		t.Helper()
+		var n int
+		if err := e.st.Pool().QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action=$1 AND detail LIKE '%vulnerabilities%'`, action).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE device_vulns RENAME TO x_vulns`)
+	for range 9 {
+		e.srv.CheckAlerts(ctx)
+	}
+	if n := count("alert.source.failed"); n != 0 {
+		t.Fatalf("audited after 9 failed checks: %d", n)
+	}
+	for range 6 {
+		e.srv.CheckAlerts(ctx)
+	}
+	if n := count("alert.source.failed"); n != 1 {
+		t.Fatalf("audit entries after 15 failed checks: %d", n)
+	}
+	exec(`ALTER TABLE x_vulns RENAME TO device_vulns`)
+	e.srv.CheckAlerts(ctx)
+	e.srv.CheckAlerts(ctx)
+	if f, r := count("alert.source.failed"), count("alert.source.recovered"); f != 1 || r != 1 {
+		t.Fatalf("after recovery: %d failed, %d recovered entries", f, r)
+	}
+	// A short failure is not audited.
+	exec(`ALTER TABLE device_vulns RENAME TO x_vulns`)
+	e.srv.CheckAlerts(ctx)
+	exec(`ALTER TABLE x_vulns RENAME TO device_vulns`)
+	e.srv.CheckAlerts(ctx)
+	if f, r := count("alert.source.failed"), count("alert.source.recovered"); f != 1 || r != 1 {
+		t.Fatalf("after a short failure: %d failed, %d recovered entries", f, r)
+	}
+}

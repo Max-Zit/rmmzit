@@ -323,15 +323,23 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 	}
 	// A source that cannot be read keeps the open alerts of its kinds as
-	// they are this round, instead of resolving them all.
+	// they are this round, instead of resolving them all. sources tells
+	// which sources were read (forecasts not counted: they wait for their
+	// hourly update after a start).
 	keepKinds := map[string]bool{}
+	sources := map[string]bool{}
 	c, failed := s.healthConditions(ctx, pr, rules)
 	conds = append(conds, c...)
 	for _, k := range failed {
 		keepKinds[k] = true
 	}
-	source := func(c []store.Condition, ok bool, kinds ...string) {
+	sources["network checks"] = !slices.Contains(failed, AlertNetCheck)
+	sources["disk health"] = !slices.Contains(failed, AlertDiskHealth)
+	source := func(name string, c []store.Condition, ok bool, kinds ...string) {
 		conds = append(conds, c...)
+		if name != "" {
+			sources[name] = ok
+		}
 		if !ok {
 			for _, k := range kinds {
 				keepKinds[k] = true
@@ -339,15 +347,16 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 		}
 	}
 	c, ok := s.blockedConditions(ctx, pr)
-	source(c, ok, AlertBlocked)
+	source("blocked programs", c, ok, AlertBlocked)
 	c, ok = s.vulnConditions(ctx, rules)
-	source(c, ok, AlertVuln)
+	source("vulnerabilities", c, ok, AlertVuln)
 	c, ok = s.scriptConditions(ctx, rules)
-	source(c, ok, AlertScript)
+	source("script results", c, ok, AlertScript)
 	c, ok = s.forecastConditions(rules, m)
-	source(c, ok, AlertDiskFull)
+	source("", c, ok, AlertDiskFull)
 	c, ok = s.monitorConditions(ctx, pr)
-	source(c, ok, AlertEvent, AlertProcess)
+	source("monitors", c, ok, AlertEvent, AlertProcess)
+	s.noteSources(ctx, sources)
 	// Devices in a quiet maintenance window open no new alerts; their open
 	// alerts stay as they are. An isolation alerts even then.
 	quiet := s.quietDevices(pr)
@@ -371,4 +380,35 @@ func (s *Server) quietDevices(pr *policyResolver) map[int64]bool {
 		}
 	}
 	return quiet
+}
+
+// sourceFailLimit is how many alert checks in a row (one a minute) a source
+// may fail before an audit entry says so.
+const sourceFailLimit = 10
+
+// noteSources counts the alert checks in a row each source could not be
+// read: at sourceFailLimit one audit entry, and one more when it reads
+// again (the caller holds s.alerts).
+func (s *Server) noteSources(ctx context.Context, read map[string]bool) {
+	if s.srcFails == nil {
+		s.srcFails = map[string]int{}
+	}
+	for name, ok := range read {
+		n := s.srcFails[name]
+		if ok {
+			if n >= sourceFailLimit {
+				s.log.Info("alerts: a source can be read again", "source", name)
+				_ = s.store.Audit(ctx, "-", "server", "alert.source.recovered", "settings", "alerts: "+name+" can be read again")
+			}
+			delete(s.srcFails, name)
+			continue
+		}
+		n++
+		s.srcFails[name] = n
+		if n == sourceFailLimit {
+			s.log.Warn("alerts: a source could not be read for 10 minutes; its alerts are kept as they were", "source", name)
+			_ = s.store.Audit(ctx, "-", "server", "alert.source.failed", "settings",
+				"alerts: "+name+" could not be read for 10 minutes; its alerts are kept as they were")
+		}
+	}
 }

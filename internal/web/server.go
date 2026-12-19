@@ -42,6 +42,7 @@ type Server struct {
 	backups     backupRunner    // one console backup at a time
 	isoErrs     isolationErrors // isolation errors the agents report
 	started     time.Time       // when the background work started (under alerts)
+	srcFails    map[string]int  // alert checks in a row a source failed (under alerts)
 	mailRetry   alertMailRetry  // alert emails sent again after a failure
 	chanQueue   channelQueues   // alert posts waiting per channel
 	log         *slog.Logger
