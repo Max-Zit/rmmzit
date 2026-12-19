@@ -113,6 +113,9 @@ type securityData struct {
 	Users  []string // throttled usernames
 	// TwoFA is the two-factor form: the saved mode, or what was entered.
 	TwoFA *twoFAChange
+	// APIClients is the trusted API clients form: the saved list, or what
+	// was entered.
+	APIClients *string
 }
 
 func (s *Server) handleSecurity(w http.ResponseWriter, r *http.Request) {
@@ -124,15 +127,26 @@ func (s *Server) showSecurity(w http.ResponseWriter, r *http.Request, status int
 }
 
 func (s *Server) showSecurityForm(w http.ResponseWriter, r *http.Request, status int, x SecuritySettings, tf *twoFAChange, errMsg string) {
+	s.showSecurityData(w, r, status, x, &securityData{TwoFA: tf}, errMsg)
+}
+
+// showSecurityData shows the page with the forms of d that were entered
+// (TwoFA, APIClients); the others show x.
+func (s *Server) showSecurityData(w http.ResponseWriter, r *http.Request, status int, x SecuritySettings, d *securityData, errMsg string) {
 	blocks, err := s.store.Blocks(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	if tf == nil {
-		tf = &twoFAChange{Mode: x.twoFAMode(), Nets: strings.Join(x.TwoFactorNets, "\n")}
+	if d.TwoFA == nil {
+		d.TwoFA = &twoFAChange{Mode: x.twoFAMode(), Nets: strings.Join(x.TwoFactorNets, "\n")}
 	}
-	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: &securityData{X: x, Blocks: blocks, Users: s.guard.throttledUsers(r.Context()), TwoFA: tf}}
+	if d.APIClients == nil {
+		t := strings.Join(x.TrustedAPIClients, "\n")
+		d.APIClients = &t
+	}
+	d.X, d.Blocks, d.Users = x, blocks, s.guard.throttledUsers(r.Context())
+	p := &Page{Title: "Sign-in and security", Nav: "settings", Data: d}
 	if errMsg != "" {
 		p.Error = translate(s.lang(r, userFrom(r)), errMsg)
 	}

@@ -34,6 +34,14 @@
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
+<section class="panel" id="api-clients">
+  <h2>{{.T "Trusted API clients"}}</h2>
+  <form method="post" action="/settings/security/api-clients" class="stack">
+    <label>{{.T "Addresses"}}<textarea name="trusted_api_clients" rows="3" placeholder="203.0.113.10">{{.Data.APIClients}}</textarea><small>{{.T "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network)."}}</small></label>
+    {{if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p>{{template "freshnote" .}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" required autocomplete="current-password"></label>{{end}}
+    <div><button class="primary">{{.T "Save"}}</button></div>
+  </form>
+</section>
 <section class="panel">
   <h2>{{.T "Blocked addresses"}}</h2>
   {{if .Data.Blocks}}

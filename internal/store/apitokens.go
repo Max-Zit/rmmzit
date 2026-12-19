@@ -85,6 +85,18 @@ func (s *Store) DeleteAPIToken(ctx context.Context, userID, id int64) error {
 	return err
 }
 
+// TokenExpired reports whether secret is a token that exists but has run
+// out (TokenUser refused it). It changes nothing.
+func (s *Store) TokenExpired(ctx context.Context, secret string) bool {
+	if !strings.HasPrefix(secret, TokenPrefix) || len(secret) > 200 {
+		return false
+	}
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM api_tokens WHERE token_hash=$1 AND expires_at IS NOT NULL AND expires_at <= $2`,
+		auth.HashToken("api", secret), s.now()).Scan(&n)
+	return err == nil && n > 0
+}
+
 // TokenUser authenticates a token: the user it acts as, with the token's
 // role if that is lower than the user's, and the token.
 func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken, error) {

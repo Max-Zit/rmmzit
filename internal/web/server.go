@@ -301,6 +301,10 @@ type SecuritySettings struct {
 	// "" or "required", "trusted" (not from TwoFactorNets) or "off".
 	TwoFactor     string   `json:"two_factor,omitempty"`
 	TwoFactorNets []string `json:"two_factor_networks,omitempty"`
+	// TrustedAPIClients are single addresses of central consoles that
+	// call the API (apiclients.go): their wrong API tokens do not count
+	// toward the address block.
+	TrustedAPIClients []string `json:"trusted_api_clients,omitempty"`
 }
 
 // DefaultSecurity: short sessions, as the console controls every machine.
@@ -320,7 +324,10 @@ func (x SecuritySettings) Validate() error {
 	case x.BlockMinutes < 1 || x.BlockMinutes > 10080:
 		return errors.New("the block must last 1–10080 minutes")
 	}
-	return x.validateTwoFactor()
+	if err := x.validateTwoFactor(); err != nil {
+		return err
+	}
+	return x.validateAPIClients()
 }
 
 func (s *Server) security(ctx context.Context) SecuritySettings {
@@ -529,6 +536,7 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /settings/security", s.handleSecurity)
 	admin("POST /settings/security", s.handleSecuritySave)
 	admin("POST /settings/security/2fa", s.handleSecurity2FA)
+	admin("POST /settings/security/api-clients", s.handleSecurityAPIClients)
 	admin("POST /settings/security/unblock", s.handleUnblock)
 	admin("POST /settings/security/unthrottle", s.handleUnthrottle)
 	admin("GET /settings/backup", s.handleBackupSettings)
