@@ -134,21 +134,24 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 	}
 	reboot, _ := dnfNeedsReboot(ctx)
 	r := &PatchScanResult{RebootRequired: reboot}
-	for _, l := range strings.Split(out, "\n") {
-		f := strings.Fields(l)
-		if len(f) != 3 || !strings.Contains(f[0], ".") {
-			continue
-		}
-		name := f[0][:strings.LastIndex(f[0], ".")]
-		arch := f[0][strings.LastIndex(f[0], ".")+1:]
-		u := proto.PatchUpdate{ID: name, Title: name + " → " + f[1], Categories: []string{"Updates"}}
-		if sec[name+"-"+f[1]+"."+arch] {
+	at := map[string]int{} // the package name is the ID: one entry for all arches
+	for _, p := range parseDnfCheckUpdate(out) {
+		name := p.Name
+		u := proto.PatchUpdate{ID: name, Title: name + " → " + p.Version, Categories: []string{"Updates"}}
+		if sec[name+"-"+p.Version+"."+p.Arch] {
 			u.Categories = []string{"Security Updates"}
 		}
 		if strings.HasPrefix(name, "kernel") || name == "glibc" || name == "systemd" {
 			u.Reboot = true
 		}
+		if i, ok := at[name]; ok {
+			if u.Categories[0] == "Security Updates" {
+				r.Updates[i].Categories = u.Categories
+			}
+			continue
+		}
 		if proto.ValidUpdateID(u.ID) {
+			at[name] = len(r.Updates)
 			r.Updates = append(r.Updates, u)
 		}
 	}
