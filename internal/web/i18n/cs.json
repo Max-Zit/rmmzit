@@ -1954,5 +1954,6 @@
   "At most %d trusted API clients.": "Nejvýše %d důvěryhodných klientů API.",
   "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "Jednotlivé adresy centrálních konzolí, které volají API, jedna na řádek, nejvýše 20. Chybný nebo prošlý token API z těchto adres se nezapočítává do blokování adresy; smějí zadat nejvýše 30 chybných tokenů za minutu. Přihlášení do konzole z těchto adres je chráněno jako vždy. Za reverzní proxy se adresa klienta bere z důvěryhodných proxy (Nastavení → Síť).",
   "Trusted API clients": "Důvěryhodní klienti API",
-  "interrupted: the device disconnected while the command ran": "přerušeno: zařízení se odpojilo, zatímco příkaz běžel"
+  "interrupted: the device disconnected while the command ran": "přerušeno: zařízení se odpojilo, zatímco příkaz běžel",
+  "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Čeká se na restart; uživatel byl požádán %s. Počítač byl dvakrát automaticky restartován a restart stále potřebuje, proto se už automaticky nerestartuje; restartujte ho sami nebo zkontrolujte jeho aktualizace."
 }
