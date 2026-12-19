@@ -171,8 +171,8 @@ func dnfNeedsReboot(ctx context.Context) (reboot, known bool) {
 	}
 	nctx, cancel := context.WithTimeout(ctx, needsRestartingMax)
 	defer cancel()
-	_, code, err := runOut(nctx, "needs-restarting", "-r")
-	return needsRestartingVerdict(code, err)
+	out, code, err := runOut(nctx, "needs-restarting", "-r")
+	return needsRestartingVerdict(code, out, err)
 }
 
 func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error) {

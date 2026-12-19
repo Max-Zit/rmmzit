@@ -9,19 +9,27 @@ import (
 )
 
 func TestNeedsRestartingVerdict(t *testing.T) {
+	const reboot = "Core libraries or services have been updated since boot-up:\n  * kernel\n\nReboot is required to fully utilize these updates.\nMore information: https://access.redhat.com/solutions/27943\n"
+	const fine = "No core libraries or services have been updated since boot-up.\nReboot should not be necessary.\n"
+	const crash = "Traceback (most recent call last):\n  File \"/usr/bin/needs-restarting\", line 5, in <module>\nModuleNotFoundError: No module named 'dnf'\n"
+	const dnfErr = "Error: Failed to download metadata for repo 'baseos'\n"
 	for _, c := range []struct {
 		code          int
+		out           string
 		err           error
 		reboot, known bool
 	}{
-		{0, nil, false, true},
-		{1, nil, true, true},
-		{2, nil, false, false},                    // unknown exit code
-		{-1, errors.New("timeout"), false, false}, // killed after the time limit
-		{1, errors.New("exec failed"), false, false},
+		{0, fine, nil, false, true},
+		{1, reboot, nil, true, true},
+		{1, crash, nil, false, false},  // Python crash ends with code 1 too
+		{1, dnfErr, nil, false, false}, // dnf error ends with code 1 too
+		{1, "", nil, false, false},
+		{2, reboot, nil, false, false},                // unknown exit code
+		{-1, "", errors.New("timeout"), false, false}, // killed after the time limit
+		{1, reboot, errors.New("exec failed"), false, false},
 	} {
-		if r, k := needsRestartingVerdict(c.code, c.err); r != c.reboot || k != c.known {
-			t.Errorf("code %d err %v: reboot=%v known=%v", c.code, c.err, r, k)
+		if r, k := needsRestartingVerdict(c.code, c.out, c.err); r != c.reboot || k != c.known {
+			t.Errorf("code %d out %q err %v: reboot=%v known=%v", c.code, c.out, c.err, r, k)
 		}
 	}
 }
