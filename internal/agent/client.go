@@ -327,8 +327,10 @@ func (a *Agent) session(ctx context.Context) error {
 	si := a.Info()
 	host, _ := os.Hostname()
 	a.refreshIsolation()
+	// The commands offered here; the welcome says which results to send.
+	resume := a.kept.ids()
 	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, AgentVersion: Version, Hostname: host,
-		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport(), Resume: a.kept.ids()}); err != nil {
+		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport(), Resume: resume}); err != nil {
 		return err
 	}
 	a.Log.Info("connected to the server", "server", a.Cfg.ServerURL)
@@ -455,6 +457,8 @@ func (a *Agent) session(ctx context.Context) error {
 						inventoryEvery = time.Duration(w.InventoryHours) * time.Hour
 					}
 					a.learnCommandKey(w.CommandKey)
+					a.kept.settle(resume, w.Want)
+					resume = nil // once per connection
 					a.sendWanted(sctx, ws, w.Want)
 				}
 			case proto.TypeInventoryRequest:

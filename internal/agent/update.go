@@ -25,6 +25,9 @@ var self *Agent
 
 var updating atomic.Bool
 
+// errUpdateWaits: an install or script that outlives a connection runs.
+var errUpdateWaits = errors.New("a command is still running; the update waits")
+
 // RunInstaller starts the downloaded installer (tests replace it).
 var RunInstaller = startInstaller
 
@@ -55,6 +58,12 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 	if self == nil {
 		return nil, errors.New("the agent is not running")
 	}
+	// The update stops the service and with it an install or script that
+	// outlived a lost connection (an installer killed halfway can break a
+	// program); the server tries again later.
+	if self.kept.busy() {
+		return nil, errUpdateWaits
+	}
 	if !updating.CompareAndSwap(false, true) {
 		return nil, errors.New("an update is already running")
 	}
@@ -62,6 +71,10 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 	if err != nil {
 		updating.Store(false)
 		return nil, err
+	}
+	if self.kept.busy() { // one started during the download
+		updating.Store(false)
+		return nil, errUpdateWaits
 	}
 	self.Log.Info("installing agent update", "version", a.Version, "file", path)
 	if err := RunInstaller(path, filepath.Join(filepath.Dir(path), "update-"+a.Version+".log")); err != nil {

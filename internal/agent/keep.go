@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -90,20 +91,51 @@ func (k *keeper) finish(res proto.Result, until time.Time) {
 	k.done[res.ID] = keptResult{res: res, until: until, at: now}
 }
 
-// ids are the commands still running or with a kept result (Hello.Resume).
+// busy reports whether a command that outlives a connection still runs.
+func (k *keeper) busy() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.init()
+	k.expire(time.Now())
+	return len(k.running) > 0
+}
+
+// ids are the commands still running or with a kept result (Hello.Resume):
+// the running ones first (they matter most: a stop from the console waits
+// for them), then the results, newest first.
 func (k *keeper) ids() []string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.init()
 	k.expire(time.Now())
-	var out []string
+	out := make([]string, 0, len(k.running)+len(k.done))
 	for id := range k.running {
 		out = append(out, id)
 	}
+	slices.Sort(out)
+	done := make([]string, 0, len(k.done))
 	for id := range k.done {
-		out = append(out, id)
+		done = append(done, id)
 	}
+	slices.SortFunc(done, func(a, b string) int { return k.done[b].at.Compare(k.done[a].at) })
+	out = append(out, done...)
 	return out[:min(len(out), proto.MaxResume)]
+}
+
+// settle drops the kept results the agent offered in its hello (resume)
+// that the server does not ask for (Welcome.Want): nobody waits for them.
+func (k *keeper) settle(resume, want []string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	wanted := map[string]bool{}
+	for _, id := range want[:min(len(want), proto.MaxResume)] {
+		wanted[id] = true
+	}
+	for _, id := range resume {
+		if !wanted[id] {
+			delete(k.done, id)
+		}
+	}
 }
 
 // wanted returns the kept results of the given commands.

@@ -56,3 +56,18 @@ func TestStatusRefreshedWhileOffline(t *testing.T) {
 		t.Fatalf("after connecting: %+v", s)
 	}
 }
+
+// R6: an offline status without a reason clears the reason of an earlier
+// failed attempt (it would mislead).
+func TestPublishOfflineClearsOldError(t *testing.T) {
+	dir := t.TempDir()
+	a := &Agent{Dir: dir, Cfg: &Config{ServerURL: "https://rmm.example:8444"}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	a.publishOffline(errors.New("dial tcp: connection refused"))
+	if s, _ := ReadStatus(StatusPath(dir)); s.LastError != "dial tcp: connection refused" {
+		t.Fatalf("reason %q", s.LastError)
+	}
+	a.publishOffline(nil)
+	if s, _ := ReadStatus(StatusPath(dir)); s.Connected || s.LastError != "" {
+		t.Fatalf("after an offline status without a reason: %+v", s)
+	}
+}

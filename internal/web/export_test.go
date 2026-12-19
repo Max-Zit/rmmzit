@@ -157,3 +157,22 @@ var ErrInterruptedForTest = errInterrupted
 
 // SetAlertMailTimeoutForTest shortens the time of one alert email.
 func SetAlertMailTimeoutForTest(d time.Duration) { alertMailTimeout = d }
+
+// CallArgsForTest sends a command with arguments and a time limit.
+func (s *Server) CallArgsForTest(ctx context.Context, deviceID int64, kind string, args any, timeout time.Duration) error {
+	return s.call(ctx, deviceID, "test", kind, args, nil, timeout)
+}
+
+// TaskCtxForTest is the context of a task and its Stop from the console.
+func TaskCtxForTest() (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	return ctx, func() { cancel(errTaskCancelled) }
+}
+
+// PendingStopsForTest is how many stops wait for a device to come back.
+func (s *Server) PendingStopsForTest(deviceID int64) int {
+	cs := s.hub.callsOf(deviceID)
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return len(cs.stops)
+}
