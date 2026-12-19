@@ -99,6 +99,7 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 		s.log.Info("alert opened", "device", d.Hostname, "kind", a.Kind, "key", a.Key, "message", a.Message)
 	}
 	if !m.EmailOnOpen || len(m.Recipients) == 0 {
+		s.skipAlertMail(ctx, opened)
 		return
 	}
 	var send []store.Alert
@@ -111,6 +112,11 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	}
 	e := s.Email(ctx)
 	if !e.Configured() {
+		// No mail server (not a settings read that failed): no email to send later.
+		var raw EmailSettings
+		if s.store.GetSetting(ctx, settingEmail, &raw) == nil && !raw.Configured() {
+			s.skipAlertMail(ctx, opened)
+		}
 		return
 	}
 	subject, body := alertEmail(send, names)
@@ -136,6 +142,22 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	}()
 }
 
+// skipAlertMail marks alerts whose email is not sent on purpose (alert
+// emails off, no recipients, no mail server) as handled: switching emails
+// on later does not send them all at once.
+func (s *Server) skipAlertMail(ctx context.Context, opened []store.Alert) {
+	if len(opened) == 0 {
+		return
+	}
+	ids := make([]int64, len(opened))
+	for i, a := range opened {
+		ids[i] = a.ID
+	}
+	if err := s.store.MarkNotified(ctx, ids); err != nil {
+		s.log.Warn("alerts: cannot mark alerts without an email", "err", err)
+	}
+}
+
 func (s *Server) sendAlertMail(ctx context.Context, e EmailSettings, to []string, subject, body string) error {
 	if s.alertMail != nil {
 		return s.alertMail(ctx, e, to, subject, body)
@@ -153,6 +175,9 @@ const (
 	// alertMailFirstTry: younger alerts may still be in their first email
 	// (it has 90 seconds).
 	alertMailFirstTry = 3 * time.Minute
+	// alertMailGiveUpFrom: alerts that left the window up to this old are
+	// counted as given up (older ones are from before this check existed).
+	alertMailGiveUpFrom = 2 * time.Hour
 )
 
 // alertMailTimeout is the time of one alert email (a variable for tests).
@@ -182,6 +207,14 @@ func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names
 	e := s.Email(ctx)
 	if !e.Configured() {
 		return
+	}
+	// Alerts that left the window without their email are given up: one
+	// audit entry for all of them this round (each is counted once).
+	if n, err := s.store.GiveUpAlertMail(ctx, now.Add(-alertMailGiveUpFrom), now.Add(-alertMailRetryWindow)); err != nil {
+		s.log.Warn("alerts: cannot give up old alert emails", "err", err)
+	} else if n > 0 {
+		s.log.Warn("alert email given up", "alerts", n)
+		_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", fmt.Sprintf("alert email for %d alert(s) given up", n))
 	}
 	list, err := s.store.UnnotifiedAlerts(ctx, now.Add(-alertMailRetryWindow), now.Add(-alertMailFirstTry))
 	if err != nil {

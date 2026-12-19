@@ -129,7 +129,21 @@ func TestAlertMailRetry(t *testing.T) {
 	if check(10 * time.Minute) {
 		t.Fatal("an alert older than an hour was sent again")
 	}
-	if _, err := e.st.Pool().Exec(ctx, `UPDATE alerts SET opened_at=$2 WHERE device_id=$1`, c.ID, e.clock().Add(-5*time.Minute)); err != nil {
+	// It is given up: one audit entry, and it counts as handled.
+	givenUp := func() int {
+		var n int
+		if err := e.st.Pool().QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='alert.email.failed' AND detail='alert email for 1 alert(s) given up'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if givenUp() != 1 || !notified(c) {
+		t.Fatalf("given up: %d audit entries, notified %v", givenUp(), notified(c))
+	}
+	if check(10*time.Minute) || givenUp() != 1 {
+		t.Fatalf("given up again: %d audit entries", givenUp())
+	}
+	if _, err := e.st.Pool().Exec(ctx, `UPDATE alerts SET opened_at=$2, notified=false WHERE device_id=$1`, c.ID, e.clock().Add(-5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	m.EmailOnOpen = false
@@ -191,4 +205,74 @@ func TestAlertMailMarkedAfterSlowSend(t *testing.T) {
 		}
 		return n
 	})
+}
+
+// Alerts opened while their email is skipped on purpose (alert emails off,
+// or no mail server) are not emailed later when emails are switched on.
+func TestAlertMailSkippedNotSentLater(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	sent := 0
+	e.srv.SetAlertMailForTest(func(context.Context, web.EmailSettings, []string, string, string) error {
+		mu.Lock()
+		sent++
+		mu.Unlock()
+		return nil
+	})
+	m := e.srv.Monitoring(ctx)
+	m.EmailOnOpen, m.Recipients = true, []string{"it@example.com"}
+	if err := e.st.SetSetting(ctx, "monitoring", m); err != nil {
+		t.Fatal(err)
+	}
+	notified := func(d *store.Device) bool {
+		t.Helper()
+		var n bool
+		if err := e.st.Pool().QueryRow(ctx, `SELECT notified FROM alerts WHERE device_id=$1`, d.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	offline := func(name string) *store.Device {
+		d := e.device(t, name, "Microsoft Windows 11 Pro")
+		if _, err := e.st.Pool().Exec(ctx, `UPDATE devices SET connected=false, last_seen_at=$2 WHERE id=$1`, d.ID, e.clock().Add(-2*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// No mail server.
+	a := offline("PC-NOMAIL")
+	e.srv.CheckAlerts(ctx)
+	if !notified(a) {
+		t.Fatal("alert without a mail server left for a later email")
+	}
+	// Alert emails off.
+	if err := e.st.SetSetting(ctx, "email", web.EmailSettings{Host: "mail.test", Port: 25, Security: "none", From: "rmm@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	m.EmailOnOpen = false
+	if err := e.st.SetSetting(ctx, "monitoring", m); err != nil {
+		t.Fatal(err)
+	}
+	b := offline("PC-OFF")
+	e.srv.CheckAlerts(ctx)
+	if !notified(b) {
+		t.Fatal("alert with emails off left for a later email")
+	}
+	// Switched on: nothing old goes out.
+	m.EmailOnOpen = true
+	if err := e.st.SetSetting(ctx, "monitoring", m); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(5 * time.Minute)
+	e.srv.CheckAlerts(ctx)
+	// A retry starts (busy) within the check; wait for it to end.
+	if e.srv.AlertMailRetryBusyForTest() {
+		waitFor(t, "retry", func() bool { return !e.srv.AlertMailRetryBusyForTest() })
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sent != 0 {
+		t.Fatalf("%d old alert email(s) sent after emails were switched on", sent)
+	}
 }
