@@ -55,11 +55,18 @@ func TestAgentHeartbeatWhileMeasurementHangs(t *testing.T) {
 	go func() { done <- a.Run(runCtx) }()
 
 	waitFor(t, "hello", func() bool { return e.srv.Connected(cfg.DeviceID) })
-	d, _ := e.st.Device(ctx, cfg.DeviceID)
-	t0 := *d.LastSeenAt
+	var t0 time.Time // last seen is written right after the hello
+	waitFor(t, "last seen", func() bool {
+		d, err := e.st.Device(ctx, cfg.DeviceID)
+		if err != nil || d.LastSeenAt == nil {
+			return false
+		}
+		t0 = *d.LastSeenAt
+		return true
+	})
 	waitFor(t, "a heartbeat without metrics while measuring hangs", func() bool {
-		d, _ = e.st.Device(ctx, cfg.DeviceID)
-		return d.LastSeenAt != nil && d.LastSeenAt.After(t0)
+		d, err := e.st.Device(ctx, cfg.DeviceID)
+		return err == nil && d.LastSeenAt != nil && d.LastSeenAt.After(t0)
 	})
 	if m, _, _, _ := e.st.DeviceMetrics(ctx, cfg.DeviceID); m != nil {
 		t.Fatalf("metrics before the measurement returned: %+v", m)

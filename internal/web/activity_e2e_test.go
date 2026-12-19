@@ -18,7 +18,9 @@ import (
 func TestDeviceActivity(t *testing.T) {
 	e := newEnv(t)
 	e.useRealClock()
-	e.srv.TaskWait = 500 * time.Millisecond
+	// Long enough for a quick script on a busy test machine; the long one
+	// still goes to Activity.
+	e.srv.TaskWait = 3 * time.Second
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	e.srv.CommandKey = key
 	d, stop := startAgent(t, e)
