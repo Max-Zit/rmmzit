@@ -183,6 +183,10 @@ type Agent struct {
 	connLocal  atomic.Pointer[netip.Addr]
 	isoPending atomic.Bool
 	isoErr     atomic.Pointer[string]
+	// kept holds the commands that outlive a connection, out the connection
+	// open now (nil between connections).
+	kept keeper
+	out  atomic.Pointer[channel]
 }
 
 // SysInfo is the cheap status sent with hello and heartbeats.
@@ -306,7 +310,7 @@ func (a *Agent) session(ctx context.Context) error {
 	host, _ := os.Hostname()
 	a.refreshIsolation()
 	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, AgentVersion: Version, Hostname: host,
-		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport()}); err != nil {
+		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport(), Resume: a.kept.ids()}); err != nil {
 		return err
 	}
 	a.Log.Info("connected to the server", "server", a.Cfg.ServerURL)
@@ -315,6 +319,9 @@ func (a *Agent) session(ctx context.Context) error {
 
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	out := &channel{ctx: sctx, ws: ws}
+	a.out.Store(out)
+	defer a.out.CompareAndSwap(out, nil)
 	msgs := make(chan proto.Envelope, 8)
 	readErr := make(chan error, 1)
 	go func() {
@@ -430,6 +437,7 @@ func (a *Agent) session(ctx context.Context) error {
 						inventoryEvery = time.Duration(w.InventoryHours) * time.Hour
 					}
 					a.learnCommandKey(w.CommandKey)
+					a.sendWanted(sctx, ws, w.Want)
 				}
 			case proto.TypeInventoryRequest:
 				collect()

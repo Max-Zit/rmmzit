@@ -58,16 +58,55 @@ func keepAlive(ctx context.Context, ws *websocket.Conn) {
 type hub struct {
 	mu    sync.Mutex
 	conns map[int64]*agentConn
+	// calls are the commands waiting for a result, per device: they outlive
+	// a channel, so a result sent after a reconnect still finds its call.
+	calls map[int64]*callSet
+	// wake is closed (and replaced) when a channel is added.
+	wake chan struct{}
+}
+
+// callSet maps the IDs of a device's commands to the calls waiting for them.
+type callSet struct {
+	mu sync.Mutex
+	m  map[string]chan proto.Result
+}
+
+func newCallSet() *callSet { return &callSet{m: map[string]chan proto.Result{}} }
+
+func (cs *callSet) add(id string, ch chan proto.Result) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.m[id] = ch
+}
+
+func (cs *callSet) remove(id string) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	delete(cs.m, id)
+}
+
+func (cs *callSet) get(id string) chan proto.Result {
+	if cs == nil {
+		return nil
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return cs.m[id]
 }
 
 type agentConn struct {
 	deviceID int64
 	agentID  string
 	ws       *websocket.Conn
-	cancel   context.CancelFunc
+	// ctx ends with the channel.
+	ctx    context.Context
+	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	pending map[string]chan proto.Result
+	calls *callSet
+	// hello is closed when the agent's hello was handled; resume then holds
+	// the commands it still runs or kept a result of (Hello.Resume).
+	hello  chan struct{}
+	resume map[string]bool
 
 	// Read loop only (no lock): the message budget, what the message being
 	// handled cost, and the last metrics sample.
@@ -82,7 +121,15 @@ type agentConn struct {
 // ErrOffline is returned for commands to a device without a channel.
 var ErrOffline = errors.New("the device is offline")
 
-// call sends a signed command and waits for its result.
+// errInterrupted: the channel dropped while a command that outlives it ran,
+// and the agent that came back neither runs it nor kept its result (an
+// older agent, or the agent restarted), or it did not come back in time.
+var errInterrupted = errors.New("interrupted: the device disconnected while the command ran")
+
+// call sends a signed command and waits for its result. When the channel
+// ends first, a command that ends with it fails with ErrOffline at once;
+// one that outlives it (proto.KeepsResult) waits for the agent to come
+// back and send the result.
 func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, args, out any, timeout time.Duration) error {
 	c := s.hub.get(deviceID)
 	if c == nil {
@@ -102,38 +149,96 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 		return err
 	}
 	ch := make(chan proto.Result, 1)
-	c.mu.Lock()
-	c.pending[cmd.ID] = ch
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.pending, cmd.ID)
-		c.mu.Unlock()
-	}()
+	c.calls.add(cmd.ID, ch)
+	defer c.calls.remove(cmd.ID)
 	if err := send(ctx, c.ws, proto.TypeCommand, sc); err != nil {
 		return ErrOffline
 	}
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	select {
-	case res := <-ch:
-		if res.Error != "" {
-			return &AgentError{Msg: res.Error}
+	dropped := false // the channel the command went out on ended
+	for {
+		select {
+		case res := <-ch:
+			return result(res, out)
+		case <-c.ctx.Done():
+			dropped = true
+			if !proto.KeepsResult(kind) {
+				return ErrOffline
+			}
+			nc, err := s.hub.resumed(tctx, c, cmd.ID)
+			if err == nil {
+				c, dropped = nc, false // the agent still runs it: wait on the new channel
+				continue
+			}
+			if tctx.Err() == nil {
+				// A late result may have come with the new channel.
+				select {
+				case res := <-ch:
+					return result(res, out)
+				default:
+				}
+				return errInterrupted
+			}
+		case <-tctx.Done():
 		}
-		if out != nil && len(res.Data) > 0 {
-			return json.Unmarshal(res.Data, out)
-		}
-		return nil
-	case <-tctx.Done():
+		// The time is up, or the call was cancelled.
 		if errors.Is(context.Cause(ctx), errTaskCancelled) {
 			// The task was cancelled: the agent stops the command too.
 			go s.cancelCommand(deviceID, issuer, cmd.ID) // #nosec G118 -- outlives the cancelled call; own timeout
 			return context.Cause(ctx)
 		}
+		if dropped || c.ctx.Err() != nil {
+			if proto.KeepsResult(kind) {
+				return errInterrupted
+			}
+			return ErrOffline
+		}
 		if s.hub.get(deviceID) != c {
 			return ErrOffline
 		}
 		return errors.New("the device did not answer in time")
+	}
+}
+
+// result is the outcome of a command from its result.
+func result(res proto.Result, out any) error {
+	if res.Error != "" {
+		return &AgentError{Msg: res.Error}
+	}
+	if out != nil && len(res.Data) > 0 {
+		return json.Unmarshal(res.Data, out)
+	}
+	return nil
+}
+
+// resumed waits for the next channel of old's device and its hello, and
+// returns it when the agent still runs command id or kept its result;
+// errInterrupted when it does neither, ctx's error when ctx ends first.
+func (h *hub) resumed(ctx context.Context, old *agentConn, id string) (*agentConn, error) {
+	for {
+		h.mu.Lock()
+		nc, wake := h.conns[old.deviceID], h.wake
+		h.mu.Unlock()
+		if nc != nil && nc != old {
+			select {
+			case <-nc.hello:
+				if nc.resume[id] {
+					return nc, nil
+				}
+				return nil, errInterrupted
+			case <-nc.ctx.Done():
+				old = nc // gone before its hello: wait for the next one
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		select {
+		case <-wake:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 }
 
@@ -154,10 +259,7 @@ func (e *AgentError) Error() string { return e.Msg }
 // deliver hands a result to the call waiting for it; false: none waits (or
 // it has its result already).
 func (c *agentConn) deliver(res proto.Result) bool {
-	c.mu.Lock()
-	ch := c.pending[res.ID]
-	c.mu.Unlock()
-	if ch != nil {
+	if ch := c.calls.get(res.ID); ch != nil {
 		select {
 		case ch <- res:
 			return true
@@ -167,13 +269,48 @@ func (c *agentConn) deliver(res proto.Result) bool {
 	return false
 }
 
-func newHub() *hub { return &hub{conns: map[int64]*agentConn{}} }
+// resumeFrom records the commands a connecting agent says it still runs or
+// kept the result of (Hello.Resume), lets the calls waiting for the device
+// see them, and returns those the server still waits for (Welcome.Want).
+func (c *agentConn) resumeFrom(ids []string) []string {
+	c.resume = map[string]bool{}
+	var want []string
+	for _, id := range ids[:min(len(ids), proto.MaxResume)] {
+		c.resume[id] = true
+		if c.calls.get(id) != nil {
+			want = append(want, id)
+		}
+	}
+	if c.hello != nil {
+		close(c.hello)
+	}
+	return want
+}
+
+func newHub() *hub {
+	return &hub{conns: map[int64]*agentConn{}, calls: map[int64]*callSet{}, wake: make(chan struct{})}
+}
+
+// callsOf is the call set of a device (one per device, kept for the
+// server's lifetime: a few bytes per device).
+func (h *hub) callsOf(id int64) *callSet {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cs := h.calls[id]
+	if cs == nil {
+		cs = newCallSet()
+		h.calls[id] = cs
+	}
+	return cs
+}
 
 // add registers a channel and closes an older one of the same device.
 func (h *hub) add(c *agentConn) {
 	h.mu.Lock()
 	old := h.conns[c.deviceID]
 	h.conns[c.deviceID] = c
+	close(h.wake) // calls waiting for the device to come back
+	h.wake = make(chan struct{})
 	h.mu.Unlock()
 	if old != nil {
 		old.cancel()
@@ -313,7 +450,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(proto.MaxMessageSize)
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &agentConn{deviceID: d.ID, agentID: d.AgentID, ws: ws, cancel: cancel, pending: map[string]chan proto.Result{}}
+	c := &agentConn{deviceID: d.ID, agentID: d.AgentID, ws: ws, ctx: ctx, cancel: cancel, calls: s.hub.callsOf(d.ID), hello: make(chan struct{})}
 	s.hub.add(c)
 	ip := clientIP(r)
 	defer func() {
@@ -463,13 +600,14 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		}
 		c.helloed = true
 		h := m.Hello
+		want := c.resumeFrom(h.Resume)
 		if err := s.store.AgentSeen(ctx, d.ID, h, ip); err != nil {
 			return err
 		}
 		if err := s.agentIsolation(ctx, d, h.Isolation); err != nil {
 			return err
 		}
-		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub()}); err != nil {
+		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub(), Want: want}); err != nil {
 			return err
 		}
 		go s.autoUpdate(d, h.AgentVersion) // #nosec G118 -- outlives the agent's message; own timeouts inside
@@ -599,9 +737,7 @@ func (c *agentConn) awaitedID(data []byte) string {
 	if !ok {
 		return ""
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pending[string(id)] == nil {
+	if c.calls.get(string(id)) == nil {
 		return ""
 	}
 	return string(id)

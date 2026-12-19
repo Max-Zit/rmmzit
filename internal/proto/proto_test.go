@@ -41,3 +41,16 @@ func TestSignVerify(t *testing.T) {
 		t.Fatal("long-lived command accepted")
 	}
 }
+
+// Installs, uninstalls and scripts outlive a lost connection; the rest
+// (patch.install runs aside on the agent anyway) end with it.
+func TestKeepsResult(t *testing.T) {
+	for kind, want := range map[string]bool{
+		KindScriptRun: true, KindPackageInstall: true, KindWinget: true, KindChoco: true, KindUninstall: true,
+		KindFSList: false, KindSvcList: false, KindPatchInstall: false, KindAgentUpdate: false, KindCancel: false, KindIsolate: false,
+	} {
+		if KeepsResult(kind) != want {
+			t.Errorf("KeepsResult(%q) = %v", kind, !want)
+		}
+	}
+}

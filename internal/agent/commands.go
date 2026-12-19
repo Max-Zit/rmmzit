@@ -108,7 +108,17 @@ func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.Sig
 	if cmd.Kind != proto.KindFSRead && cmd.Kind != proto.KindFSWrite {
 		a.Log.Info("command", "kind", cmd.Kind, "by", cmd.Issuer, "args", trim(redact(cmd.Args), 300))
 	}
-	cctx, cancel := context.WithDeadline(ctx, cmd.Expires.Add(proto.MaxCommandAge))
+	until := cmd.Expires.Add(proto.MaxCommandAge)
+	// Installs and scripts are not stopped by a lost connection (an
+	// installer killed halfway can break a program); their result is kept
+	// for the server until the command expires.
+	keep := proto.KeepsResult(cmd.Kind) && a.runCtx != nil
+	base := ctx
+	if keep {
+		base = a.runCtx
+		a.kept.begin(cmd.ID, until)
+	}
+	cctx, cancel := context.WithDeadline(base, until)
 	defer cancel()
 	runningCommands.add(cmd.ID, cancel)
 	defer runningCommands.remove(cmd.ID)
@@ -119,6 +129,10 @@ func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.Sig
 		if res.Data, err = json.Marshal(out); err != nil {
 			res.Error = err.Error()
 		}
+	}
+	if keep {
+		a.finishKept(res, until)
+		return
 	}
 	if err := sendMsg(ctx, ws, proto.TypeResult, res); err != nil {
 		a.Log.Warn("cannot send a command result", "err", err)
