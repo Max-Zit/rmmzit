@@ -164,6 +164,7 @@ func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
 	a.Log.Info("installing Windows updates", "count", len(in.IDs), "by", in.By)
 	ictx, cancel := context.WithTimeout(ctx, patchInstallMax)
 	res, err := PatchInstall(ictx, a.currentDefinitions(ictx, in.IDs))
+	ended := ictx.Err() != nil // stopped from the console, over the time limit or the agent stopping
 	cancel()
 	run.Finished = time.Now().UTC()
 	if err != nil {
@@ -180,7 +181,9 @@ func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
 			a.Log.Warn(res.Note)
 		}
 	}
-	if run.RebootRequired && in.Reboot {
+	if run.RebootRequired && in.Reboot && !restartAfterInstall(ended, err, res) {
+		a.Log.Warn("the installation did not finish cleanly, so the computer is not restarted automatically")
+	} else if run.RebootRequired && in.Reboot {
 		if err := restartAfterUpdates(5*time.Minute, "Windows updates were installed. The computer restarts in 5 minutes; save your work."); err != nil {
 			a.Log.Warn("cannot schedule the restart after updates", "err", err)
 		} else {
@@ -190,6 +193,27 @@ func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
 	a.Log.Info("Windows updates installed", "result", run.Result, "reboot_required", run.RebootRequired, "err", run.Error)
 	a.changePatches(func(r *proto.PatchReport) { r.Install = run })
 	a.scanJob(a.runCtx) // the list changed (also after a stop from the console)
+}
+
+// restartAfterInstall reports whether an installation may end with the
+// automatic restart: never when it was stopped or ran out of time, when it
+// ended with an error (Linux: the package manager's exit code was not 0, for
+// example on a held apt/dnf lock, where an old /var/run/reboot-required would
+// otherwise restart the machine with dpkg half done), or when no update was
+// installed at all.
+func restartAfterInstall(ended bool, err error, res *PatchInstallResult) bool {
+	if ended || err != nil || res == nil {
+		return false
+	}
+	if len(res.Results) == 0 {
+		return res.Result == 2 || res.Result == 3
+	}
+	for _, r := range res.Results {
+		if r.Result == 2 || r.Result == 3 {
+			return true
+		}
+	}
+	return false
 }
 
 // currentDefinitions swaps requested definition updates (Defender) for the
