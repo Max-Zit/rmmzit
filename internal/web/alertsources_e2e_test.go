@@ -21,6 +21,20 @@ func TestAlertSourceFailureKeepsAlerts(t *testing.T) {
 	}
 	// The blocked-program source reads only devices with blocked programs.
 	customerPolicy(t, admin, d.CustomerID, "name", "Blocked", "software_set", "1", "blk_match", "torrent", "blk_action", "alert")
+	// The sources fail before the alerts exist: a check the policy save
+	// started in the background must not resolve them first.
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := map[string]string{"net_check_state": "x_net", "device_disk_health": "x_disk", "script_streaks": "x_streaks",
+		"monitor_state": "x_monitor", "device_vulns": "x_vulns"}
+	for from, to := range broken {
+		exec(`ALTER TABLE ` + from + ` RENAME TO ` + to)
+	}
+	exec(`ALTER TABLE devices RENAME COLUMN inventory TO x_inventory`)
 	kinds := []string{"netcheck", "certificate", "diskhealth", "raid", "blocked", "vulnerability", "script", "event", "process"}
 	var conds []store.Condition
 	for _, k := range kinds {
@@ -49,19 +63,7 @@ func TestAlertSourceFailureKeepsAlerts(t *testing.T) {
 		sort.Strings(k)
 		return strings.Join(k, ",")
 	}
-	exec := func(sql string) {
-		t.Helper()
-		if _, err := e.st.Pool().Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// Every source fails: nothing is resolved.
-	broken := map[string]string{"net_check_state": "x_net", "device_disk_health": "x_disk", "script_streaks": "x_streaks",
-		"monitor_state": "x_monitor", "device_vulns": "x_vulns"}
-	for from, to := range broken {
-		exec(`ALTER TABLE ` + from + ` RENAME TO ` + to)
-	}
-	exec(`ALTER TABLE devices RENAME COLUMN inventory TO x_inventory`)
 	e.srv.CheckAlerts(ctx)
 	all := append([]string(nil), kinds...)
 	sort.Strings(all)
