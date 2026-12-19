@@ -311,7 +311,7 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		}
 		rep := dp.Report
 		if rep == nil || rep.State != proto.PatchIdle || !s.Connected(dp.ID) ||
-			(dp.AutoInstallOn != nil && dp.AutoInstallOn.Format("2006-01-02") == day.Format("2006-01-02")) {
+			autoInstallDone(dp.AutoInstallOn, day) {
 			continue
 		}
 		ids := p.pick(rep, s.windowsUpdatesSeen(ctx, dp.ID, rep), s.now())
@@ -364,4 +364,12 @@ func trimText(s string, n int) string {
 		n--
 	}
 	return s[:n] + "…"
+}
+
+// autoInstallDone reports whether the automatic installation already ran
+// for day or a later one (on is the date stored in auto_install_on):
+// overlapping windows (Monday 20:00 for 8 hours and Tuesday 00:00) switch
+// between their start days, and must not install once per switch.
+func autoInstallDone(on *time.Time, day time.Time) bool {
+	return on != nil && on.Format("2006-01-02") >= day.Format("2006-01-02")
 }

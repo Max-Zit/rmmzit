@@ -59,17 +59,19 @@ func (m *MaintenancePolicy) windowStart(now time.Time) (time.Time, bool) {
 	if m == nil {
 		return time.Time{}, false
 	}
-	day := midnight(now)
+	y, mo, dd := now.Date()
 	var start time.Time
 	found := false
 	for _, w := range m.Windows {
 		// A window can start today or on an earlier day and still run.
 		for back := 0; back <= 1; back++ {
-			d := day.AddDate(0, 0, -back)
+			d := time.Date(y, mo, dd-back, 12, 0, 0, 0, now.Location()) // noon: that date, whatever DST does at midnight
 			if !containsInt(w.Days, int(d.Weekday())) {
 				continue
 			}
 			st := wallClock(d, w.Start)
+			// Known limit: the length is in real hours, so a window over a
+			// DST change ends an hour earlier or later by the clock.
 			if !now.Before(st) && now.Before(st.Add(time.Duration(w.Hours)*time.Hour)) && (!found || st.After(start)) {
 				start, found = st, true
 			}
@@ -78,26 +80,44 @@ func (m *MaintenancePolicy) windowStart(now time.Time) (time.Time, bool) {
 	return start, found
 }
 
-// midnight is the start of t's day.
+// midnight is the first instant of t's calendar date in t's zone. Where the
+// spring DST change skips midnight itself (America/Santiago, America/Havana,
+// Atlantic/Azores) time.Date(…, 0, 0, …) falls back to 23:00 of the day
+// before; then the date starts at the change.
 func midnight(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	y, m, d := t.Date()
+	m0 := time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+	if m0.Day() == d {
+		return m0
+	}
+	_, end := m0.ZoneBounds()
+	return end
 }
 
 // wallClock is the time minute (of the day) on day's date in day's
 // location. A time the spring DST change skips is the first instant after
 // the gap; a time the autumn change repeats is its first occurrence.
+// Known limit: the repeated half hour of a 30-minute DST change
+// (Australia/Lord_Howe) is not recognised as repeated.
 func wallClock(day time.Time, minute int) time.Time {
 	h, m := minute/60, minute%60
-	t := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, day.Location())
+	y, mo, d := day.Date()
+	t := time.Date(y, mo, d, h, m, 0, 0, day.Location())
 	if e := t.Add(-time.Hour); e.Day() == t.Day() && e.Hour() == h && e.Minute() == m {
 		return e // the repeated hour: the first one
 	}
-	if t.Hour() == h && t.Minute() == m {
+	if t.Day() == d && t.Hour() == h && t.Minute() == m {
 		return t
 	}
-	// Skipped: the change is at the start (or the end) of t's zone period.
+	// Skipped: time.Date moved the wall time forward (into the period after
+	// the gap, which starts at the change) or back (into the period before
+	// it, which ends at the change; also onto the day before when midnight
+	// is skipped).
+	ty, tmo, td := t.Date()
+	got := time.Date(ty, tmo, td, t.Hour(), t.Minute(), 0, 0, time.UTC)
+	want := time.Date(y, mo, d, h, m, 0, 0, time.UTC)
 	start, end := t.ZoneBounds()
-	if t.Day() != day.Day() || t.Hour()*60+t.Minute() > minute {
+	if got.After(want) {
 		if !start.IsZero() {
 			return start
 		}
@@ -185,16 +205,18 @@ func isWindowsOS(os string) bool { return os == "" || strings.Contains(os, "Wind
 
 // ---- update rings
 
-// ringSlack is how much earlier than its exact delay an update ring lets an
-// item through: a scheduled run anywhere in its hour, or a few seconds
-// earlier than the last one, must not wait a whole cycle.
-const ringSlack = time.Hour
-
-// waits reports whether a new item first seen at first still waits for the
-// ring's delay. The days are calendar days in now's zone (a week with a DST
-// change has 167 or 169 hours).
+// ringWaits reports whether a new item first seen at first still waits for
+// the ring's delay: a delay of N days lets it through from the Nth calendar
+// day (in now's zone) after the day it was first seen, at any time of that
+// day. First seen is when a run found it (anywhere in a window of up to 24
+// hours, or a late task), so the time of day must not count.
 func ringWaits(first time.Time, delayDays int, now time.Time) bool {
-	return delayDays > 0 && !first.IsZero() && now.Before(first.In(now.Location()).AddDate(0, 0, delayDays).Add(-ringSlack))
+	if delayDays <= 0 || first.IsZero() {
+		return false
+	}
+	fy, fm, fd := first.In(now.Location()).Date()
+	ny, nm, nd := now.Date()
+	return time.Date(ny, nm, nd, 0, 0, 0, 0, time.UTC).Before(time.Date(fy, fm, fd+delayDays, 0, 0, 0, 0, time.UTC))
 }
 
 // windowsUpdatesSeen records the updates of a report and returns when each
