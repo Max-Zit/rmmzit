@@ -150,8 +150,8 @@ func disks() []proto.Disk {
 			continue
 		}
 		seen[fl[0]], seen["mount:"+fl[1]] = true, true
-		bs := uint64(st.Bsize) // #nosec G115 -- block size is positive
-		out = append(out, proto.Disk{Drive: fl[1], Label: fl[0], FS: fl[2], Size: st.Blocks * bs, Free: st.Bavail * bs})
+		size, free := statfsBytes(st.Blocks, st.Bavail, uint64(st.Frsize), uint64(st.Bsize)) // #nosec G115 -- block sizes are positive
+		out = append(out, proto.Disk{Drive: fl[1], Label: fl[0], FS: fl[2], Size: size, Free: free})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Drive < out[j].Drive })
 	return out

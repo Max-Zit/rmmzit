@@ -132,7 +132,8 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 			}
 		}
 	}
-	r := &PatchScanResult{RebootRequired: dnfNeedsReboot(ctx)}
+	reboot, _ := dnfNeedsReboot(ctx)
+	r := &PatchScanResult{RebootRequired: reboot}
 	for _, l := range strings.Split(out, "\n") {
 		f := strings.Fields(l)
 		if len(f) != 3 || !strings.Contains(f[0], ".") {
@@ -154,12 +155,21 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 	return r, nil
 }
 
-func dnfNeedsReboot(ctx context.Context) bool {
+// needsRestartingMax limits `needs-restarting -r`, so a hanging check cannot
+// hold up the scan or the restart after an installation.
+const needsRestartingMax = 2 * time.Minute
+
+// dnfNeedsReboot asks needs-restarting (dnf-utils) whether a restart is
+// needed. known is false when the tool is missing or gave no clear answer;
+// then no automatic restart happens.
+func dnfNeedsReboot(ctx context.Context) (reboot, known bool) {
 	if !have("needs-restarting") {
-		return false
+		return false, false
 	}
-	_, code, err := runOut(ctx, "needs-restarting", "-r")
-	return err == nil && code == 1
+	nctx, cancel := context.WithTimeout(ctx, needsRestartingMax)
+	defer cancel()
+	_, code, err := runOut(nctx, "needs-restarting", "-r")
+	return needsRestartingVerdict(code, err)
 }
 
 func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error) {
@@ -171,11 +181,13 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	var out string
 	var code int
 	var err error
+	dnf := false
 	switch {
 	case have("apt-get"):
 		args := append([]string{"install", "--only-upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "--"}, ids...)
 		out, code, err = runOut(ctx, "apt-get", args...)
 	case have("dnf"):
+		dnf = true
 		out, code, err = runOut(ctx, "dnf", append([]string{"-y", "upgrade", "--"}, ids...)...)
 	default:
 		return nil, errors.New("no supported package manager (apt or dnf)")
@@ -183,7 +195,16 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	if err != nil {
 		return nil, err
 	}
-	res := &PatchInstallResult{Result: 2, RebootRequired: rebootRequired()}
+	res := &PatchInstallResult{Result: 2}
+	if dnf {
+		// /var/run/reboot-required is Debian's; dnf systems ask needs-restarting.
+		var known bool
+		if res.RebootRequired, known = dnfNeedsReboot(ctx); !known {
+			res.Note = "cannot tell whether a restart is needed (needs-restarting from dnf-utils is missing or gave no answer), so the computer is not restarted automatically"
+		}
+	} else {
+		res.RebootRequired = rebootRequired()
+	}
 	result := 2
 	if code != 0 {
 		res.Result, result = 4, 4
