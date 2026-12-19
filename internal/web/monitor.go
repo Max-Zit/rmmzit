@@ -337,7 +337,8 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	source(c, ok, AlertVuln)
 	c, ok = s.scriptConditions(ctx, rules)
 	source(c, ok, AlertScript)
-	conds = append(conds, s.forecastConditions(rules, m)...)
+	c, ok = s.forecastConditions(rules, m)
+	source(c, ok, AlertDiskFull)
 	c, ok = s.monitorConditions(ctx, pr)
 	source(c, ok, AlertEvent, AlertProcess)
 	// Devices in a quiet maintenance window open no new alerts; their open
