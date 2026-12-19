@@ -158,3 +158,37 @@ func TestAlertMailRetry(t *testing.T) {
 		t.Fatal("sent again in a quiet maintenance window")
 	}
 }
+
+// A first alert email that went out at the end of its time is still marked
+// as sent (the mark has its own time), so it is not sent again.
+func TestAlertMailMarkedAfterSlowSend(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if err := e.st.SetSetting(ctx, "email", web.EmailSettings{Host: "mail.test", Port: 25, Security: "none", From: "rmm@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	m := e.srv.Monitoring(ctx)
+	m.EmailOnOpen, m.Recipients = true, []string{"it@example.com"}
+	if err := e.st.SetSetting(ctx, "monitoring", m); err != nil {
+		t.Fatal(err)
+	}
+	web.SetAlertMailTimeoutForTest(50 * time.Millisecond)
+	t.Cleanup(func() { web.SetAlertMailTimeoutForTest(90 * time.Second) })
+	// The mail server takes the whole time, then accepts the message.
+	e.srv.SetAlertMailForTest(func(ctx context.Context, _ web.EmailSettings, _ []string, _, _ string) error {
+		<-ctx.Done()
+		return nil
+	})
+	d := e.device(t, "PC-SLOW", "Microsoft Windows 11 Pro")
+	if _, err := e.st.Pool().Exec(ctx, `UPDATE devices SET connected=false, last_seen_at=$2 WHERE id=$1`, d.ID, e.clock().Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.CheckAlerts(ctx)
+	waitFor(t, "alert marked as emailed", func() bool {
+		var n bool
+		if err := e.st.Pool().QueryRow(ctx, `SELECT notified FROM alerts WHERE device_id=$1`, d.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	})
+}

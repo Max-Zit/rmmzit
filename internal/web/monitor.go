@@ -121,14 +121,18 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	// The mail goes out in the background: a slow mail server must not hold
 	// the alert check (and everything waiting for its lock).
 	go func() { // #nosec G118 -- the mail outlives this check; own timeout
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		if err := s.sendAlertMail(ctx, e, m.Recipients, subject, body); err != nil {
+		mctx, cancel := context.WithTimeout(context.Background(), alertMailTimeout)
+		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
+		cancel()
+		// A fresh context: a send that used up its time still gets written.
+		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer acancel()
+		if err != nil {
 			s.log.Error("alert email failed", "err", err)
-			_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
+			_ = s.store.Audit(actx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
 			return
 		}
-		_ = s.store.MarkNotified(ctx, ids)
+		_ = s.store.MarkNotified(actx, ids)
 	}()
 }
 
@@ -150,6 +154,9 @@ const (
 	// (it has 90 seconds).
 	alertMailFirstTry = 3 * time.Minute
 )
+
+// alertMailTimeout is the time of one alert email (a variable for tests).
+var alertMailTimeout = 90 * time.Second
 
 // alertMailRetry is the state of the resending.
 type alertMailRetry struct {
@@ -207,7 +214,7 @@ func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names
 			s.mailRetry.busy = false
 			s.mailRetry.Unlock()
 		}()
-		mctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		mctx, cancel := context.WithTimeout(context.Background(), alertMailTimeout)
 		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
 		cancel()
 		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)

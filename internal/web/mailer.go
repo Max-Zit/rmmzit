@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net"
 	"net/mail"
@@ -193,5 +194,11 @@ func sendMailParts(ctx context.Context, e EmailSettings, to []string, subject, b
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server accepted the message with the end of DATA: a failed QUIT
+	// (a server that drops the connection early) does not unsend it, and
+	// an error here would send it again.
+	if err := c.Quit(); err != nil {
+		slog.Warn("email sent, but the SMTP server did not end the session cleanly", "server", e.Host, "err", err)
+	}
+	return nil
 }

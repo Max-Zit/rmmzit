@@ -154,3 +154,6 @@ func (s *Server) DropAgentForTest(deviceID int64) {
 
 // ErrInterruptedForTest: a command that outlives the channel was lost with it.
 var ErrInterruptedForTest = errInterrupted
+
+// SetAlertMailTimeoutForTest shortens the time of one alert email.
+func SetAlertMailTimeoutForTest(d time.Duration) { alertMailTimeout = d }
