@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -26,8 +27,7 @@ func TestKeeper(t *testing.T) {
 	k.finish(proto.Result{ID: "fin", Data: json.RawMessage(`{"exit_code":0}`)}, later)
 	k.finish(proto.Result{ID: "old", Error: "x"}, time.Now().Add(-time.Second)) // expired at once
 	ids := k.ids()
-	slices.Sort(ids)
-	if !slices.Equal(ids, []string{"fin", "run"}) {
+	if !slices.Equal(ids, []string{"run", "fin"}) {
 		t.Fatalf("ids %v", ids)
 	}
 	got := k.wanted([]string{"fin", "run", "unknown"})
@@ -113,5 +113,46 @@ func TestUpdateWaitsForKeptCommand(t *testing.T) {
 	self.kept.finish(proto.Result{ID: "install"}, time.Now().Add(time.Hour))
 	if self.kept.busy() {
 		t.Fatal("a finished command still counts as running")
+	}
+}
+
+// R5: the hello lists the running commands first, then the results, newest
+// first; after the welcome the results the server did not ask for go
+// (also those of an older server, which asks for none), the asked-for ones
+// and those not offered in the hello stay.
+func TestKeeperSettle(t *testing.T) {
+	var k keeper
+	later := time.Now().Add(time.Hour)
+	for _, id := range []string{"r1", "r2"} {
+		k.begin(id, later)
+	}
+	for i, id := range []string{"d1", "d2", "d3"} {
+		k.finish(proto.Result{ID: id}, later)
+		r := k.done[id]
+		r.at = time.Now().Add(time.Duration(i-10) * time.Second) // distinct finishing times
+		k.done[id] = r
+	}
+	resume := k.ids()
+	if want := []string{"r1", "r2", "d3", "d2", "d1"}; !slices.Equal(resume, want) {
+		t.Fatalf("ids %v, want %v", resume, want)
+	}
+	k.finish(proto.Result{ID: "late"}, later) // finished after the hello
+	k.settle(resume, []string{"d2"})
+	if r := k.wanted([]string{"d1", "d2", "d3", "late"}); len(r) != 2 || r[0].ID != "d2" || r[1].ID != "late" {
+		t.Fatalf("kept after the welcome: %+v", r)
+	}
+	if !k.busy() {
+		t.Fatal("running commands were dropped")
+	}
+
+	// Many running commands come first, before the cut at MaxResume.
+	var m keeper
+	m.finish(proto.Result{ID: "done"}, later)
+	for i := range proto.MaxResume + 4 {
+		m.begin(fmt.Sprintf("run%02d", i), later)
+	}
+	ids := m.ids()
+	if len(ids) != proto.MaxResume || slices.Contains(ids, "done") {
+		t.Fatalf("ids %v", ids)
 	}
 }

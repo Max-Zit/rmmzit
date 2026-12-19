@@ -112,7 +112,7 @@ func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.Sig
 	// Installs and scripts are not stopped by a lost connection (an
 	// installer killed halfway can break a program); their result is kept
 	// for the server until the command expires.
-	keep := proto.KeepsResult(cmd.Kind) && a.runCtx != nil
+	keep := proto.KeepsResult(cmd.Kind, cmd.Args) && a.runCtx != nil
 	base := ctx
 	if keep {
 		base = a.runCtx

@@ -113,14 +113,27 @@ type Welcome struct {
 // MaxResume is the most command IDs Hello.Resume and Welcome.Want carry.
 const MaxResume = 32
 
-// KeepsResult reports whether a command kind outlives a lost connection:
-// installs, uninstalls and scripts are not stopped when the channel drops
-// (an installer killed halfway can break a program), and their result is
-// sent after the agent reconnects. Other commands end with the connection.
-func KeepsResult(kind string) bool {
+// KeepsResult reports whether a command (kind and arguments) outlives a
+// lost connection: installs, uninstalls and scripts are not stopped when
+// the channel drops (an installer killed halfway can break a program), and
+// their result is sent after the agent reconnects. Other commands end with
+// the connection, among them the winget and Chocolatey lists and searches
+// (nothing to break; a page waits for them).
+func KeepsResult(kind string, args json.RawMessage) bool {
 	switch kind {
-	case KindScriptRun, KindPackageInstall, KindWinget, KindChoco, KindUninstall:
+	case KindScriptRun, KindPackageInstall, KindUninstall:
 		return true
+	case KindWinget, KindChoco:
+		var a struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal(args, &a) != nil {
+			return false
+		}
+		if kind == KindChoco {
+			return a.Action == ChocoInstall || a.Action == ChocoUpgrade
+		}
+		return a.Action == WingetInstall || a.Action == WingetUpgrade || a.Action == WingetUninstall
 	}
 	return false
 }

@@ -3,6 +3,7 @@ package proto
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -42,15 +43,39 @@ func TestSignVerify(t *testing.T) {
 	}
 }
 
-// Installs, uninstalls and scripts outlive a lost connection; the rest
-// (patch.install runs aside on the agent anyway) end with it.
+// Installs, uninstalls, scripts and the winget/Chocolatey actions that
+// change software outlive a lost connection; the rest (patch.install runs
+// aside on the agent anyway; winget and Chocolatey lists) end with it.
 func TestKeepsResult(t *testing.T) {
 	for kind, want := range map[string]bool{
-		KindScriptRun: true, KindPackageInstall: true, KindWinget: true, KindChoco: true, KindUninstall: true,
+		KindScriptRun: true, KindPackageInstall: true, KindUninstall: true,
 		KindFSList: false, KindSvcList: false, KindPatchInstall: false, KindAgentUpdate: false, KindCancel: false, KindIsolate: false,
 	} {
-		if KeepsResult(kind) != want {
+		if KeepsResult(kind, nil) != want {
 			t.Errorf("KeepsResult(%q) = %v", kind, !want)
+		}
+	}
+	for _, tc := range []struct {
+		kind, args string
+		want       bool
+	}{
+		{KindWinget, `{"action":"install","id":"Git.Git"}`, true},
+		{KindWinget, `{"action":"upgrade","id":"--all"}`, true},
+		{KindWinget, `{"action":"uninstall","id":"Git.Git"}`, true},
+		{KindWinget, `{"action":"upgrades"}`, false},
+		{KindWinget, `{"action":"list"}`, false},
+		{KindWinget, `{"action":"search","query":"git"}`, false},
+		{KindChoco, `{"action":"install","id":"git"}`, true},
+		{KindChoco, `{"action":"upgrade","id":"--all"}`, true},
+		{KindChoco, `{"action":"search","query":"git"}`, false},
+		{KindChoco, `{"action":"outdated"}`, false},
+		{KindChoco, `{"action":"uninstall","id":"git"}`, false}, // no such Chocolatey action
+		{KindWinget, ``, false},
+		{KindWinget, `null`, false},
+		{KindChoco, `[1]`, false},
+	} {
+		if got := KeepsResult(tc.kind, json.RawMessage(tc.args)); got != tc.want {
+			t.Errorf("KeepsResult(%q, %s) = %v", tc.kind, tc.args, got)
 		}
 	}
 }

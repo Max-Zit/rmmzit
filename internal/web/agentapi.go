@@ -242,7 +242,7 @@ func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd pro
 				return result(res, out)
 			}
 			dropped = true
-			if !proto.KeepsResult(kind) {
+			if !proto.KeepsResult(kind, cmd.Args) {
 				return ErrOffline
 			}
 			nc, err := s.hub.resumed(tctx, c, cmd.ID)
@@ -263,7 +263,7 @@ func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd pro
 		if errors.Is(context.Cause(ctx), errTaskCancelled) {
 			// The task was cancelled: the agent stops the command too.
 			var until time.Time // the command ends with the channel
-			if proto.KeepsResult(kind) {
+			if proto.KeepsResult(kind, cmd.Args) {
 				until = cmd.Expires.Add(proto.MaxCommandAge)
 			}
 			go s.cancelCommand(deviceID, issuer, cmd.ID, until) // #nosec G118 -- outlives the cancelled call; own timeout
@@ -274,7 +274,7 @@ func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd pro
 			return result(res, out)
 		}
 		if dropped || c.ctx.Err() != nil {
-			if proto.KeepsResult(kind) {
+			if proto.KeepsResult(kind, cmd.Args) {
 				return errInterrupted
 			}
 			return ErrOffline

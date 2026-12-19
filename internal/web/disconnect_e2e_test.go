@@ -162,12 +162,16 @@ func TestDisconnectEndsCallsAtOnce(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("a short command waited on after its channel dropped")
 	}
+	// The dropped channel counts as connected until its read loop ends.
+	waitFor(t, "the device to go offline", func() bool { return !e.srv.Connected(id) })
 	waitFor(t, "the agent to reconnect", func() bool { return e.srv.Connected(id) })
 
 	// The agent process ends (and with it the install: this handler does not
 	// answer, like a killed installer) and a new one starts.
 	started, _ = blockingHandler(t, proto.KindChoco, proto.WingetResult{}, false)
-	go func() { res <- e.srv.CallKindForTest(context.Background(), id, proto.KindChoco, 10*time.Minute) }()
+	go func() {
+		res <- e.srv.CallArgsForTest(context.Background(), id, proto.KindChoco, proto.Choco{Action: proto.ChocoInstall, ID: "git"}, 10*time.Minute)
+	}()
 	waitStarted(t, started, res)
 	stop()
 	waitFor(t, "the device to go offline", func() bool { return !e.srv.Connected(id) })
