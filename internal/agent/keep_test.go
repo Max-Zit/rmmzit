@@ -95,3 +95,23 @@ func TestKeptCommandOutlivesSession(t *testing.T) {
 		t.Fatalf("kept %+v", r)
 	}
 }
+
+// R3: the agent refuses to update itself while an install or script that
+// outlives a connection runs (the update would stop it halfway).
+func TestUpdateWaitsForKeptCommand(t *testing.T) {
+	old := self
+	t.Cleanup(func() { self = old })
+	self = &Agent{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	self.kept.begin("install", time.Now().Add(time.Hour))
+	u := proto.AgentUpdate{Version: "999.0.0", SHA256: strings.Repeat("0", 64), Size: 1}
+	if _, err := selfUpdate(context.Background(), u); err == nil || err.Error() != "a command is still running; the update waits" {
+		t.Fatalf("update while an install runs: %v", err)
+	}
+	if updating.Load() {
+		t.Fatal("a refused update left the update flag set")
+	}
+	self.kept.finish(proto.Result{ID: "install"}, time.Now().Add(time.Hour))
+	if self.kept.busy() {
+		t.Fatal("a finished command still counts as running")
+	}
+}

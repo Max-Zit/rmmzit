@@ -84,3 +84,38 @@ func TestPendingStops(t *testing.T) {
 		t.Fatal("a stop that reached the agent was kept")
 	}
 }
+
+// R3: the automatic agent update waits while a call waits for a result of
+// the device (an install that may still run there), and gives up when the
+// device goes offline.
+func TestWaitIdle(t *testing.T) {
+	old := idleEvery
+	idleEvery = time.Millisecond
+	t.Cleanup(func() { idleEvery = old })
+	s := &Server{hub: newHub()}
+	s.hub.conns[3] = &agentConn{deviceID: 3}
+	if !s.waitIdle(3) {
+		t.Fatal("an idle device waited")
+	}
+	calls := s.hub.callsOf(3)
+	calls.add("install", make(chan proto.Result, 1))
+	done := make(chan bool, 1)
+	go func() { done <- s.waitIdle(3) }()
+	for range 20 { // many rounds of waitIdle
+		select {
+		case <-done:
+			t.Fatal("the update did not wait for the running install")
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+	calls.remove("install")
+	if !<-done {
+		t.Fatal("the update gave up although the device became idle")
+	}
+	calls.add("install", make(chan proto.Result, 1))
+	go func() { done <- s.waitIdle(3) }()
+	s.hub.remove(s.hub.conns[3])
+	if <-done {
+		t.Fatal("the update went ahead for a device that went offline")
+	}
+}

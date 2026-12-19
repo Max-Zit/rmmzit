@@ -223,6 +223,11 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	if !pkg.Outdated(version) {
 		return
 	}
+	// The update stops the agent and with it an install or script that may
+	// still run on the device: it waits until they are done.
+	if !s.waitIdle(d.ID) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	if !s.AgentUpdate(ctx).Auto {
@@ -242,6 +247,23 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	if _, err := s.queueTask(ctx, d, "system", "agent.update", "Update the agent to %s (automatic)", []string{pkg.Version}, struct{}{}); err != nil {
 		s.log.Warn("automatic agent update failed", "device", d.ID, "err", err)
 	}
+}
+
+// idleEvery is how often waitIdle looks again (a variable for tests).
+var idleEvery = 30 * time.Second
+
+// waitIdle waits, up to an hour, until no call waits for a result of the
+// device (false: the device went offline or the hour is up; the next
+// connection tries again).
+func (s *Server) waitIdle(id int64) bool {
+	calls := s.hub.callsOf(id)
+	for end := time.Now().Add(time.Hour); calls.busy(); {
+		if !s.Connected(id) || time.Now().After(end) {
+			return false
+		}
+		time.Sleep(idleEvery)
+	}
+	return true
 }
 
 // ---- console

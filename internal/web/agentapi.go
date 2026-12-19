@@ -146,6 +146,13 @@ func (cs *callSet) remove(id string) {
 	delete(cs.m, id)
 }
 
+// busy reports whether a call waits for a result of the device.
+func (cs *callSet) busy() bool {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return len(cs.m) > 0
+}
+
 func (cs *callSet) get(id string) chan proto.Result {
 	if cs == nil {
 		return nil

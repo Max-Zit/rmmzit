@@ -90,6 +90,15 @@ func (k *keeper) finish(res proto.Result, until time.Time) {
 	k.done[res.ID] = keptResult{res: res, until: until, at: now}
 }
 
+// busy reports whether a command that outlives a connection still runs.
+func (k *keeper) busy() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.init()
+	k.expire(time.Now())
+	return len(k.running) > 0
+}
+
 // ids are the commands still running or with a kept result (Hello.Resume).
 func (k *keeper) ids() []string {
 	k.mu.Lock()
