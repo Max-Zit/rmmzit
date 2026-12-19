@@ -1955,5 +1955,6 @@
   "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "API を呼び出す中央コンソールの個別のアドレス。1 行に 1 つ、最大 20 件。これらのアドレスからの誤った、または期限切れの API トークンはアドレスのブロックに数えられません。誤ったトークンは 1 分あたり最大 30 回までです。これらのアドレスからのコンソールへのサインインは通常どおり保護されます。リバースプロキシの背後では、クライアントのアドレスは信頼するプロキシから取得されます（設定 → ネットワーク）。",
   "Trusted API clients": "信頼する API クライアント",
   "interrupted: the device disconnected while the command ran": "中断: コマンドの実行中にデバイスの接続が切れました",
-  "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "再起動が保留中です。ユーザーには %s に確認しました。このコンピューターは自動で 2 回再起動されましたが、まだ再起動が必要なため、これ以上自動では再起動しません。手動で再起動するか、更新プログラムを確認してください。"
+  "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "再起動が保留中です。ユーザーには %s に確認しました。このコンピューターは自動で 2 回再起動されましたが、まだ再起動が必要なため、これ以上自動では再起動しません。手動で再起動するか、更新プログラムを確認してください。",
+  "the device disconnected while the command ran; its result did not arrive": "コマンドの実行中にデバイスの接続が切れ、結果が届きませんでした"
 }

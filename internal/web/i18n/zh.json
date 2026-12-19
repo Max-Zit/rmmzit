@@ -1955,5 +1955,6 @@
   "Single addresses of central consoles that call the API, one per line, at most 20. A wrong or expired API token from these addresses does not count toward the address block; they may get at most 30 tokens wrong per minute. Sign-ins to the console from these addresses are guarded as always. Behind a reverse proxy the client address is taken from the trusted proxies (Settings → Network).": "调用 API 的中央控制台的单个地址，每行一个，最多 20 个。来自这些地址的错误或过期 API 令牌不计入地址封锁；每分钟最多允许 30 次错误令牌。来自这些地址的控制台登录照常受到保护。在反向代理之后，客户端地址取自受信任的代理（设置 → 网络）。",
   "Trusted API clients": "受信任的 API 客户端",
   "interrupted: the device disconnected while the command ran": "已中断：命令运行期间设备断开了连接",
-  "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "有一个待处理的重启；已于 %s 询问用户。该计算机已自动重启两次，仍需要重启，因此不再自动重启；请自行重启或检查其更新。"
+  "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "有一个待处理的重启；已于 %s 询问用户。该计算机已自动重启两次，仍需要重启，因此不再自动重启；请自行重启或检查其更新。",
+  "the device disconnected while the command ran; its result did not arrive": "命令运行期间设备断开了连接；其结果未送达"
 }
