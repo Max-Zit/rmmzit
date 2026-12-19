@@ -191,8 +191,10 @@ var ErrOffline = errors.New("the device is offline")
 
 // errInterrupted: the channel dropped while a command that outlives it ran,
 // and the agent that came back neither runs it nor kept its result (an
-// older agent, or the agent restarted), or it did not come back in time.
-var errInterrupted = errors.New("interrupted: the device disconnected while the command ran")
+// older agent, or the agent restarted), or it did not come back in time. The
+// command may still have run to its end on the device: only its result is
+// missing.
+var errInterrupted = errors.New("the device disconnected while the command ran; its result did not arrive")
 
 // call sends a signed command and waits for its result. When the channel
 // ends first, a command that ends with it fails with ErrOffline at once;

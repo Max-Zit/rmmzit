@@ -117,15 +117,16 @@ func ReadStatus(path string) (Status, error) {
 // every StatusEvery while waiting for the next, so the tray icon does not
 // take a running agent for a stopped one (it looks at Updated).
 func (a *Agent) publishOffline(err error) {
+	msg := "" // no reason: an old one would mislead
 	if err != nil {
-		msg := err.Error()
+		msg = err.Error()
 		if r := []rune(msg); len(r) > 200 {
 			msg = string(r[:200]) + "…"
 		}
-		statusMu.Lock()
-		a.status.LastError = msg
-		statusMu.Unlock()
 	}
+	statusMu.Lock()
+	a.status.LastError = msg
+	statusMu.Unlock()
 	a.publishStatus(false)
 }
 
