@@ -8,7 +8,7 @@
   <tr><td>CPU load</td><td>the load stays above the limit for the chosen minutes</td></tr>
   <tr><td>Memory use</td><td>memory use stays above the limit for the chosen minutes</td></tr>
   <tr><td>Disk space</td><td>a disk is fuller than the percentage, or (on disks larger than twice this) has less free space than the given GB</td></tr>
-  <tr><td>Device offline</td><td>the agent has not connected for longer than the given minutes (0 = no offline alerts; the device still shows as offline)</td></tr>
+  <tr><td>Device offline</td><td>the agent has not connected for longer than the given minutes (0 = no offline alerts; the device still shows as offline); for 3 minutes after the server starts no offline alerts open, so the agents can reconnect first</td></tr>
   <tr><td>Restart pending</td><td>a restart is pending and the computer has been up longer than the given days</td></tr>
   <tr><td>Microsoft Defender off</td><td>the antivirus or its real-time protection is off (optional)</td></tr>
   <tr><td>Firewall off</td><td>a Windows Firewall profile is off (optional)</td></tr>
@@ -30,6 +30,7 @@
   <li>Add the <b>recipients</b>, one address per line, and choose whether an email also goes out when an alert is resolved.</li>
   <li>Click <b>Send a test email</b>.</li>
 </ol>
+<p>If an alert email cannot be sent (for example while the email server is down), it is sent again every 10 minutes for up to an hour, as long as the alert is open and nobody acknowledged it.</p>
 
 <h2 id="channels">Slack, Microsoft Teams and webhooks</h2>
 <p>Under <b>Chat and webhooks</b> add up to 20 channels:</p>
@@ -38,7 +39,7 @@
   <li><b>Microsoft Teams</b> — a channel workflow <i>When a Teams webhook request is received</i>, and its URL.</li>
   <li><b>Webhook</b> — any HTTPS URL that accepts a JSON POST (ticket system, automation). With a secret, every request carries <code>X-RMMZit-Signature: sha256=&lt;HMAC of the body&gt;</code>, so the receiver can check it came from your server.</li>
 </ul>
-<p>For each channel choose all alerts or only critical ones, and whether resolved alerts are sent too. <b>Send test</b> sends a test message. Channel addresses are stored encrypted.</p>
+<p>For each channel choose all alerts or only critical ones, and whether resolved alerts are sent too. Many alerts at once are sent in messages of up to 50, one after the other. <b>Send test</b> sends a test message. Channel addresses are stored encrypted.</p>
 
 <h2 id="metrics">Live values</h2>
 <p>The device page shows the current CPU load, memory and disks, and the automatic services that are not running.</p>
