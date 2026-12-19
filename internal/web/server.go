@@ -43,6 +43,7 @@ type Server struct {
 	isoErrs     isolationErrors // isolation errors the agents report
 	started     time.Time       // when the background work started (under alerts)
 	mailRetry   alertMailRetry  // alert emails sent again after a failure
+	chanQueue   channelQueues   // alert posts waiting per channel
 	log         *slog.Logger
 	tmpl        map[string]*template.Template
 	now         func() time.Time

@@ -120,3 +120,58 @@ func TestChannelSendsAllEventsInBatches(t *testing.T) {
 		t.Fatalf("events: %d distinct, first %s, last %s", len(seen), keys[0], keys[len(keys)-1])
 	}
 }
+
+// Notifications of consecutive alert rounds to one channel go out one after
+// the other, in order, never two posts at once.
+func TestChannelPostsInOrder(t *testing.T) {
+	e := newEnv(t)
+	admin, _ := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	var mu sync.Mutex
+	var keys []string
+	busy, overlap := 0, false
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		busy++
+		if busy > 1 {
+			overlap = true
+		}
+		mu.Unlock()
+		b, _ := io.ReadAll(r.Body)
+		var body struct {
+			Events []struct {
+				Key string `json:"key"`
+			} `json:"events"`
+		}
+		_ = json.Unmarshal(b, &body)
+		time.Sleep(20 * time.Millisecond) // a slow channel
+		mu.Lock()
+		defer mu.Unlock()
+		busy--
+		for _, ev := range body.Events {
+			keys = append(keys, ev.Key)
+		}
+	}))
+	defer hook.Close()
+	admin.post("/settings/channels", "action", "add", "name", "Ops hook", "kind", "webhook", "url", hook.URL+"/hook")
+	const rounds = 8
+	for i := range rounds {
+		e.srv.NotifyChannelsForTest(ctx, []store.Alert{{ID: int64(i + 1), DeviceID: 1, Kind: "service", Key: "r" + itoa(int64(i)),
+			Severity: "critical", Message: "stopped", OpenedAt: e.clock()}})
+	}
+	waitFor(t, "all posts", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(keys) >= rounds
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if overlap {
+		t.Fatal("two posts to one channel at once")
+	}
+	for i, k := range keys {
+		if k != "r"+itoa(int64(i)) {
+			t.Fatalf("posts out of order: %v", keys)
+		}
+	}
+}
