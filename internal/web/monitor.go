@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/store"
@@ -81,12 +82,13 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 		s.log.Error("monitor: cannot update alerts", "err", err)
 		return
 	}
-	if len(opened) == 0 && len(resolved) == 0 {
-		return
-	}
 	names := map[int64]store.MonitorState{}
 	for _, d := range states {
 		names[d.ID] = d
+	}
+	s.retryAlertMail(ctx, m, names)
+	if len(opened) == 0 && len(resolved) == 0 {
+		return
 	}
 	s.notifyChannels(ctx, opened, resolved, names)
 	if len(opened) == 0 && !m.EmailOnResolve {
@@ -121,12 +123,102 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 	go func() { // #nosec G118 -- the mail outlives this check; own timeout
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		if err := sendMail(ctx, e, m.Recipients, subject, body); err != nil {
+		if err := s.sendAlertMail(ctx, e, m.Recipients, subject, body); err != nil {
 			s.log.Error("alert email failed", "err", err)
 			_ = s.store.Audit(ctx, "-", "server", "alert.email.failed", "settings", "alert email could not be sent: "+err.Error())
 			return
 		}
 		_ = s.store.MarkNotified(ctx, ids)
+	}()
+}
+
+func (s *Server) sendAlertMail(ctx context.Context, e EmailSettings, to []string, subject, body string) error {
+	if s.alertMail != nil {
+		return s.alertMail(ctx, e, to, subject, body)
+	}
+	return sendMail(ctx, e, to, subject, body)
+}
+
+// Alert emails that could not be sent go out again: open, unacknowledged
+// alerts of the last alertMailRetryWindow whose email failed, in one email
+// at most every alertMailRetryEvery (no email or audit entry a minute while
+// the mail server is down).
+const (
+	alertMailRetryWindow = time.Hour
+	alertMailRetryEvery  = 10 * time.Minute
+	// alertMailFirstTry: younger alerts may still be in their first email
+	// (it has 90 seconds).
+	alertMailFirstTry = 3 * time.Minute
+)
+
+// alertMailRetry is the state of the resending.
+type alertMailRetry struct {
+	sync.Mutex
+	last time.Time // the last try
+	busy bool      // a try is under way
+}
+
+// retryAlertMail sends the alerts whose email failed again, under the same
+// settings as the first email: alert emails on, recipients, a mail server,
+// and not for devices in a quiet maintenance window (an isolation excepted).
+func (s *Server) retryAlertMail(ctx context.Context, m MonitoringSettings, names map[int64]store.MonitorState) {
+	if !m.EmailOnOpen || len(m.Recipients) == 0 {
+		return
+	}
+	now := s.now()
+	s.mailRetry.Lock()
+	wait := s.mailRetry.busy || (!s.mailRetry.last.IsZero() && now.Sub(s.mailRetry.last) < alertMailRetryEvery)
+	s.mailRetry.Unlock()
+	if wait {
+		return
+	}
+	e := s.Email(ctx)
+	if !e.Configured() {
+		return
+	}
+	list, err := s.store.UnnotifiedAlerts(ctx, now.Add(-alertMailRetryWindow), now.Add(-alertMailFirstTry))
+	if err != nil {
+		s.log.Warn("alerts: cannot read the alerts to email again", "err", err)
+		return
+	}
+	if len(list) == 0 {
+		return
+	}
+	pr, err := s.cachedPolicies(ctx)
+	if err != nil {
+		return
+	}
+	quiet := s.quietDevices(pr)
+	list = slices.DeleteFunc(list, func(a store.Alert) bool { return quiet[a.DeviceID] && a.Kind != AlertIsolated })
+	if len(list) == 0 {
+		return
+	}
+	s.mailRetry.Lock()
+	s.mailRetry.busy, s.mailRetry.last = true, now
+	s.mailRetry.Unlock()
+	subject, body := alertEmail(list, names)
+	ids := make([]int64, len(list))
+	for i, a := range list {
+		ids[i] = a.ID
+	}
+	go func() { // #nosec G118 -- the mail outlives this check; own timeout
+		defer func() {
+			s.mailRetry.Lock()
+			s.mailRetry.busy = false
+			s.mailRetry.Unlock()
+		}()
+		mctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		err := s.sendAlertMail(mctx, e, m.Recipients, subject, body)
+		cancel()
+		actx, acancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer acancel()
+		if err != nil {
+			s.log.Error("alert email failed again", "alerts", len(ids), "err", err)
+			_ = s.store.Audit(actx, "-", "server", "alert.email.failed", "settings",
+				fmt.Sprintf("alert email for %d alert(s) could not be sent again: %v", len(ids), err))
+			return
+		}
+		_ = s.store.MarkNotified(actx, ids)
 	}()
 }
 
@@ -250,16 +342,25 @@ func (s *Server) evaluatePolicies(ctx context.Context, m MonitoringSettings) ([]
 	source(c, ok, AlertEvent, AlertProcess)
 	// Devices in a quiet maintenance window open no new alerts; their open
 	// alerts stay as they are. An isolation alerts even then.
-	now := s.now().Local()
-	quiet := map[int64]bool{}
-	for id := range pr.scopes {
-		if mw, _ := pr.maintenance(id); mw != nil && mw.Quiet && mw.active(now) {
-			quiet[id], keep[id] = true, true
-			delete(release, id) // open alerts stay as they are
-		}
+	quiet := s.quietDevices(pr)
+	for id := range quiet {
+		keep[id] = true
+		delete(release, id) // open alerts stay as they are
 	}
 	if len(quiet) > 0 {
 		conds = slices.DeleteFunc(conds, func(c store.Condition) bool { return quiet[c.DeviceID] && c.Kind != AlertIsolated })
 	}
 	return all, conds, keep, release, keepKinds, nil
+}
+
+// quietDevices are the devices in a quiet maintenance window now.
+func (s *Server) quietDevices(pr *policyResolver) map[int64]bool {
+	now := s.now().Local()
+	quiet := map[int64]bool{}
+	for id := range pr.scopes {
+		if mw, _ := pr.maintenance(id); mw != nil && mw.Quiet && mw.active(now) {
+			quiet[id] = true
+		}
+	}
+	return quiet
 }

@@ -42,6 +42,7 @@ type Server struct {
 	backups     backupRunner    // one console backup at a time
 	isoErrs     isolationErrors // isolation errors the agents report
 	started     time.Time       // when the background work started (under alerts)
+	mailRetry   alertMailRetry  // alert emails sent again after a failure
 	log         *slog.Logger
 	tmpl        map[string]*template.Template
 	now         func() time.Time
@@ -61,6 +62,8 @@ type Server struct {
 
 	// ldapAuth replaces the directory check in tests (nil: the directory).
 	ldapAuth func(c LDAPSettings, bindPassword, username, password string) (*ldapAccount, error)
+	// alertMail replaces sending of alert emails in tests (nil: sendMail).
+	alertMail func(ctx context.Context, e EmailSettings, to []string, subject, body string) error
 
 	// TaskWait is how long a page waits for a new task (0: taskWait).
 	TaskWait time.Duration

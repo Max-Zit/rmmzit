@@ -126,3 +126,15 @@ func (s *Server) NotifyChannelsForTest(ctx context.Context, opened []store.Alert
 	channelBatchPause = 0
 	s.notifyChannels(ctx, opened, nil, nil)
 }
+
+// SetAlertMailForTest replaces the sending of alert emails.
+func (s *Server) SetAlertMailForTest(fn func(ctx context.Context, e EmailSettings, to []string, subject, body string) error) {
+	s.alertMail = fn
+}
+
+// AlertMailRetryBusyForTest reports whether an email is being sent again.
+func (s *Server) AlertMailRetryBusyForTest() bool {
+	s.mailRetry.Lock()
+	defer s.mailRetry.Unlock()
+	return s.mailRetry.busy
+}
