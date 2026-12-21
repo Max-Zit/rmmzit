@@ -81,13 +81,13 @@ func TestAPIVulns(t *testing.T) {
 	if err := e.st.ReplaceDeviceVulns(ctx, win.ID, []store.DeviceVuln{
 		{ID: "CVE-2099-0001", Product: "Google Chrome", Version: "120.0.1", Severity: "critical", Score: 9.8, Vector: vec, Summary: "x", Source: "nvd", KEV: true, KEVDue: "2099-02-01"},
 		{ID: "CVE-2099-0003", Product: "Google Chrome", Version: "120.0.1", Severity: "medium", Score: 6.1, Source: "nvd"},
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.st.ReplaceDeviceVulns(ctx, deb.ID, []store.DeviceVuln{
 		{ID: "DEBIAN-CVE-2099-0100", Product: "openssl", Version: "3.0.11", Severity: "high", Score: 7.5, Source: "osv", Fix: "3.0.15"},
 		{ID: "DEBIAN-CVE-2099-0200", Product: "bash", Version: "5.2", Severity: "unknown", Source: "osv", Fix: "none"},
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	start := e.clock()
@@ -155,13 +155,13 @@ func TestAPIVulns(t *testing.T) {
 	if err := e.st.ReplaceDeviceVulns(ctx, win.ID, []store.DeviceVuln{
 		{ID: "CVE-2099-0001", Product: "Google Chrome", Version: "120.0.1", Severity: "critical", Score: 9.8, Vector: vec, Summary: "new text", Source: "nvd", KEV: true, KEVDue: "2099-02-01"},
 		{ID: "CVE-2099-0004", Product: "Google Chrome", Version: "120.0.1", Severity: "high", Score: 8.8, Source: "nvd"},
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.st.ReplaceDeviceVulns(ctx, deb.ID, []store.DeviceVuln{
 		{ID: "DEBIAN-CVE-2099-0100", Product: "openssl", Version: "3.0.11", Severity: "high", Score: 7.5, Source: "osv", Fix: "3.0.15"},
 		{ID: "DEBIAN-CVE-2099-0200", Product: "bash", Version: "5.2", Severity: "unknown", Source: "osv", Fix: "5.2.1"},
-	}); err != nil {
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	a = getVulns(t, e, ro, "")
@@ -348,5 +348,33 @@ func TestVulnScanKEV(t *testing.T) {
 	a = getVulns(t, e, ro, "?min_score=9")
 	if len(a.Vulnerabilities) != 1 || !a.Vulnerabilities[0].KEV || a.KEVUpdatedAt == nil {
 		t.Fatalf("after a failed refresh: %+v", a)
+	}
+	// The cached list cannot be read: no list at all, so the marks stay
+	// as they are (and so does last_changed).
+	before := a.Vulnerabilities[0].LastChanged
+	if err := e.st.SaveVulnSource(ctx, "kev", "not a list"); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(7 * time.Hour)
+	signIn()
+	scan()
+	a = getVulns(t, e, ro, "?min_score=9")
+	if len(a.Vulnerabilities) != 1 || !a.Vulnerabilities[0].KEV || a.Vulnerabilities[0].KEVDue == nil || !a.Vulnerabilities[0].LastChanged.Equal(before) {
+		t.Fatalf("marks after an unreadable list: %+v", a)
+	}
+	// The KEV tab and the rows count the same thing: each vulnerability
+	// once, however many devices have it.
+	win2 := e.device(t, "PC-K2", "Microsoft Windows 11 Pro")
+	if err := e.st.SaveInventory(ctx, win2.ID, &proto.Inventory{OS: proto.OSInfo{Name: "Microsoft Windows 11 Pro"},
+		Software: []proto.Software{{Name: "Google Chrome", Version: "120.0.1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(7 * time.Hour)
+	signIn()
+	scan()
+	b = admin.get("/vulnerabilities?sev=unknown").body
+	if !strings.Contains(b, "PC-K2") || !strings.Contains(b, "Known exploited (KEV) (1)</a>") || !strings.Contains(b, "<i></i>1 KEV</span>") ||
+		!strings.Contains(b, "<i></i>1 critical</span>") {
+		t.Fatalf("KEV counts: %s", b)
 	}
 }

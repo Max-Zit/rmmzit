@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -105,14 +107,41 @@ type DeviceVuln struct {
 
 // ReplaceDeviceVulns stores the findings of a scan for a device: a finding
 // found again keeps its first_seen (and its last_changed while nothing in it
-// changed), a new one is added, and the ones the scan no longer found are
-// dropped.
-func (s *Store) ReplaceDeviceVulns(ctx context.Context, deviceID int64, list []DeviceVuln) error {
+// but the summary changed), a new one is added, and the ones the scan no
+// longer found are dropped. A row is written only when something in it
+// changed. kevKnown false (no KEV list could be read): the KEV marks
+// stored for the device's findings stay as they are, new findings get none.
+// A vector is kept only with a score.
+func (s *Store) ReplaceDeviceVulns(ctx context.Context, deviceID int64, list []DeviceVuln, kevKnown bool) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	type kevMark struct {
+		kev bool
+		due string
+	}
+	old := map[[2]string]kevMark{}
+	if !kevKnown {
+		rows, err := tx.Query(ctx, `SELECT vuln_id, product, kev, kev_due FROM device_vulns WHERE device_id=$1`, deviceID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id, product string
+			var m kevMark
+			if err := rows.Scan(&id, &product, &m.kev, &m.due); err != nil {
+				rows.Close()
+				return err
+			}
+			old[[2]string{id, product}] = m
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
 	now := s.now()
 	var ids, products []string
 	seen := map[[2]string]bool{}
@@ -124,13 +153,22 @@ func (s *Store) ReplaceDeviceVulns(ctx context.Context, deviceID int64, list []D
 		}
 		seen[k] = true
 		ids, products = append(ids, v.ID), append(products, product)
+		if !kevKnown {
+			m := old[k]
+			v.KEV, v.KEVDue = m.kev, m.due
+		}
+		if v.Score <= 0 {
+			v.Vector = ""
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO device_vulns(device_id, vuln_id, product, version, severity, score, summary, source, fix, vector, kev, kev_due, first_seen, last_changed)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)
 			ON CONFLICT (device_id, vuln_id, product) DO UPDATE SET version=EXCLUDED.version, severity=EXCLUDED.severity, score=EXCLUDED.score,
 				summary=EXCLUDED.summary, source=EXCLUDED.source, fix=EXCLUDED.fix, vector=EXCLUDED.vector, kev=EXCLUDED.kev, kev_due=EXCLUDED.kev_due,
 				last_changed=CASE WHEN (device_vulns.version, device_vulns.severity, device_vulns.score, device_vulns.source, device_vulns.fix, device_vulns.vector, device_vulns.kev, device_vulns.kev_due)
 					IS DISTINCT FROM (EXCLUDED.version, EXCLUDED.severity, EXCLUDED.score, EXCLUDED.source, EXCLUDED.fix, EXCLUDED.vector, EXCLUDED.kev, EXCLUDED.kev_due)
-					THEN EXCLUDED.last_changed ELSE device_vulns.last_changed END`,
+					THEN EXCLUDED.last_changed ELSE device_vulns.last_changed END
+			WHERE (device_vulns.version, device_vulns.severity, device_vulns.score, device_vulns.summary, device_vulns.source, device_vulns.fix, device_vulns.vector, device_vulns.kev, device_vulns.kev_due)
+				IS DISTINCT FROM (EXCLUDED.version, EXCLUDED.severity, EXCLUDED.score, EXCLUDED.summary, EXCLUDED.source, EXCLUDED.fix, EXCLUDED.vector, EXCLUDED.kev, EXCLUDED.kev_due)`,
 			deviceID, v.ID, product, clip(v.Version, 100), v.Severity, v.Score, clip(v.Summary, 400), v.Source, clip(v.Fix, 100),
 			clip(v.Vector, 200), v.KEV, clip(v.KEVDue, 10), now); err != nil {
 			return err
@@ -193,30 +231,49 @@ type VulnCursor struct {
 // see, oldest change first (then by device, ID and product, so a caller
 // can go on after the last one it got).
 func (s *Store) VulnFindings(ctx context.Context, u *User, f VulnFilter) ([]DeviceVuln, error) {
-	if f.Limit <= 0 {
-		f.Limit = 1000
-	}
-	var since *time.Time
-	if !f.ChangedSince.IsZero() {
-		since = &f.ChangedSince
-	}
-	var after *time.Time
-	c := VulnCursor{}
-	if f.After != nil {
-		c = *f.After
-		after = &c.Changed
-	}
-	rows, err := s.db.Query(ctx, `SELECT `+deviceVulnCols+`
-		FROM device_vulns v JOIN devices d ON d.id=v.device_id JOIN sites x ON x.id=d.site_id
-		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
-		  AND ($3::bigint = 0 OR v.device_id = $3) AND v.score >= $4::real AND ($5::timestamptz IS NULL OR v.last_changed >= $5)
-		  AND ($7::timestamptz IS NULL OR (v.last_changed, v.device_id, v.vuln_id, v.product) > ($7, $8::bigint, $9::text, $10::text))
-		ORDER BY v.last_changed, v.device_id, v.vuln_id, v.product LIMIT $6`,
-		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.MinScore, since, f.Limit, after, c.DeviceID, c.VulnID, c.Product)
+	q, args := vulnFindingsQuery(u, f)
+	rows, err := s.db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	return scanDeviceVulns(rows)
+}
+
+// vulnFindingsQuery builds the query of VulnFindings with only the
+// conditions that are set, so the planner can walk the index
+// device_vulns_changed_order in the order of the answer.
+func vulnFindingsQuery(u *User, f VulnFilter) (string, []any) {
+	if f.Limit <= 0 {
+		f.Limit = 1000
+	}
+	var where []string
+	var args []any
+	arg := func(v any) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
+	if !u.IsAdmin() && !u.AllCustomers {
+		where = append(where, "x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id="+arg(u.ID)+")")
+	}
+	if f.DeviceID != 0 {
+		where = append(where, "v.device_id = "+arg(f.DeviceID))
+	}
+	if f.MinScore > 0 {
+		where = append(where, "v.score >= "+arg(f.MinScore)+"::real")
+	}
+	if !f.ChangedSince.IsZero() {
+		where = append(where, "v.last_changed >= "+arg(f.ChangedSince))
+	}
+	if c := f.After; c != nil {
+		where = append(where, "(v.last_changed, v.device_id, v.vuln_id, v.product) > ("+arg(c.Changed)+"::timestamptz, "+arg(c.DeviceID)+"::bigint, "+arg(c.VulnID)+"::text, "+arg(c.Product)+"::text)")
+	}
+	q := `SELECT ` + deviceVulnCols + `
+		FROM device_vulns v JOIN devices d ON d.id=v.device_id JOIN sites x ON x.id=d.site_id`
+	if len(where) > 0 {
+		q += "\n\t\tWHERE " + strings.Join(where, " AND ")
+	}
+	q += "\n\t\tORDER BY v.last_changed, v.device_id, v.vuln_id, v.product LIMIT " + arg(f.Limit)
+	return q, args
 }
 
 // Inventories returns the last inventory of every device that has one.

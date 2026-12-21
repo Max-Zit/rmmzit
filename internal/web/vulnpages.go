@@ -24,6 +24,7 @@ type vulnRow struct {
 	More                     int
 	Badges                   []sevCount
 	KEV                      int // vulnerabilities in the KEV list
+	ids                      map[string]bool
 }
 
 type sevCount struct {
@@ -46,7 +47,7 @@ type vulnsData struct {
 	Min      string
 	All      bool // also vulnerabilities without a fix
 	KEV      bool // only known exploited vulnerabilities (KEV)
-	KEVCount int  // known exploited vulnerabilities (of the shown severities)
+	KEVCount int  // known exploited vulnerabilities (of the shown severities), each counted once like on the rows
 	KEVAt    time.Time
 	Unfixed  int // hidden because there is no fix yet
 	Levels   []string
@@ -74,6 +75,7 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := map[string]*vulnRow{}
 	devs := map[int64]bool{}
+	kevIDs := map[string]bool{}
 	for _, v := range list {
 		if !u.SeesCustomer(v.CustomerID) {
 			continue
@@ -87,7 +89,7 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 		}
 		d.Totals[v.Severity]++
 		if shown && v.KEV {
-			d.KEVCount++
+			kevIDs[v.ID] = true
 		}
 		if !shown || (d.KEV && !v.KEV) {
 			continue
@@ -96,10 +98,11 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 		k := v.Product + "\x00" + v.Version
 		row := rows[k]
 		if row == nil {
-			row = &vulnRow{Product: v.Product, Version: v.Version, Source: v.Source, Counts: map[string]int{}, Worst: v.Severity}
+			row = &vulnRow{Product: v.Product, Version: v.Version, Source: v.Source, Counts: map[string]int{}, Worst: v.Severity, ids: map[string]bool{}}
 			rows[k] = row
 		}
-		if !containsStr(row.IDs, v.ID) {
+		if !row.ids[v.ID] { // each vulnerability once per program version, on any number of devices
+			row.ids[v.ID] = true
 			row.Counts[v.Severity]++
 			if v.KEV {
 				row.KEV++
@@ -143,16 +146,8 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 		return strings.ToLower(a.Product) < strings.ToLower(b.Product)
 	})
 	d.Devices = len(devs)
+	d.KEVCount = len(kevIDs)
 	s.render(w, r, http.StatusOK, "vulns", &Page{Title: "Vulnerabilities", Nav: "vulns", Data: d})
-}
-
-func containsStr(list []string, x string) bool {
-	for _, y := range list {
-		if y == x {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Server) handleVulnSettings(w http.ResponseWriter, r *http.Request) {

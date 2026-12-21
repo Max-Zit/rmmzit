@@ -10,4 +10,5 @@ ALTER TABLE device_vulns
     ADD COLUMN kev_due      text NOT NULL DEFAULT '',
     ADD COLUMN first_seen   timestamptz NOT NULL DEFAULT now(),
     ADD COLUMN last_changed timestamptz NOT NULL DEFAULT now();
-CREATE INDEX device_vulns_last_changed ON device_vulns(last_changed);
+-- The order of the API answer (oldest change first, then the key).
+CREATE INDEX device_vulns_changed_order ON device_vulns(last_changed, device_id, vuln_id, product);
