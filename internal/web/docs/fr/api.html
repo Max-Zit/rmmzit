@@ -9,7 +9,7 @@
 <h2 id="calls">Appels</h2>
 <table>
   <tr><th>Appel</th><th>Ce qu'il fait</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produit, version, version de l'API et fonctions optionnelles de ce serveur (<code>features</code> : <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>) ; fonctionne sans jeton et, avec un jeton, affiche aussi l'<code>instance_id</code> du serveur ainsi que le nom, le rôle et la fin de validité du jeton</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produit, version, version de l'API et fonctions optionnelles de ce serveur (<code>features</code> : <code>devices.isolate</code>, <code>scripts.output</code>, <code>services.control</code>, <code>tasks.idempotency</code>) ; fonctionne sans jeton et, avec un jeton, affiche aussi l'<code>instance_id</code> du serveur ainsi que le nom, le rôle et la fin de validité du jeton</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>au nom de qui agit le jeton, son rôle et ses clients</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clients</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites d'un client</td></tr>
@@ -42,8 +42,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> et <code>release</code> coupent un ordinateur du réseau et l'y reconnectent (voir <a href="/docs/devices#isolate">Isoler un ordinateur</a>) ; les appareils dans les réponses portent <code>isolated</code> (true ou false) et, pendant l'isolement, <code>isolated_at</code>. Avec l'en-tête <code>Idempotency-Key</code> (1 à 200 caractères) sur <code>POST …/tasks</code> et <code>POST /api/v1/software/{id}/install</code>, une requête répétée avec la même clé depuis le même jeton dans les 24 heures reçoit de nouveau la première réponse (avec l'en-tête <code>Idempotent-Replayed: true</code>) au lieu de lancer une seconde tâche.</p>
+<p><code>service</code> liste les services d'un appareil ou en démarre, arrête ou redémarre un (<code>action</code> : <code>list</code>, <code>start</code>, <code>stop</code> ou <code>restart</code> ; <code>name</code> : le nom du service Windows, par exemple <code>Spooler</code>, ou l'unité systemd, par exemple <code>nginx</code>, de 1 à 256 caractères). Arrêter ou redémarrer l'agent RMMZit et les services qui protègent l'ordinateur (Windows : <code>mpssvc</code>, <code>BFE</code>, <code>EventLog</code>, <code>WinDefend</code>, <code>Sense</code>, <code>WdNisSvc</code> ; Linux : <code>rmmzit-helper</code>, <code>nftables</code>, <code>firewalld</code>, <code>auditd</code>, <code>systemd-journald</code>) est refusé avec <code>400</code>, et tant que l'appareil est isolé seuls <code>start</code> et <code>list</code> sont permis ; les agents 0.26 et plus récents refusent la même chose d'eux-mêmes. Une tâche <code>list</code> terminée a pour résultat « <i>N</i> services listed » et la liste dans <code>services</code>, chacun avec <code>name</code>, <code>display</code>, <code>state</code> (running, stopped, starting, stopping, paused), <code>start</code> (automatic, manual, disabled…) et <code>pid</code>. Chaque démarrage, arrêt et redémarrage est inscrit au journal d'audit avec le nom du jeton.</p>
+<p>Les appareils dans les réponses portent <code>boot_time</code> (le dernier démarrage de l'ordinateur, tel que l'agent le signale) et, lorsqu'ils sont en ligne, <code>uptime_seconds</code>. L'<code>inventory</code> de <code>GET /api/v1/devices/{id}</code> contient, avec les agents 0.26 et plus récents, <code>listening_ports</code> (500 au plus, chacun avec <code>proto</code> tcp ou udp, <code>port</code>, <code>address</code> et <code>process</code>, vide s'il ne peut pas être lu) et <code>stopped_auto</code> (100 noms au plus ; Windows : services de type de démarrage Automatique qui ne sont ni démarrés par déclencheur ni en cours d'exécution ; Linux : unités en échec). Les deux valent à la date <code>collected_at</code> de l'inventaire ; une liste vide signifie aucun, une liste absente un agent plus ancien.</p>
 
 <h2 id="examples">Exemples</h2>
 <p>Un script PowerShell sur l'appareil 9, puis son résultat :</p>

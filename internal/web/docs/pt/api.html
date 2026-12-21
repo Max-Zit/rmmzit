@@ -9,7 +9,7 @@
 <h2 id="calls">Chamadas</h2>
 <table>
   <tr><th>Chamada</th><th>O que faz</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produto, versão, versão da API e as funcionalidades opcionais deste servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funciona sem token e, com um token, mostra também o <code>instance_id</code> do servidor e o nome, a função e o fim da validade do token</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produto, versão, versão da API e as funcionalidades opcionais deste servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>services.control</code>, <code>tasks.idempotency</code>); funciona sem token e, com um token, mostra também o <code>instance_id</code> do servidor e o nome, a função e o fim da validade do token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>como quem o token age, sua função e seus clientes</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clientes</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locais de um cliente</td></tr>
@@ -42,8 +42,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> e <code>release</code> isolam um computador da rede e voltam a ligá-lo (veja <a href="/docs/devices#isolate">Isolar um computador</a>); os dispositivos nas respostas trazem <code>isolated</code> (true ou false) e, enquanto isolados, <code>isolated_at</code>. Com o cabeçalho <code>Idempotency-Key</code> (1–200 caracteres) em <code>POST …/tasks</code> e <code>POST /api/v1/software/{id}/install</code>, uma requisição repetida com a mesma chave do mesmo token dentro de 24 horas recebe de novo a primeira resposta (com o cabeçalho <code>Idempotent-Replayed: true</code>) em vez de iniciar uma segunda tarefa.</p>
+<p><code>service</code> lista os serviços de um dispositivo ou inicia, para ou reinicia um deles (<code>action</code>: <code>list</code>, <code>start</code>, <code>stop</code> ou <code>restart</code>; <code>name</code>: o nome do serviço Windows, como <code>Spooler</code>, ou a unidade systemd, como <code>nginx</code>, com 1–256 caracteres). Parar ou reiniciar o agente RMMZit e os serviços que protegem o computador (Windows: <code>mpssvc</code>, <code>BFE</code>, <code>EventLog</code>, <code>WinDefend</code>, <code>Sense</code>, <code>WdNisSvc</code>; Linux: <code>rmmzit-helper</code>, <code>nftables</code>, <code>firewalld</code>, <code>auditd</code>, <code>systemd-journald</code>) é recusado com <code>400</code> e, enquanto o dispositivo estiver isolado, só <code>start</code> e <code>list</code> são permitidos; os agentes 0.26 e mais recentes recusam o mesmo por si próprios. Uma tarefa <code>list</code> terminada tem o resultado «<i>N</i> services listed» e a lista em <code>services</code>, cada um com <code>name</code>, <code>display</code>, <code>state</code> (running, stopped, starting, stopping, paused), <code>start</code> (automatic, manual, disabled…) e <code>pid</code>. Cada início, paragem e reinício é registado no registo de auditoria com o nome do token.</p>
+<p>Os dispositivos nas respostas trazem <code>boot_time</code> (o último arranque do computador, tal como o agente o comunica) e, enquanto estão online, <code>uptime_seconds</code>. O <code>inventory</code> de <code>GET /api/v1/devices/{id}</code> contém, com agentes 0.26 e mais recentes, <code>listening_ports</code> (no máximo 500, cada uma com <code>proto</code> tcp ou udp, <code>port</code>, <code>address</code> e <code>process</code>, vazio quando não pode ser lido) e <code>stopped_auto</code> (no máximo 100 nomes; Windows: serviços com tipo de arranque Automático que não são iniciados por acionador nem estão em execução; Linux: unidades com falha). Ambos referem-se ao <code>collected_at</code> do inventário; uma lista vazia significa nenhum, uma em falta um agente mais antigo.</p>
 
 <h2 id="examples">Exemplos</h2>
 <p>Um script do PowerShell no dispositivo 9 e depois o resultado:</p>

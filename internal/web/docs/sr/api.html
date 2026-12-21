@@ -9,7 +9,7 @@
 <h2 id="calls">Pozivi</h2>
 <table>
   <tr><th>Poziv</th><th>Šta radi</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>proizvod, verzija, verzija API-ja i opcione mogućnosti ovog servera (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); radi bez tokena, a sa tokenom prikazuje i <code>instance_id</code> servera i naziv, ulogu i kraj važenja tokena</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>proizvod, verzija, verzija API-ja i opcione mogućnosti ovog servera (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>services.control</code>, <code>tasks.idempotency</code>); radi bez tokena, a sa tokenom prikazuje i <code>instance_id</code> servera i naziv, ulogu i kraj važenja tokena</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>kao ko token radi, njegova uloga i klijenti</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>klijenti</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokacije klijenta</td></tr>
@@ -42,8 +42,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> i <code>release</code> odsecaju računar od mreže i vraćaju ga na mrežu (vidi <a href="/docs/devices#isolate">Izolovanje računara</a>); uređaji u odgovorima nose <code>isolated</code> (true ili false) i, dok su izolovani, <code>isolated_at</code>. Sa zaglavljem <code>Idempotency-Key</code> (1–200 znakova) na <code>POST …/tasks</code> i <code>POST /api/v1/software/{id}/install</code>, ponovljen zahtev sa istim ključem od istog tokena u roku od 24 sata ponovo dobija prvi odgovor (sa zaglavljem <code>Idempotent-Replayed: true</code>) umesto da pokrene drugi zadatak.</p>
+<p><code>service</code> izlistava servise uređaja ili pokreće, zaustavlja ili ponovo pokreće jedan od njih (<code>action</code>: <code>list</code>, <code>start</code>, <code>stop</code> ili <code>restart</code>; <code>name</code>: ime Windows servisa, na primer <code>Spooler</code>, ili systemd jedinica, na primer <code>nginx</code>, 1–256 znakova). Zaustavljanje ili ponovno pokretanje RMMZit agenta i servisa koji štite računar (Windows: <code>mpssvc</code>, <code>BFE</code>, <code>EventLog</code>, <code>WinDefend</code>, <code>Sense</code>, <code>WdNisSvc</code>; Linux: <code>rmmzit-helper</code>, <code>nftables</code>, <code>firewalld</code>, <code>auditd</code>, <code>systemd-journald</code>) odbija se sa <code>400</code>, a dok je uređaj izolovan dozvoljeni su samo <code>start</code> i <code>list</code>; agenti 0.26 i noviji isto odbijaju i sami. Završen zadatak <code>list</code> ima rezultat „<i>N</i> services listed“ i listu u <code>services</code>, svaki sa <code>name</code>, <code>display</code>, <code>state</code> (running, stopped, starting, stopping, paused), <code>start</code> (automatic, manual, disabled…) i <code>pid</code>. Svako pokretanje, zaustavljanje i ponovno pokretanje upisuje se u dnevnik revizije sa imenom tokena.</p>
+<p>Uređaji u odgovorima nose <code>boot_time</code> (poslednje pokretanje računara, kako ga agent prijavljuje) i, dok su na mreži, <code>uptime_seconds</code>. <code>inventory</code> iz <code>GET /api/v1/devices/{id}</code> kod agenata 0.26 i novijih sadrži <code>listening_ports</code> (najviše 500, svaki sa <code>proto</code> tcp ili udp, <code>port</code>, <code>address</code> i <code>process</code>, prazno kada ne može da se pročita) i <code>stopped_auto</code> (najviše 100 imena; Windows: servisi sa tipom pokretanja Automatski koji se ne pokreću okidačem i ne rade; Linux: jedinice koje nisu uspele). Oba važe u trenutku <code>collected_at</code> inventara; prazna lista znači nijedan, lista koje nema znači stariji agent.</p>
 
 <h2 id="examples">Primeri</h2>
 <p>PowerShell skripta na uređaju 9, pa njen rezultat:</p>

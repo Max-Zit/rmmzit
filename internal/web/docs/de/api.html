@@ -9,7 +9,7 @@
 <h2 id="calls">Aufrufe</h2>
 <table>
   <tr><th>Aufruf</th><th>Was er tut</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>Produkt, Version, API-Version und die optionalen Funktionen dieses Servers (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funktioniert ohne Token und zeigt mit einem Token auch die <code>instance_id</code> des Servers sowie Name, Rolle und Ablauf des Tokens</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>Produkt, Version, API-Version und die optionalen Funktionen dieses Servers (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>services.control</code>, <code>tasks.idempotency</code>); funktioniert ohne Token und zeigt mit einem Token auch die <code>instance_id</code> des Servers sowie Name, Rolle und Ablauf des Tokens</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>als wer das Token handelt, seine Rolle und Kunden</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>Kunden</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>Standorte eines Kunden</td></tr>
@@ -42,8 +42,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> und <code>release</code> trennen einen Computer vom Netzwerk und lassen ihn wieder zu (siehe <a href="/docs/devices#isolate">Einen Computer isolieren</a>); Geräte in den Antworten tragen <code>isolated</code> (true oder false) und, solange sie isoliert sind, <code>isolated_at</code>. Mit dem Header <code>Idempotency-Key</code> (1–200 Zeichen) bei <code>POST …/tasks</code> und <code>POST /api/v1/software/{id}/install</code> erhält eine wiederholte Anfrage mit demselben Schlüssel vom selben Token innerhalb von 24 Stunden erneut die erste Antwort (mit dem Header <code>Idempotent-Replayed: true</code>), statt eine zweite Aufgabe zu starten.</p>
+<p><code>service</code> listet die Dienste eines Geräts auf oder startet, stoppt oder startet einen neu (<code>action</code>: <code>list</code>, <code>start</code>, <code>stop</code> oder <code>restart</code>; <code>name</code>: der Windows-Dienstname wie <code>Spooler</code> oder die systemd-Unit wie <code>nginx</code>, 1–256 Zeichen). Das Stoppen oder Neustarten des RMMZit-Agenten und der Dienste, die den Computer schützen (Windows: <code>mpssvc</code>, <code>BFE</code>, <code>EventLog</code>, <code>WinDefend</code>, <code>Sense</code>, <code>WdNisSvc</code>; Linux: <code>rmmzit-helper</code>, <code>nftables</code>, <code>firewalld</code>, <code>auditd</code>, <code>systemd-journald</code>), wird mit <code>400</code> abgelehnt, und solange das Gerät isoliert ist, sind nur <code>start</code> und <code>list</code> erlaubt; Agenten ab 0.26 lehnen dasselbe auch selbst ab. Eine beendete <code>list</code>-Aufgabe hat das Ergebnis „<i>N</i> services listed“ und die Liste in <code>services</code>, jeweils mit <code>name</code>, <code>display</code>, <code>state</code> (running, stopped, starting, stopping, paused), <code>start</code> (automatic, manual, disabled…) und <code>pid</code>. Jedes Starten, Stoppen und Neustarten wird mit dem Namen des Tokens ins Audit-Protokoll geschrieben.</p>
+<p>Geräte in den Antworten tragen <code>boot_time</code> (der letzte Start des Computers, wie ihn der Agent meldet) und, solange sie online sind, <code>uptime_seconds</code>. Das <code>inventory</code> von <code>GET /api/v1/devices/{id}</code> enthält bei Agenten ab 0.26 <code>listening_ports</code> (höchstens 500, jeweils mit <code>proto</code> tcp oder udp, <code>port</code>, <code>address</code> und <code>process</code>, leer, wenn es nicht gelesen werden kann) und <code>stopped_auto</code> (höchstens 100 Namen; Windows: Dienste mit Starttyp Automatisch, die weder per Trigger gestartet werden noch laufen; Linux: fehlgeschlagene Units). Beides gilt zum Zeitpunkt <code>collected_at</code> des Inventars; eine leere Liste heißt keine, eine fehlende einen älteren Agenten.</p>
 
 <h2 id="examples">Beispiele</h2>
 <p>Ein PowerShell-Skript auf Gerät 9, dann sein Ergebnis:</p>

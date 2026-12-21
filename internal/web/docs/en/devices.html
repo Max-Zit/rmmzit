@@ -44,6 +44,7 @@
 
 <h2 id="inventory">Inventory</h2>
 <p>The agent sends its inventory a few seconds after it connects and then regularly: operating system and build, domain or workgroup, model and serial number, processor, memory, disks with free space and BitLocker state, network adapters with addresses and gateways, Microsoft Defender and its signatures, the Windows Firewall profiles, a pending restart and the installed software (programs on Windows, packages on Linux). <b>Refresh inventory</b> asks for a new one at once.</p>
+<p>Agents 0.26 and newer also report the <b>listening ports</b>: every TCP port that accepts connections and every bound UDP port, with its protocol, address (<code>0.0.0.0</code> and <code>::</code> mean all addresses) and the program that owns it (on Linux empty where it cannot be read), at most 500. The device page lists them under <b>Listening ports</b>; an unexpected port, such as remote desktop open on a laptop, is worth a look. The inventory also names the automatic services that are not running (on Windows without the trigger-started ones, which Windows starts only when needed; on Linux the failed units) for the API; the overview shows the current ones from the last minutes.</p>
 
 <h2 id="power">Restart and shutdown</h2>
 <p>The power buttons on the device page restart or shut down the computer, now or after a delay, with an optional message to the signed-in user; a scheduled restart can be cancelled. Users signed in there lose unsaved work.</p>

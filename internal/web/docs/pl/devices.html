@@ -44,6 +44,7 @@
 
 <h2 id="inventory">Inwentaryzacja</h2>
 <p>Agent wysyła inwentaryzację kilka sekund po połączeniu, a potem regularnie: system operacyjny i kompilacja, domena lub grupa robocza, model i numer seryjny, procesor, pamięć, dyski z wolnym miejscem i stanem BitLockera, karty sieciowe z adresami i bramami, Microsoft Defender i jego sygnatury, profile Zapory systemu Windows, oczekujący restart i zainstalowane oprogramowanie (programy w Windows, pakiety w Linuksie). <b>Odśwież inwentaryzację</b> natychmiast prosi o nową.</p>
+<p>Agenty 0.26 i nowsze zgłaszają też <b>nasłuchujące porty</b>: każdy port TCP przyjmujący połączenia i każdy powiązany port UDP, z protokołem, adresem (<code>0.0.0.0</code> i <code>::</code> oznaczają wszystkie adresy) i programem, do którego należy (w Linuksie pusty tam, gdzie nie da się go odczytać), najwyżej 500. Strona urządzenia pokazuje je w sekcji <b>Nasłuchujące porty</b>; nieoczekiwany port, np. otwarty pulpit zdalny na laptopie, warto sprawdzić. Dla API inwentarz podaje też usługi automatyczne, które nie działają (w Windows bez uruchamianych wyzwalaczem, które Windows uruchamia tylko w razie potrzeby; w Linuksie jednostki zakończone błędem); przegląd pokazuje bieżące z ostatnich minut.</p>
 
 <h2 id="power">Restart i wyłączanie</h2>
 <p>Przyciski zasilania na stronie urządzenia uruchamiają ponownie lub wyłączają komputer, od razu lub z opóźnieniem, z opcjonalną wiadomością dla zalogowanego użytkownika; zaplanowany restart można anulować. Zalogowani użytkownicy tracą niezapisaną pracę.</p>

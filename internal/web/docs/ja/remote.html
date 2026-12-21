@@ -34,6 +34,7 @@
 
 <h2 id="processes">プロセスとサービス</h2>
 <p><b>プロセス</b>は実行中のプログラムをメモリ、スレッド、セッションとともに一覧表示し、プロセスを終了します。<b>サービス</b>はサービス（Windows サービスまたは systemd ユニット）を一覧表示し、開始、停止、再起動します。RMMZit エージェントは自身を保護しており、コンソールから停止・終了することはできません。</p>
+<p>RMMZit エージェントと、コンピューターを保護するサービスや攻撃を隠すおそれのあるサービスは、停止も再起動もできません。対象は Windows ファイアウォール（<code>mpssvc</code>、<code>BFE</code>）、イベントログ（<code>EventLog</code>）、Microsoft Defender（<code>WinDefend</code>、<code>WdNisSvc</code>、<code>Sense</code>）、Linux では <code>nftables</code>、<code>firewalld</code>、<code>auditd</code>、systemd ジャーナル、RMMZit サーバーの更新ヘルパー（<code>rmmzit-helper</code>）です。開始は常に可能です。コンピューターが隔離されている間は、サービスの開始のみ行えます。コンソールは何かを送信する前にこれを拒否し、エージェント 0.26 以降も自身で拒否します。API ではタスクの種類 <code>service</code> で同じことができます（<a href="/docs/api#tasks">API</a> を参照）。</p>
 
 <h2 id="registry">レジストリ エディター (Windows)</h2>
 <p>Windows デバイスの <b>Registry</b> タブでレジストリを参照します。パス (例: <code>HKLM\SOFTWARE\Vendor</code>) でキーを開くか、ルート HKLM、HKU、HKCR、HKCC からキーをたどります。値は追加・変更・削除できます (REG_SZ、REG_EXPAND_SZ、REG_DWORD、REG_QWORD、REG_MULTI_SZ。数値は 10 進数または 0x 付き 16 進数)。バイナリ値は 16 進数で表示されます。キーは作成でき、内容ごと削除できます。ルート、その直下のキー、システム固有のブランチは保護されています。すべての変更は置き換えた値とともに監査ログに記録されます。ユーザーのレジストリは HKU の下 (SID ごと) にあります。HKCU は SYSTEM 自身のものになります。エージェント 0.12 以降。</p>

@@ -6,6 +6,7 @@
 {{template "devtabs" (devtabs . $d "services")}}
 
 {{if .Data.Err}}<div class="flash err" role="alert">{{template "icon" "alert"}}<span>{{.Data.Err}}</span></div>{{end}}
+{{if $d.Isolated}}<div class="flash warn" role="status">{{template "icon" "alert"}}<span>{{.T "The computer is isolated: services can only be started now."}}</span></div>{{end}}
 
 {{if not .Data.Offline}}
 <section class="panel">

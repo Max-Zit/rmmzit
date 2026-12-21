@@ -9,7 +9,7 @@
 <h2 id="calls">Çağrılar</h2>
 <table>
   <tr><th>Çağrı</th><th>Ne yapar</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>services.control</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>belirtecin kimin adına çalıştığı, rolü ve müşterileri</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>müşteriler</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>bir müşterinin konumları</td></tr>
@@ -42,8 +42,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> ve <code>release</code> bir bilgisayarı ağdan keser ve yeniden bağlar (bkz. <a href="/docs/devices#isolate">Bir bilgisayarı yalıtma</a>); yanıtlardaki cihazlar <code>isolated</code> (true veya false) ve yalıtılmış oldukları sürece <code>isolated_at</code> taşır. <code>POST …/tasks</code> ve <code>POST /api/v1/software/{id}/install</code> üzerinde <code>Idempotency-Key</code> başlığıyla (1–200 karakter), aynı belirteçten 24 saat içinde aynı anahtarla tekrarlanan bir istek ikinci bir görev başlatmak yerine ilk yanıtı yeniden alır (<code>Idempotent-Replayed: true</code> başlığıyla).</p>
+<p><code>service</code> bir cihazın hizmetlerini listeler ya da birini başlatır, durdurur veya yeniden başlatır (<code>action</code>: <code>list</code>, <code>start</code>, <code>stop</code> veya <code>restart</code>; <code>name</code>: <code>Spooler</code> gibi Windows hizmet adı veya <code>nginx</code> gibi systemd birimi, 1–256 karakter). RMMZit ajanını ve bilgisayarı koruyan hizmetleri (Windows: <code>mpssvc</code>, <code>BFE</code>, <code>EventLog</code>, <code>WinDefend</code>, <code>Sense</code>, <code>WdNisSvc</code>; Linux: <code>rmmzit-helper</code>, <code>nftables</code>, <code>firewalld</code>, <code>auditd</code>, <code>systemd-journald</code>) durdurmak veya yeniden başlatmak <code>400</code> ile reddedilir ve cihaz yalıtılmışken yalnızca <code>start</code> ve <code>list</code> izinlidir; 0.26 ve daha yeni ajanlar aynısını kendileri de reddeder. Biten bir <code>list</code> görevinin sonucu "<i>N</i> services listed" olur ve liste <code>services</code> içindedir; her birinde <code>name</code>, <code>display</code>, <code>state</code> (running, stopped, starting, stopping, paused), <code>start</code> (automatic, manual, disabled…) ve <code>pid</code> bulunur. Her başlatma, durdurma ve yeniden başlatma, belirtecin adıyla denetim günlüğüne yazılır.</p>
+<p>Yanıtlardaki cihazlar <code>boot_time</code> (ajanın bildirdiği şekliyle bilgisayarın son açılışı) ve çevrimiçiyken <code>uptime_seconds</code> taşır. <code>GET /api/v1/devices/{id}</code> yanıtındaki <code>inventory</code>, 0.26 ve daha yeni ajanlarda <code>listening_ports</code> (en fazla 500; her biri <code>proto</code> tcp veya udp, <code>port</code>, <code>address</code> ve okunamadığında boş olan <code>process</code> ile) ve <code>stopped_auto</code> (en fazla 100 ad; Windows: başlangıç türü Otomatik olan, tetikleyiciyle başlatılmayan ve çalışmayan hizmetler; Linux: başarısız birimler) içerir. İkisi de envanterin <code>collected_at</code> anındaki durumdur; boş liste hiç yok, eksik liste daha eski bir ajan demektir.</p>
 
 <h2 id="examples">Örnekler</h2>
 <p>9 numaralı cihazda bir PowerShell betiği ve ardından sonucu:</p>

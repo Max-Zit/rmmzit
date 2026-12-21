@@ -44,6 +44,7 @@
 
 <h2 id="inventory">Inventář</h2>
 <p>Agent posílá inventář několik sekund po připojení a pak pravidelně: operační systém a sestavení, doména nebo pracovní skupina, model a sériové číslo, procesor, paměť, disky s volným místem a stavem BitLockeru, síťové adaptéry s adresami a branami, Microsoft Defender a jeho signatury, profily brány Windows Firewall, čekající restart a nainstalovaný software (programy ve Windows, balíčky v Linuxu). <b>Obnovit inventář</b> si okamžitě vyžádá nový.</p>
+<p>Agenti 0.26 a novější hlásí také <b>naslouchající porty</b>: každý port TCP, který přijímá spojení, a každý vázaný port UDP s protokolem, adresou (<code>0.0.0.0</code> a <code>::</code> znamenají všechny adresy) a programem, který jej drží (na Linuxu prázdné, kde jej nelze přečíst), nejvýše 500. Stránka zařízení je ukazuje pod <b>Naslouchající porty</b>; neočekávaný port, třeba otevřená vzdálená plocha na notebooku, stojí za pohled. Inventář pro API uvádí také automatické služby, které neběží (ve Windows bez služeb spouštěných triggerem, které Windows spouští jen v případě potřeby; na Linuxu selhané jednotky); přehled ukazuje aktuální z posledních minut.</p>
 
 <h2 id="power">Restart a vypnutí</h2>
 <p>Tlačítka napájení na stránce zařízení restartují nebo vypnou počítač, hned nebo se zpožděním, s volitelnou zprávou přihlášenému uživateli; naplánovaný restart lze zrušit. Přihlášení uživatelé přijdou o neuloženou práci.</p>
