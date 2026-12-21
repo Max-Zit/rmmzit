@@ -134,7 +134,8 @@ func (s *Server) apiRoute(role string, idem bool, h apiFunc) http.HandlerFunc {
 			return
 		}
 		u.Username = u.Username + " (API token " + strconv.Quote(tok.Name) + ")"
-		r = r.WithContext(context.WithValue(r.Context(), ctxUser, u))
+		ctx := context.WithValue(r.Context(), ctxUser, u)
+		r = r.WithContext(context.WithValue(ctx, ctxAPITokenKey{}, tok))
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if key := r.Header.Get("Idempotency-Key"); idem && key != "" {
 			s.apiIdempotent(w, r, u, tok, key, h)
@@ -243,7 +244,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "scripts.output", "tasks.idempotency"}
+var apiFeatures = []string{"devices.isolate", "scripts.output", "scripts.run_as_user", "tasks.idempotency"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -268,7 +269,7 @@ func (s *Server) apiZitInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out["instance_id"] = id
-	out["token"] = map[string]any{"name": tok.Name, "role": u.Role, "expires_at": tok.ExpiresAt}
+	out["token"] = map[string]any{"name": tok.Name, "role": u.Role, "expires_at": tok.ExpiresAt, "run_as_user": tok.RunAsUser}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -491,6 +492,8 @@ type apiTaskRequest struct {
 	Shell   string   `json:"shell,omitempty"`   // script: powershell, cmd, bash, sh
 	Script  string   `json:"script,omitempty"`  // script
 	Timeout int      `json:"timeout,omitempty"` // script: seconds (default 300)
+	RunAs   string   `json:"run_as,omitempty"`  // script: system (default) or user (the signed-in user of a Windows device)
+	User    string   `json:"user,omitempty"`    // script with run_as user: which signed-in user (name or DOMAIN\name)
 	Action  string   `json:"action,omitempty"`  // winget/choco: install, upgrade, uninstall; power: restart, shutdown, cancel
 	ID      string   `json:"id,omitempty"`      // winget or Chocolatey package ID
 	Updates []string `json:"updates,omitempty"` // patch.install: update IDs (empty: all missing security updates)
@@ -516,7 +519,11 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 	if err != nil {
 		return 0, nil, err
 	}
-	s.audit(r, "task.queue", deviceTarget(d), "%s on %q (task #%d, API)", taskText("en", title, titleArgs), d.Hostname, t.ID)
+	if q.Kind == "script" && q.RunAs == proto.RunAsUser {
+		s.audit(r, "task.queue", deviceTarget(d), "%s on %q (task #%d, API): script as user %s", taskText("en", title, titleArgs), d.Hostname, t.ID, runAsWho(q.User))
+	} else {
+		s.audit(r, "task.queue", deviceTarget(d), "%s on %q (task #%d, API)", taskText("en", title, titleArgs), d.Hostname, t.ID)
+	}
 	return http.StatusAccepted, taskJSON(t), nil
 }
 
@@ -525,6 +532,9 @@ func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequ
 		return "", "", nil, nil, apiErr(http.StatusBadRequest, "%s", msg)
 	}
 	back := s.deviceURL(d, "/software")
+	if q.Kind != "script" && (q.RunAs != "" || q.User != "") {
+		return bad("run_as and user belong to kind script")
+	}
 	switch q.Kind {
 	case "script":
 		if q.Timeout == 0 {
@@ -532,6 +542,17 @@ func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequ
 		}
 		if msg := checkScript(q.Shell, q.Script, q.Timeout); msg != "" {
 			return bad(msg)
+		}
+		runAs, err := s.checkRunAs(ctx, d, q.RunAs, q.User)
+		if err != nil {
+			return "", "", nil, nil, err
+		}
+		if runAs == proto.RunAsUser {
+			if q.Shell != "powershell" && q.Shell != "cmd" {
+				return bad("scripts as the signed-in user use powershell or cmd")
+			}
+			return "script", "Run a %s script as the signed-in user", []string{shellName(q.Shell)},
+				scriptTask{Shell: q.Shell, Script: q.Script, Timeout: q.Timeout, RunAs: runAs, User: q.User}, nil
 		}
 		return "script", "Run a %s script", []string{shellName(q.Shell)}, scriptTask{Shell: q.Shell, Script: q.Script, Timeout: q.Timeout}, nil
 	case "patch.scan":

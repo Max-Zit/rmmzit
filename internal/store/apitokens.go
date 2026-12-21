@@ -21,6 +21,14 @@ type APIToken struct {
 	CreatedAt  time.Time
 	ExpiresAt  *time.Time
 	LastUsedAt *time.Time
+	// RunAsUser: the token may run scripts as the user signed in on a
+	// Windows device (chosen when it is made, never changed later).
+	RunAsUser bool
+}
+
+// APITokenOptions are the choices made when a token is created.
+type APITokenOptions struct {
+	RunAsUser bool // may run scripts as the signed-in user (needs a technician or administrator role)
 }
 
 var roleRank = map[string]int{RoleReadOnly: 1, RoleTechnician: 2, RoleAdmin: 3}
@@ -31,6 +39,11 @@ var roleRank = map[string]int{RoleReadOnly: 1, RoleTechnician: 2, RoleAdmin: 3}
 const MaxDirectoryTokenDays = 90
 
 func (s *Store) CreateAPIToken(ctx context.Context, u *User, name, role string, days int) (string, *APIToken, error) {
+	return s.CreateAPITokenWith(ctx, u, name, role, days, APITokenOptions{})
+}
+
+// CreateAPITokenWith is CreateAPIToken with the options of the token.
+func (s *Store) CreateAPITokenWith(ctx context.Context, u *User, name, role string, days int, opt APITokenOptions) (string, *APIToken, error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "" || len(name) > 100:
@@ -46,21 +59,23 @@ func (s *Store) CreateAPIToken(ctx context.Context, u *User, name, role string, 
 		// person who left only at a sign-in, so their tokens end by
 		// themselves.
 		return "", nil, errors.New("tokens of Active Directory / LDAP or single sign-on accounts are valid for 1 to 90 days")
+	case opt.RunAsUser && roleRank[role] < roleRank[RoleTechnician]:
+		return "", nil, errors.New("only a technician or administrator token can run scripts as the signed-in user")
 	}
-	t := &APIToken{UserID: u.ID, Name: name, Role: role, CreatedAt: s.now()}
+	t := &APIToken{UserID: u.ID, Name: name, Role: role, CreatedAt: s.now(), RunAsUser: opt.RunAsUser}
 	if days > 0 {
 		e := t.CreatedAt.AddDate(0, 0, days)
 		t.ExpiresAt = &e
 	}
 	secret := TokenPrefix + auth.RandomToken(32)
-	err := s.db.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
-		t.UserID, t.Name, t.Role, auth.HashToken("api", secret), t.CreatedAt, t.ExpiresAt).Scan(&t.ID)
+	err := s.db.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+		t.UserID, t.Name, t.Role, auth.HashToken("api", secret), t.CreatedAt, t.ExpiresAt, t.RunAsUser).Scan(&t.ID)
 	return secret, t, err
 }
 
 // APITokens lists the tokens of a user.
 func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, user_id, name, role, created_at, expires_at, last_used_at FROM api_tokens WHERE user_id=$1 ORDER BY id`, userID)
+	rows, err := s.db.Query(ctx, `SELECT id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user FROM api_tokens WHERE user_id=$1 ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +83,7 @@ func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error)
 	var out []APIToken
 	for rows.Next() {
 		var t APIToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -105,8 +120,8 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 	}
 	var t APIToken
 	err := s.db.QueryRow(ctx, `UPDATE api_tokens SET last_used_at=$2 WHERE token_hash=$1 AND (expires_at IS NULL OR expires_at > $2)
-		RETURNING id, user_id, name, role, created_at, expires_at, last_used_at`, auth.HashToken("api", secret), s.now()).
-		Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt)
+		RETURNING id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user`, auth.HashToken("api", secret), s.now()).
+		Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser)
 	if err != nil {
 		return nil, nil, notFound(err)
 	}

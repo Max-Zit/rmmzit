@@ -42,6 +42,15 @@
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
+<section class="panel" id="scripts-as-user">
+  <h2>{{.T "Scripts as the signed-in user"}}</h2>
+  <form method="post" action="/settings/security/scripts-as-user" class="stack">
+    <label class="check"><input type="checkbox" name="scripts_as_user" value="on" {{if .Data.X.ScriptsAsUser}}checked{{end}}>{{.T "Allow scripts as the signed-in user"}}</label>
+    <p class="small muted">{{.T "Off by default. When on, API tokens created with the option \"May run scripts as the signed-in user\" may start PowerShell or cmd scripts on Windows devices as the user signed in there, with that user's limited rights, instead of as SYSTEM. Other tokens and the console pages cannot. Every such script is written to the audit log with the token's name and the user it ran as."}} <a href="/docs/scripts#as-user">{{.T "More"}}</a></p>
+    {{if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p>{{template "freshnote" .}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" required autocomplete="current-password"></label>{{end}}
+    <div><button class="primary">{{.T "Save"}}</button></div>
+  </form>
+</section>
 <section class="panel">
   <h2>{{.T "Blocked addresses"}}</h2>
   {{if .Data.Blocks}}

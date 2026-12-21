@@ -329,12 +329,19 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	days, _ := strconv.Atoi(r.FormValue("days"))
-	secret, t, err := s.store.CreateAPIToken(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days)
+	// Running scripts as the signed-in user is chosen here once; a token
+	// without it needs a new token (scriptasuser.go).
+	opt := store.APITokenOptions{RunAsUser: r.FormValue("run_as_user") == "1"}
+	secret, t, err := s.store.CreateAPITokenWith(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days, opt)
 	if err != nil {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, err.Error())
 		return
 	}
-	s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days)", t.Name, t.Role, days)
+	if t.RunAsUser {
+		s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days, may run scripts as the signed-in user)", t.Name, t.Role, days)
+	} else {
+		s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days)", t.Name, t.Role, days)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.showAccount(w, r, http.StatusOK, &accountData{NewToken: secret}, "")
 }

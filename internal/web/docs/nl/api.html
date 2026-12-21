@@ -9,7 +9,7 @@
 <h2 id="calls">Aanroepen</h2>
 <table>
   <tr><th>Aanroep</th><th>Wat het doet</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, versie, API-versie en de optionele functies van deze server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); werkt zonder token, en met een token toont het ook de <code>instance_id</code> van de server en de naam, rol en einddatum van het token</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, versie, API-versie en de optionele functies van deze server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>); werkt zonder token, en met een token toont het ook de <code>instance_id</code> van de server en de naam, rol en einddatum van het token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>als wie het token handelt, de rol en de klanten</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>klanten</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locaties van een klant</td></tr>
@@ -34,6 +34,7 @@
 <h2 id="tasks">Taken</h2>
 <p>Een taak wacht tot het apparaat online is en loopt na de eerdere taken van het apparaat, net als de acties in de console; ze verschijnt onder Activiteit van het apparaat. Het antwoord is <code>202</code> met de taak; volg die met <code>GET /api/v1/tasks/{id}</code> tot de status <code>done</code>, <code>failed</code>, <code>cancelled</code> of <code>expired</code> is. De soorten en hun velden:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -44,6 +45,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> en <code>release</code> sluiten een computer van het netwerk af en laten hem weer toe (zie <a href="/docs/devices#isolate">Een computer isoleren</a>); apparaten in de antwoorden dragen <code>isolated</code> (true of false) en, zolang ze geïsoleerd zijn, <code>isolated_at</code>. Met de header <code>Idempotency-Key</code> (1–200 tekens) op <code>POST …/tasks</code> en <code>POST /api/v1/software/{id}/install</code> krijgt een herhaalde aanvraag met dezelfde sleutel van hetzelfde token binnen 24 uur opnieuw het eerste antwoord (met de header <code>Idempotent-Replayed: true</code>) in plaats van dat er een tweede taak start.</p>
+<h3 id="run-as-user">Scripts als de aangemelde gebruiker</h3>
+<p>Een <code>script</code>-taak draait als SYSTEM (Windows) of root (Linux). Met <code>"run_as": "user"</code> draait hij op een Windows-apparaat in plaats daarvan als de gebruiker die daar is aangemeld, met de beperkte rechten van die gebruiker (nooit verhoogd, nooit als SYSTEM), zodat hij bij de eigen instellingen, stations en bestanden van de gebruiker komt. Zijn er meerdere gebruikers aangemeld, noem er dan één met <code>"user"</code> (<code>name</code> of <code>DOMAIN\name</code>). Zonder aangemelde gebruiker, met meerdere en zonder <code>user</code>, of als UAC uit staat zodat het token van de gebruiker niet beperkt is, mislukt de taak en draait er niets. Alleen <code>powershell</code> en <code>cmd</code>, met agents 0.26 of nieuwer. Drie dingen moeten het toestaan: de instelling <a href="/settings/security#scripts-as-user">Instellingen → Aanmelden en beveiliging → Scripts als de aangemelde gebruiker</a> (standaard uit), een token dat is gemaakt met <b>Mag scripts uitvoeren als de aangemelde gebruiker</b> (gekozen bij het maken van het token; het kan later niet worden toegevoegd) en de rol technicus of beheerder. <code>GET /api/v1/zit/info</code> toont de keuze als <code>run_as_user</code> in het tokenblok; de functie heet <code>scripts.run_as_user</code>. Het auditlogboek vermeldt "script as user" met de gebruiker en de naam van het token. Meer onder <a href="/docs/scripts#as-user">Scripts</a>.</p>
 
 <h2 id="examples">Voorbeelden</h2>
 <p>Een PowerShell-script op apparaat 9, daarna het resultaat:</p>
@@ -57,3 +60,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Fouten</h2>
 <p>Fouten komen als JSON <code>{"error": "…"}</code> met de HTTP-status: 400 voor een foutieve aanvraag (ook een NUL-teken in een waarde), 401 voor een ontbrekend, onjuist of verlopen token, 403 als de rol van het token de aanroep niet toestaat, 404 voor iets dat niet bestaat of dat het token niet mag zien, 409 als een taak al beëindigd is of het apparaat vergrendeld is (zie <a href="/docs/devices#lock">Een apparaat vergrendelen</a>) of een aanvraag met dezelfde Idempotency-Key nog loopt, 422 als een Idempotency-Key al voor een andere aanvraag is gebruikt, 429 na te veel mislukte aanmeldingen vanaf het adres. Elke wijziging via de API wordt met de naam van het token in het activiteitenlogboek vastgelegd.</p>
+<p>Scripts als de aangemelde gebruiker: 403 als de instelling uit staat of het token er niet voor is gemaakt, 400 voor een apparaat zonder Windows, een agent ouder dan 0.26, een andere shell dan <code>powershell</code> of <code>cmd</code>, of een ongeldige <code>run_as</code> of <code>user</code>.</p>

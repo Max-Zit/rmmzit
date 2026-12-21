@@ -9,7 +9,7 @@
 <h2 id="calls">Çağrılar</h2>
 <table>
   <tr><th>Çağrı</th><th>Ne yapar</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>belirtecin kimin adına çalıştığı, rolü ve müşterileri</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>müşteriler</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>bir müşterinin konumları</td></tr>
@@ -34,6 +34,7 @@
 <h2 id="tasks">Görevler</h2>
 <p>Bir görev cihaz çevrimiçi olana kadar bekler ve cihazın önceki görevlerinden sonra çalışır, tıpkı konsoldaki eylemler gibi; cihazın Etkinlik bölümünde görünür. Yanıt, görevle birlikte <code>202</code> olur; durumu <code>done</code>, <code>failed</code>, <code>cancelled</code> veya <code>expired</code> olana kadar <code>GET /api/v1/tasks/{id}</code> ile izleyin. Türler ve alanları:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -44,6 +45,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> ve <code>release</code> bir bilgisayarı ağdan keser ve yeniden bağlar (bkz. <a href="/docs/devices#isolate">Bir bilgisayarı yalıtma</a>); yanıtlardaki cihazlar <code>isolated</code> (true veya false) ve yalıtılmış oldukları sürece <code>isolated_at</code> taşır. <code>POST …/tasks</code> ve <code>POST /api/v1/software/{id}/install</code> üzerinde <code>Idempotency-Key</code> başlığıyla (1–200 karakter), aynı belirteçten 24 saat içinde aynı anahtarla tekrarlanan bir istek ikinci bir görev başlatmak yerine ilk yanıtı yeniden alır (<code>Idempotent-Replayed: true</code> başlığıyla).</p>
+<h3 id="run-as-user">Oturum açmış kullanıcı olarak betikler</h3>
+<p><code>script</code> görevi SYSTEM (Windows) veya root (Linux) olarak çalışır. <code>"run_as": "user"</code> ile bunun yerine bir Windows cihazında orada oturum açmış kullanıcı olarak, o kullanıcının sınırlı haklarıyla (asla yükseltilmiş değil, asla SYSTEM olarak değil) çalışır; böylece kullanıcının kendi ayarlarına, sürücülerine ve dosyalarına ulaşır. Birden çok kullanıcı oturum açmışsa <code>"user"</code> (<code>name</code> veya <code>DOMAIN\name</code>) ile birini belirtin. Oturum açmış kullanıcı yoksa, birden çok varken <code>user</code> verilmemişse ya da UAC kapalı olduğu için kullanıcının belirteci sınırlı değilse görev başarısız olur ve hiçbir şey çalışmaz. Yalnızca <code>powershell</code> ve <code>cmd</code>, 0.26 veya daha yeni aracılarla. Üç şey buna izin vermelidir: <a href="/settings/security#scripts-as-user">Ayarlar → Giriş ve güvenlik → Oturum açmış kullanıcı olarak betikler</a> ayarı (varsayılan olarak kapalı), <b>Oturum açmış kullanıcı olarak betik çalıştırabilir</b> seçeneğiyle oluşturulmuş bir belirteç (belirteç oluşturulurken seçilir; sonradan eklenemez) ve teknisyen veya yönetici rolü. <code>GET /api/v1/zit/info</code> bu seçimi belirteç bloğunda <code>run_as_user</code> olarak gösterir; özelliğin adı <code>scripts.run_as_user</code>. Denetim günlüğü "script as user" kaydını kullanıcı ve belirtecin adıyla tutar. Ayrıntılar <a href="/docs/scripts#as-user">Betikler</a> sayfasında.</p>
 
 <h2 id="examples">Örnekler</h2>
 <p>9 numaralı cihazda bir PowerShell betiği ve ardından sonucu:</p>
@@ -57,3 +60,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Hatalar</h2>
 <p>Hatalar HTTP durumuyla birlikte JSON <code>{"error": "…"}</code> olarak gelir: hatalı istek için (bir değerdeki NUL karakteri de dahil) 400, eksik, yanlış veya süresi dolmuş belirteç için 401, belirtecin rolü çağrıya izin vermediğinde 403, var olmayan veya belirtecin göremeyeceği bir şey için 404, görev zaten bittiğinde, cihaz kilitliyken (bkz. <a href="/docs/devices#lock">Bir cihazı kilitleme</a>) veya aynı Idempotency-Key ile bir istek hâlâ çalışırken 409, bir Idempotency-Key başka bir istek için zaten kullanıldığında 422, adresten çok fazla başarısız oturum açma denemesinden sonra 429. API üzerinden yapılan her değişiklik, belirtecin adıyla etkinlik günlüğüne kaydedilir.</p>
+<p>Oturum açmış kullanıcı olarak betikler: ayar kapalıysa veya belirteç bunun için oluşturulmadıysa 403; Windows olmayan bir cihaz, 0.26'dan eski bir aracı, <code>powershell</code> veya <code>cmd</code> dışında bir kabuk ya da hatalı bir <code>run_as</code> veya <code>user</code> için 400.</p>

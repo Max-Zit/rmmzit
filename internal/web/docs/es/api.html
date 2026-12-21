@@ -9,7 +9,7 @@
 <h2 id="calls">Llamadas</h2>
 <table>
   <tr><th>Llamada</th><th>Qué hace</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>producto, versión, versión de la API y las funciones opcionales de este servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funciona sin token y, con un token, muestra también el <code>instance_id</code> del servidor y el nombre, el rol y el vencimiento del token</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>producto, versión, versión de la API y las funciones opcionales de este servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>); funciona sin token y, con un token, muestra también el <code>instance_id</code> del servidor y el nombre, el rol y el vencimiento del token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>como quién actúa el token, su rol y sus clientes</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clientes</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sedes de un cliente</td></tr>
@@ -34,6 +34,7 @@
 <h2 id="tasks">Tareas</h2>
 <p>Una tarea espera a que el dispositivo esté en línea y se ejecuta después de las tareas anteriores del dispositivo, igual que las acciones de la consola; aparece en la Actividad del dispositivo. La respuesta es <code>202</code> con la tarea; sígala con <code>GET /api/v1/tasks/{id}</code> hasta que su estado sea <code>done</code>, <code>failed</code>, <code>cancelled</code> o <code>expired</code>. Los tipos y sus campos:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -44,6 +45,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> y <code>release</code> desconectan un equipo de la red y le devuelven el acceso (consulte <a href="/docs/devices#isolate">Aislar un equipo</a>); los dispositivos en las respuestas llevan <code>isolated</code> (true o false) y, mientras están aislados, <code>isolated_at</code>. Con el encabezado <code>Idempotency-Key</code> (1–200 caracteres) en <code>POST …/tasks</code> y <code>POST /api/v1/software/{id}/install</code>, una solicitud repetida con la misma clave desde el mismo token en 24 horas recibe de nuevo la primera respuesta (con el encabezado <code>Idempotent-Replayed: true</code>) en lugar de iniciar una segunda tarea.</p>
+<h3 id="run-as-user">Scripts como el usuario con sesión iniciada</h3>
+<p>Una tarea <code>script</code> se ejecuta como SYSTEM (Windows) o root (Linux). Con <code>"run_as": "user"</code> se ejecuta en un dispositivo Windows como el usuario que ha iniciado sesión en él, con los derechos limitados de ese usuario (nunca elevados, nunca como SYSTEM), de modo que llega a la configuración, las unidades y los archivos propios del usuario. Si hay varios usuarios con sesión iniciada, indique uno con <code>"user"</code> (<code>name</code> o <code>DOMAIN\name</code>). Sin un usuario con sesión iniciada, con varios y sin <code>user</code>, o cuando UAC está desactivado y el token del usuario no está limitado, la tarea falla y no se ejecuta nada. Solo <code>powershell</code> y <code>cmd</code>, con agentes 0.26 o posteriores. Tres cosas deben permitirlo: el ajuste <a href="/settings/security#scripts-as-user">Configuración → Inicio de sesión y seguridad → Scripts como el usuario con sesión iniciada</a> (desactivado de forma predeterminada), un token creado con <b>Puede ejecutar scripts como el usuario con sesión iniciada</b> (se elige al crear el token; no se puede añadir después) y el rol de técnico o administrador. <code>GET /api/v1/zit/info</code> muestra la elección como <code>run_as_user</code> en el bloque del token; la función se llama <code>scripts.run_as_user</code>. El registro de auditoría anota "script as user" con el usuario y el nombre del token. Más en <a href="/docs/scripts#as-user">Scripts</a>.</p>
 
 <h2 id="examples">Ejemplos</h2>
 <p>Un script de PowerShell en el dispositivo 9 y luego su resultado:</p>
@@ -57,3 +60,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Errores</h2>
 <p>Los errores llegan como JSON <code>{"error": "…"}</code> con el estado HTTP: 400 para una solicitud incorrecta (también un carácter NUL en un valor), 401 para un token ausente, erróneo o caducado, 403 cuando el rol del token no permite la llamada, 404 para algo que no existe o que el token no puede ver, 409 cuando una tarea ya terminó o el dispositivo está bloqueado (consulte <a href="/docs/devices#lock">Bloquear un dispositivo</a>) o una solicitud con la misma Idempotency-Key aún está en curso, 422 cuando una Idempotency-Key ya se usó para otra solicitud, 429 tras demasiados inicios de sesión fallidos desde la dirección. Cada cambio a través de la API queda en el registro de actividad con el nombre del token.</p>
+<p>Scripts como el usuario con sesión iniciada: 403 cuando el ajuste está desactivado o el token no se creó para ellos, 400 para un dispositivo que no es Windows, un agente anterior a 0.26, un shell distinto de <code>powershell</code> o <code>cmd</code>, o un <code>run_as</code> o <code>user</code> incorrecto.</p>

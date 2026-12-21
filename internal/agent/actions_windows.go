@@ -307,6 +307,15 @@ func runScript(ctx context.Context, raw json.RawMessage) (any, error) {
 	if a.Timeout < 5 || a.Timeout > 3600 {
 		return nil, errors.New("the timeout must be 5–3600 seconds")
 	}
+	// As the signed-in user only when the signed command says so; that
+	// path never falls back to SYSTEM.
+	asUser, err := checkRunAs(a)
+	if err != nil {
+		return nil, err
+	}
+	if asUser {
+		return runScriptAsUser(ctx, a)
+	}
 	cctx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Second)
 	defer cancel()
 	// The script goes to a file of our own: PowerShell given the script on
@@ -316,7 +325,7 @@ func runScript(ctx context.Context, raw json.RawMessage) (any, error) {
 	case "powershell":
 		ext, body = ".ps1", utf8BOM+strings.ReplaceAll(a.Script, "\n", "\r\n")+"\r\n" // BOM: Windows PowerShell reads it as UTF-8
 	case "cmd":
-		ext, body = ".cmd", "@echo off\r\nchcp 65001 >nul\r\n"+strings.ReplaceAll(a.Script, "\n", "\r\n")+"\r\n"
+		ext, body = ".cmd", cmdBody(a.Script)
 	default:
 		return nil, errors.New("unknown shell")
 	}

@@ -207,6 +207,9 @@ func powerLinux(ctx context.Context, raw json.RawMessage) (any, error) {
 
 // ---- scripts
 
+// errRunAsUserWindowsOnly answers run_as "user" (runas.go).
+var errRunAsUserWindowsOnly = errors.New("scripts as the signed-in user run only on Windows for now; the script did not run")
+
 func runShellScript(ctx context.Context, raw json.RawMessage) (any, error) {
 	var a proto.ScriptRun
 	if err := args(raw, &a); err != nil {
@@ -217,6 +220,13 @@ func runShellScript(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	if a.Timeout < 5 || a.Timeout > 3600 {
 		return nil, errors.New("the timeout must be 5–3600 seconds")
+	}
+	// Linux has no single "signed-in user" (servers have many SSH
+	// sessions): never run such a script, and never as root instead.
+	if asUser, err := checkRunAs(a); err != nil {
+		return nil, err
+	} else if asUser {
+		return nil, errRunAsUserWindowsOnly
 	}
 	shell := "/bin/sh"
 	switch a.Shell {

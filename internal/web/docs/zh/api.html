@@ -9,7 +9,7 @@
 <h2 id="calls">调用</h2>
 <table>
   <tr><th>调用</th><th>作用</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>scripts.output</code>、<code>scripts.run_as_user</code>、<code>tasks.idempotency</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>令牌以谁的身份操作、其角色和客户</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>客户</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>客户的站点</td></tr>
@@ -34,6 +34,7 @@
 <h2 id="tasks">任务</h2>
 <p>任务会等待设备上线，并在设备之前的任务之后运行，与控制台中的操作相同；它显示在设备的活动中。响应为带有任务的 <code>202</code>；使用 <code>GET /api/v1/tasks/{id}</code> 跟踪，直到其状态为 <code>done</code>、<code>failed</code>、<code>cancelled</code> 或 <code>expired</code>。任务类型及其字段：</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -44,6 +45,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> 和 <code>release</code> 将计算机与网络断开并重新接回（请参阅<a href="/docs/devices#isolate">隔离计算机</a>）；响应中的设备带有 <code>isolated</code>（true 或 false），隔离期间还带有 <code>isolated_at</code>。在 <code>POST …/tasks</code> 和 <code>POST /api/v1/software/{id}/install</code> 上使用标头 <code>Idempotency-Key</code>（1–200 个字符）时，同一令牌在 24 小时内用相同密钥重复发送的请求会再次得到第一次的响应（带有标头 <code>Idempotent-Replayed: true</code>），而不会启动第二个任务。</p>
+<h3 id="run-as-user">以已登录用户身份运行脚本</h3>
+<p><code>script</code> 任务以 SYSTEM（Windows）或 root（Linux）身份运行。加上 <code>"run_as": "user"</code> 后，它会改为在 Windows 设备上以在该设备登录的用户身份、以该用户的受限权限运行（绝不提升，绝不以 SYSTEM 身份），因此可以访问该用户自己的设置、驱动器和文件。如果有多个用户登录，请用 <code>"user"</code>（<code>name</code> 或 <code>DOMAIN\name</code>）指定其中一个。没有用户登录、有多个用户却未给出 <code>user</code>，或 UAC 已关闭导致用户令牌不受限时，任务失败且不会运行任何内容。仅支持 <code>powershell</code> 和 <code>cmd</code>，需要 0.26 或更新的代理。必须同时满足三点：设置 <a href="/settings/security#scripts-as-user">设置 → 登录与安全 → 以已登录用户身份运行脚本</a>（默认关闭）、使用 <b>可以以已登录用户身份运行脚本</b> 选项创建的令牌（在创建令牌时选择，之后无法添加），以及技术员或管理员角色。<code>GET /api/v1/zit/info</code> 在令牌块中以 <code>run_as_user</code> 显示该选择；功能名为 <code>scripts.run_as_user</code>。审计日志会记录“script as user”以及用户和令牌名称。详见 <a href="/docs/scripts#as-user">脚本</a>。</p>
 
 <h2 id="examples">示例</h2>
 <p>在设备 9 上运行 PowerShell 脚本，然后查看结果：</p>
@@ -57,3 +60,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">错误</h2>
 <p>错误以 JSON <code>{"error": "…"}</code> 和 HTTP 状态返回：400 表示请求错误（包括值中含有 NUL 字符），401 表示令牌缺失、错误或已过期，403 表示令牌的角色不允许此调用，404 表示对象不存在或令牌无权查看，409 表示任务已结束或设备已锁定（请参阅<a href="/docs/devices#lock">锁定设备</a>），或者具有相同 Idempotency-Key 的请求仍在运行，422 表示 Idempotency-Key 已用于另一个请求，429 表示该地址登录失败次数过多。通过 API 进行的每项更改都会连同令牌名称记录到审核日志中。</p>
+<p>以已登录用户身份运行脚本：设置关闭或令牌并非为此创建时返回 403；设备不是 Windows、代理早于 0.26、shell 不是 <code>powershell</code> 或 <code>cmd</code>，或 <code>run_as</code>、<code>user</code> 无效时返回 400。</p>

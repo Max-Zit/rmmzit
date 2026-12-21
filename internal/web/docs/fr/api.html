@@ -9,7 +9,7 @@
 <h2 id="calls">Appels</h2>
 <table>
   <tr><th>Appel</th><th>Ce qu'il fait</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produit, version, version de l'API et fonctions optionnelles de ce serveur (<code>features</code> : <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>) ; fonctionne sans jeton et, avec un jeton, affiche aussi l'<code>instance_id</code> du serveur ainsi que le nom, le rôle et la fin de validité du jeton</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produit, version, version de l'API et fonctions optionnelles de ce serveur (<code>features</code> : <code>devices.isolate</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>) ; fonctionne sans jeton et, avec un jeton, affiche aussi l'<code>instance_id</code> du serveur ainsi que le nom, le rôle et la fin de validité du jeton</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>au nom de qui agit le jeton, son rôle et ses clients</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clients</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites d'un client</td></tr>
@@ -34,6 +34,7 @@
 <h2 id="tasks">Tâches</h2>
 <p>Une tâche attend que l'appareil soit en ligne et s'exécute après les tâches précédentes de l'appareil, comme les actions de la console ; elle apparaît dans l'Activité de l'appareil. La réponse est <code>202</code> avec la tâche ; suivez-la avec <code>GET /api/v1/tasks/{id}</code> jusqu'à ce que son statut soit <code>done</code>, <code>failed</code>, <code>cancelled</code> ou <code>expired</code>. Les types et leurs champs :</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -44,6 +45,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> et <code>release</code> coupent un ordinateur du réseau et l'y reconnectent (voir <a href="/docs/devices#isolate">Isoler un ordinateur</a>) ; les appareils dans les réponses portent <code>isolated</code> (true ou false) et, pendant l'isolement, <code>isolated_at</code>. Avec l'en-tête <code>Idempotency-Key</code> (1 à 200 caractères) sur <code>POST …/tasks</code> et <code>POST /api/v1/software/{id}/install</code>, une requête répétée avec la même clé depuis le même jeton dans les 24 heures reçoit de nouveau la première réponse (avec l'en-tête <code>Idempotent-Replayed: true</code>) au lieu de lancer une seconde tâche.</p>
+<h3 id="run-as-user">Scripts en tant qu'utilisateur connecté</h3>
+<p>Une tâche <code>script</code> s'exécute en tant que SYSTEM (Windows) ou root (Linux). Avec <code>"run_as": "user"</code>, elle s'exécute à la place sur un appareil Windows en tant qu'utilisateur qui y est connecté, avec les droits limités de cet utilisateur (jamais élevés, jamais en tant que SYSTEM), et atteint ainsi ses propres paramètres, lecteurs et fichiers. Si plusieurs utilisateurs sont connectés, désignez-en un avec <code>"user"</code> (<code>name</code> ou <code>DOMAIN\name</code>). Sans utilisateur connecté, avec plusieurs et sans <code>user</code>, ou lorsque l'UAC est désactivé et que le jeton de l'utilisateur n'est donc pas limité, la tâche échoue et rien ne s'exécute. Uniquement <code>powershell</code> et <code>cmd</code>, avec des agents 0.26 ou plus récents. Trois choses doivent l'autoriser : le réglage <a href="/settings/security#scripts-as-user">Paramètres → Connexion et sécurité → Scripts en tant qu'utilisateur connecté</a> (désactivé par défaut), un jeton créé avec <b>Peut exécuter des scripts en tant qu'utilisateur connecté</b> (choisi à la création du jeton ; impossible de l'ajouter ensuite) et le rôle technicien ou administrateur. <code>GET /api/v1/zit/info</code> indique ce choix par <code>run_as_user</code> dans le bloc du jeton ; la fonction s'appelle <code>scripts.run_as_user</code>. Le journal d'audit enregistre « script as user » avec l'utilisateur et le nom du jeton. Plus d'informations dans <a href="/docs/scripts#as-user">Scripts</a>.</p>
 
 <h2 id="examples">Exemples</h2>
 <p>Un script PowerShell sur l'appareil 9, puis son résultat :</p>
@@ -57,3 +60,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Erreurs</h2>
 <p>Les erreurs arrivent en JSON <code>{"error": "…"}</code> avec le statut HTTP : 400 pour une requête invalide (y compris un caractère NUL dans une valeur), 401 pour un jeton absent, faux ou expiré, 403 quand le rôle du jeton n'autorise pas l'appel, 404 pour quelque chose qui n'existe pas ou que le jeton ne peut pas voir, 409 quand une tâche est déjà terminée ou que l'appareil est verrouillé (voir <a href="/docs/devices#lock">Verrouiller un appareil</a>) ou qu'une requête avec la même Idempotency-Key est encore en cours, 422 quand une Idempotency-Key a déjà servi pour une autre requête, 429 après trop de connexions échouées depuis l'adresse. Chaque modification via l'API est consignée dans le journal d'activité avec le nom du jeton.</p>
+<p>Scripts en tant qu'utilisateur connecté : 403 lorsque le réglage est désactivé ou que le jeton n'a pas été créé pour cela, 400 pour un appareil qui n'est pas sous Windows, un agent antérieur à 0.26, un autre shell que <code>powershell</code> ou <code>cmd</code>, ou un <code>run_as</code> ou <code>user</code> incorrect.</p>
