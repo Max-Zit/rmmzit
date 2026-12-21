@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>clientes</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locais de um cliente</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>dispositivos, filtrados opcionalmente por cliente, local ou texto de pesquisa</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>um dispositivo com seu inventário</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>um dispositivo com seu inventário; <code>recent_users</code> lista quem esteve conectado nele nos últimos 90 dias (no máximo 10 nomes, os mais recentes primeiro)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>o último relatório do Windows Update do dispositivo, como o agente o enviou: atualizações em falta, histórico, reinício necessário (<code>report</code> é null até o dispositivo enviar um relatório; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>as tarefas de um dispositivo (em andamento, aguardando e as 100 concluídas mais recentes)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>iniciar uma tarefa em um dispositivo (técnico)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>uma tarefa, para acompanhá-la até o fim</td></tr>

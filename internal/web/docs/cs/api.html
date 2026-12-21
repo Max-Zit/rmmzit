@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>zákazníci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokality zákazníka</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>zařízení, volitelně filtrovaná podle zákazníka, lokality nebo hledaného textu</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedno zařízení s inventářem</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedno zařízení s inventářem; <code>recent_users</code> uvádí, kdo byl na zařízení přihlášen za posledních 90 dní (nejvýše 10 jmen, nejnovější první)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>poslední zpráva Windows Update zařízení, jak ji agent poslal: chybějící aktualizace, historie, potřeba restartu (<code>report</code> je null, dokud zařízení nic nenahlásí; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>úlohy zařízení (běžící, čekající a 100 nejnovějších dokončených)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>spuštění úlohy na zařízení (technik)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>jedna úloha, aby šla sledovat až do konce</td></tr>

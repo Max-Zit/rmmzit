@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>klienci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokalizacje klienta</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>urządzenia, opcjonalnie filtrowane według klienta, lokalizacji lub tekstu wyszukiwania</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedno urządzenie z inwentarzem</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedno urządzenie z inwentarzem; <code>recent_users</code> podaje, kto był na nim zalogowany w ostatnich 90 dniach (najwyżej 10 nazw, najnowsze najpierw)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>ostatni raport Windows Update urządzenia w postaci wysłanej przez agenta: brakujące aktualizacje, historia, potrzebny restart (<code>report</code> ma wartość null, dopóki urządzenie nic nie zgłosi; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>zadania urządzenia (trwające, oczekujące i 100 najnowszych zakończonych)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>uruchomienie zadania na urządzeniu (technik)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>jedno zadanie, aby śledzić je do końca</td></tr>

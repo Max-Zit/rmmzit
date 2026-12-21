@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>客户</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>客户的站点</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>设备，可按客户、站点或搜索文字筛选</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>单台设备及其清单</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>单台设备及其清单；<code>recent_users</code> 列出过去 90 天内在该设备上登录过的用户（最多 10 个名称，最新的在前）</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>代理发送的该设备最新 Windows 更新报告：缺少的更新、历史记录、是否需要重启（设备报告前 <code>report</code> 为 null；<code>updated_at</code>）</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>设备的任务（运行中、等待中以及最近完成的 100 个）</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>在设备上启动任务（技术人员）</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>单个任务，用于跟踪直到结束</td></tr>

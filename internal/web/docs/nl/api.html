@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>klanten</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locaties van een klant</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>apparaten, eventueel gefilterd op klant, locatie of zoektekst</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>één apparaat met zijn inventaris</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>één apparaat met zijn inventaris; <code>recent_users</code> noemt wie er de afgelopen 90 dagen op was aangemeld (hoogstens 10 namen, nieuwste eerst)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>het laatste Windows Update-rapport van het apparaat zoals de agent het stuurde: ontbrekende updates, geschiedenis, herstart nodig (<code>report</code> is null tot het apparaat rapporteert; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>de taken van een apparaat (lopend, wachtend en de nieuwste 100 beëindigde)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>een taak op een apparaat starten (technicus)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>één taak, om die te volgen tot het einde</td></tr>

@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>clients</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites d'un client</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>appareils, filtrés au besoin par client, site ou texte de recherche</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>un appareil avec son inventaire</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>un appareil avec son inventaire; <code>recent_users</code> indique qui y était connecté ces 90 derniers jours (10 noms au plus, les plus récents d’abord)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>le dernier rapport Windows Update de l’appareil tel que l’agent l’a envoyé : mises à jour manquantes, historique, redémarrage nécessaire (<code>report</code> vaut null tant que l’appareil n’a rien signalé ; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>les tâches d'un appareil (en cours, en attente et les 100 dernières terminées)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>lancer une tâche sur un appareil (technicien)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>une tâche, pour la suivre jusqu'à la fin</td></tr>

@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>Kunden</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>Standorte eines Kunden</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>Geräte, wahlweise gefiltert nach Kunde, Standort oder Suchtext</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>ein Gerät mit seinem Inventar</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>ein Gerät mit seinem Inventar; <code>recent_users</code> nennt, wer in den letzten 90 Tagen daran angemeldet war (höchstens 10 Namen, die neuesten zuerst)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>der letzte Windows-Update-Bericht des Geräts, wie der Agent ihn gesendet hat: fehlende Updates, Verlauf, Neustart nötig (<code>report</code> ist null, bis das Gerät berichtet; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>die Aufgaben eines Geräts (laufend, wartend und die neuesten 100 beendeten)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>eine Aufgabe auf einem Gerät starten (Techniker)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>eine Aufgabe, um sie bis zum Ende zu verfolgen</td></tr>

@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>клиенты</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>площадки клиента</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>устройства, при желании с фильтром по клиенту, площадке или тексту поиска</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>одно устройство с инвентарём</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>одно устройство с инвентарём; <code>recent_users</code> показывает, кто входил на нём в систему за последние 90 дней (не более 10 имён, сначала новые)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>последний отчёт Windows Update устройства в том виде, как его прислал агент: недостающие обновления, история, нужна ли перезагрузка (<code>report</code> равен null, пока устройство не пришлёт отчёт; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>задачи устройства (выполняющиеся, ожидающие и 100 последних завершённых)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>запуск задачи на устройстве (техник)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>одна задача, чтобы следить за ней до завершения</td></tr>

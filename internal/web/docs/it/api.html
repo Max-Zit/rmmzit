@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>clienti</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sedi di un cliente</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>dispositivi, facoltativamente filtrati per cliente, sede o testo di ricerca</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>un dispositivo con il suo inventario</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>un dispositivo con il suo inventario; <code>recent_users</code> elenca chi vi ha effettuato l’accesso negli ultimi 90 giorni (al massimo 10 nomi, i più recenti per primi)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>l’ultimo rapporto di Windows Update del dispositivo così come l’agente lo ha inviato: aggiornamenti mancanti, cronologia, riavvio necessario (<code>report</code> è null finché il dispositivo non invia nulla; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>le attività di un dispositivo (in corso, in attesa e le 100 terminate più recenti)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>avviare un'attività su un dispositivo (tecnico)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>un'attività, per seguirla fino alla fine</td></tr>

@@ -243,7 +243,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "scripts.output", "tasks.idempotency"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "patches.read", "scripts.output", "tasks.idempotency"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -314,6 +314,7 @@ func (s *Server) APIHandler() http.Handler {
 	read("GET /api/v1/customers/{id}/sites", s.apiSites)
 	read("GET /api/v1/devices", s.apiDevices)
 	read("GET /api/v1/devices/{id}", s.apiDevice)
+	read("GET /api/v1/devices/{id}/patches", s.apiDevicePatches)
 	read("GET /api/v1/devices/{id}/tasks", s.apiDeviceTasks)
 	writeIdem("POST /api/v1/devices/{id}/tasks", s.apiTaskCreate)
 	write("PUT /api/v1/devices/{id}/fields", s.apiDeviceFields)
@@ -466,7 +467,30 @@ func (s *Server) apiDevice(r *http.Request, u *store.User) (int, any, error) {
 	if fields, err := s.store.AllFieldValues(r.Context(), "device"); err == nil {
 		j.CustomFields = fields[d.ID]
 	}
-	return http.StatusOK, map[string]any{"device": j, "inventory": d.Inventory}, nil
+	users, err := s.store.RecentUsers(r.Context(), d.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	return http.StatusOK, map[string]any{"device": j, "inventory": d.Inventory, "recent_users": users}, nil
+}
+
+// apiDevicePatches is the device's last Windows Update report as the agent
+// sent it (missing updates, history, restart state; no secrets). report is
+// null when the device has not reported yet.
+func (s *Server) apiDevicePatches(r *http.Request, u *store.User) (int, any, error) {
+	d, err := s.apiDeviceFor(r, u)
+	if err != nil {
+		return 0, nil, err
+	}
+	rep, at, err := s.store.PatchReport(r.Context(), d.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	out := map[string]any{"device_id": d.ID, "report": rep, "updated_at": nil}
+	if rep != nil {
+		out["updated_at"] = at
+	}
+	return http.StatusOK, out, nil
 }
 
 func (s *Server) apiDeviceTasks(r *http.Request, u *store.User) (int, any, error) {

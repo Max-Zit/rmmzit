@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>müşteriler</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>bir müşterinin konumları</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>cihazlar, isteğe bağlı olarak müşteriye, konuma veya arama metnine göre süzülür</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>envanteriyle bir cihaz</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>envanteriyle bir cihaz; <code>recent_users</code> son 90 günde cihazda kimlerin oturum açtığını listeler (en fazla 10 ad, en yenisi önce)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>aracının gönderdiği haliyle cihazın son Windows Update raporu: eksik güncelleştirmeler, geçmiş, yeniden başlatma gereksinimi (cihaz rapor gönderene kadar <code>report</code> null olur; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>bir cihazın görevleri (çalışan, bekleyen ve bitmiş en yeni 100 görev)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>bir cihazda görev başlatma (teknisyen)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>bitene kadar izlemek için tek bir görev</td></tr>

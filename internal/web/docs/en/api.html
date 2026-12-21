@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>customers</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites of a customer</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>devices, optionally filtered by customer, site or a search text</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>one device with its inventory</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>one device with its inventory; <code>recent_users</code> lists who was signed in on it in the last 90 days (at most 10 names, newest first)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>the last Windows Update report of the device as the agent sent it: missing updates, history, restart needed (<code>report</code> is null until the device reports; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>the tasks of a device (running, waiting and the newest 100 finished)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>start a task on a device (technician)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>one task, to follow it until it ends</td></tr>

@@ -324,6 +324,7 @@ func run() error {
 				_ = st.PurgeSessions(ctx)
 				_ = st.PurgeBlocks(ctx)
 				_ = st.PurgeIdempotency(ctx)
+				_ = st.PurgeDeviceUsers(ctx)
 			}
 		}
 	}()

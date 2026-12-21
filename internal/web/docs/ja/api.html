@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>顧客</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>顧客のサイト</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>デバイス（顧客、サイト、検索文字で絞り込み可能）</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>インベントリ付きの 1 台のデバイス</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>インベントリ付きの 1 台のデバイス。<code>recent_users</code> は過去 90 日間にサインインしていたユーザーを示します (最大 10 名、新しい順)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>エージェントが送信したデバイスの最新の Windows Update レポート: 不足している更新プログラム、履歴、再起動の要否 (デバイスが報告するまで <code>report</code> は null、<code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>デバイスのタスク（実行中、待機中、最近完了した 100 件）</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>デバイスでタスクを開始（技術者）</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>終了まで追跡するための 1 件のタスク</td></tr>

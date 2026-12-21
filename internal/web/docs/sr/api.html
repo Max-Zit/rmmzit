@@ -14,7 +14,8 @@
   <tr><td><code>GET /api/v1/customers</code></td><td>klijenti</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokacije klijenta</td></tr>
   <tr><td><code>GET /api/v1/devices?customer=&amp;site=&amp;q=</code></td><td>uređaji, po želji filtrirani po klijentu, lokaciji ili tekstu pretrage</td></tr>
-  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedan uređaj sa inventarom</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}</code></td><td>jedan uređaj sa inventarom; <code>recent_users</code> navodi ko je na njemu bio prijavljen u poslednjih 90 dana (najviše 10 imena, najnovija prva)</td></tr>
+  <tr><td><code>GET /api/v1/devices/{id}/patches</code></td><td>poslednji Windows Update izveštaj uređaja kako ga je agent poslao: ažuriranja koja nedostaju, istorija, potreban restart (<code>report</code> je null dok uređaj ne pošalje izveštaj; <code>updated_at</code>)</td></tr>
   <tr><td><code>GET /api/v1/devices/{id}/tasks</code></td><td>zadaci uređaja (u toku, na čekanju i najnovijih 100 završenih)</td></tr>
   <tr><td><code>POST /api/v1/devices/{id}/tasks</code></td><td>pokretanje zadatka na uređaju (tehničar)</td></tr>
   <tr><td><code>GET /api/v1/tasks/{id}</code></td><td>jedan zadatak, da se prati do kraja</td></tr>
