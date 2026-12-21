@@ -9,7 +9,7 @@
 <h2 id="calls">Wywołania</h2>
 <table>
   <tr><th>Wywołanie</th><th>Co robi</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, wersja, wersja API i opcjonalne funkcje tego serwera (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); działa bez tokenu, a z tokenem pokazuje też <code>instance_id</code> serwera oraz nazwę, rolę i koniec ważności tokenu</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, wersja, wersja API i opcjonalne funkcje tego serwera (<code>features</code>: <code>devices.isolate</code>, <code>devices.recent_users</code>, <code>patches.read</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); działa bez tokenu, a z tokenem pokazuje też <code>instance_id</code> serwera oraz nazwę, rolę i koniec ważności tokenu</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>w czyim imieniu działa token, jego rola i klienci</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>klienci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokalizacje klienta</td></tr>
@@ -36,6 +36,7 @@
 <h2 id="tasks">Zadania</h2>
 <p>Zadanie czeka, aż urządzenie będzie online, i wykonuje się po wcześniejszych zadaniach urządzenia, tak jak akcje w konsoli; widać je w Aktywności urządzenia. Odpowiedzią jest <code>202</code> z zadaniem; śledź je przez <code>GET /api/v1/tasks/{id}</code>, aż jego stan będzie <code>done</code>, <code>failed</code>, <code>cancelled</code> lub <code>expired</code>. Rodzaje i ich pola:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -46,6 +47,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> i <code>release</code> odcinają komputer od sieci i przywracają mu dostęp (zobacz <a href="/docs/devices#isolate">Izolowanie komputera</a>); urządzenia w odpowiedziach zawierają <code>isolated</code> (true lub false) oraz, w czasie izolacji, <code>isolated_at</code>. Z nagłówkiem <code>Idempotency-Key</code> (1–200 znaków) przy <code>POST …/tasks</code> i <code>POST /api/v1/software/{id}/install</code> powtórzone żądanie z tym samym kluczem od tego samego tokenu w ciągu 24 godzin dostaje ponownie pierwszą odpowiedź (z nagłówkiem <code>Idempotent-Replayed: true</code>) zamiast uruchamiać drugie zadanie.</p>
+<h3 id="run-as-user">Skrypty jako zalogowany użytkownik</h3>
+<p>Zadanie <code>script</code> działa jako SYSTEM (Windows) lub root (Linux). Z <code>"run_as": "user"</code> działa zamiast tego na urządzeniu z Windows jako zalogowany tam użytkownik, z jego ograniczonymi uprawnieniami (nigdy podniesionymi, nigdy jako SYSTEM), dzięki czemu sięga do własnych ustawień, dysków i plików użytkownika. Jeśli zalogowanych jest kilku użytkowników, wskaż jednego przez <code>"user"</code> (<code>name</code> lub <code>DOMAIN\name</code>). Bez zalogowanego użytkownika, przy kilku bez <code>user</code> albo gdy UAC jest wyłączone i token użytkownika nie jest ograniczony, zadanie kończy się błędem i nic nie zostaje uruchomione. Tylko <code>powershell</code> i <code>cmd</code>, z agentami 0.26 lub nowszymi. Muszą na to pozwolić trzy rzeczy: ustawienie <a href="/settings/security#scripts-as-user">Ustawienia → Logowanie i bezpieczeństwo → Skrypty jako zalogowany użytkownik</a> (domyślnie wyłączone), token utworzony z opcją <b>Może uruchamiać skrypty jako zalogowany użytkownik</b> (wybierana przy tworzeniu tokenu; nie można jej dodać później) oraz rola technika lub administratora. <code>GET /api/v1/zit/info</code> pokazuje ten wybór jako <code>run_as_user</code> w bloku tokenu; funkcja nazywa się <code>scripts.run_as_user</code>. Dziennik audytu zapisuje „script as user” z użytkownikiem i nazwą tokenu. Więcej w <a href="/docs/scripts#as-user">Skrypty</a>.</p>
 
 <h2 id="vulnerabilities">Luki</h2>
 <p><code>GET /api/v1/vulnerabilities</code> (każda rola; funkcja <code>vulns.read</code>) zwraca wyniki <a href="/docs/updates#vulnerabilities">skanowania podatności</a> na urządzeniach, które token może widzieć. <code>device=ID</code> ogranicza je do jednego urządzenia (404, jeśli token nie może go widzieć), <code>min_score=7</code> do wyniku CVSS co najmniej tej wartości (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) do wyników nowych lub zmienionych od tego czasu; błędna wartość zwraca 400. Odpowiedź:</p>
@@ -67,3 +70,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Błędy</h2>
 <p>Błędy przychodzą jako JSON <code>{"error": "…"}</code> ze statusem HTTP: 400 dla nieprawidłowego żądania (także znaku NUL w wartości), 401 dla brakującego, błędnego lub wygasłego tokenu, 403, gdy rola tokenu nie pozwala na wywołanie, 404 dla czegoś, co nie istnieje lub czego token nie może widzieć, 409, gdy zadanie już się zakończyło lub urządzenie jest zablokowane (zobacz <a href="/docs/devices#lock">Blokowanie urządzenia</a>) lub żądanie z tym samym Idempotency-Key jeszcze trwa, 422, gdy Idempotency-Key został już użyty dla innego żądania, 429 po zbyt wielu nieudanych logowaniach z adresu. Każda zmiana przez API trafia do dziennika aktywności z nazwą tokenu.</p>
+<p>Skrypty jako zalogowany użytkownik: 403, gdy ustawienie jest wyłączone lub token nie został do tego utworzony, 400 dla urządzenia bez Windows, agenta starszego niż 0.26, powłoki innej niż <code>powershell</code> lub <code>cmd</code> albo błędnego <code>run_as</code> lub <code>user</code>.</p>

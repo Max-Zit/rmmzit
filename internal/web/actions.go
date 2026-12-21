@@ -262,10 +262,16 @@ func checkScript(shell, body string, timeout int) string {
 // runScript runs a script on a device, waits for it and stores the run (an
 // agent error is a stored run with Error set; err is a storage failure).
 func (s *Server) runScript(ctx context.Context, d *store.Device, issuer, shell, body string, timeout int, jobID *int64) (*store.ScriptRun, error) {
-	a := proto.ScriptRun{Shell: shell, Script: body, Timeout: timeout}
-	run := &store.ScriptRun{DeviceID: d.ID, Username: issuer, Shell: shell, Script: body, StartedAt: s.now(), JobID: jobID}
+	run, _, err := s.runScriptCmd(ctx, d, issuer, proto.ScriptRun{Shell: shell, Script: body, Timeout: timeout}, jobID)
+	return run, err
+}
+
+// runScriptCmd is runScript with the whole command (a.RunAs, a.User); it
+// also returns the account the agent ran a RunAsUser script as.
+func (s *Server) runScriptCmd(ctx context.Context, d *store.Device, issuer string, a proto.ScriptRun, jobID *int64) (*store.ScriptRun, string, error) {
+	run := &store.ScriptRun{DeviceID: d.ID, Username: issuer, Shell: a.Shell, Script: a.Script, StartedAt: s.now(), JobID: jobID}
 	var res proto.ScriptResult
-	err := s.call(ctx, d.ID, issuer, proto.KindScriptRun, a, &res, time.Duration(timeout)*time.Second+actionTimeout)
+	err := s.call(ctx, d.ID, issuer, proto.KindScriptRun, a, &res, time.Duration(a.Timeout)*time.Second+actionTimeout)
 	if err != nil {
 		run.Error = err.Error()
 		run.Duration = s.now().Sub(run.StartedAt)
@@ -274,9 +280,13 @@ func (s *Server) runScript(ctx context.Context, d *store.Device, issuer, shell, 
 		run.ExitCode, run.TimedOut, run.Truncated, run.Output, run.Duration = &code, res.TimedOut, res.Truncated, res.Output, res.Duration
 	}
 	if err := s.store.AddScriptRun(context.WithoutCancel(ctx), run); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return run, nil
+	as := ""
+	if a.RunAs == proto.RunAsUser {
+		as = agentUserName(res.User)
+	}
+	return run, as, nil
 }
 
 // scriptAudit is the audit entry of a run: outcome, script and output.

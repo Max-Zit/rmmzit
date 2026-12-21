@@ -50,12 +50,26 @@ type Power struct {
 	Message string `json:"message,omitempty"`
 }
 
-// ScriptRun runs a script as SYSTEM and returns its output.
+// ScriptRun runs a script as SYSTEM (root on Linux) and returns its output;
+// with RunAs RunAsUser as the user signed in on a Windows device instead.
 type ScriptRun struct {
 	Shell   string `json:"shell"` // powershell, cmd
 	Script  string `json:"script"`
 	Timeout int    `json:"timeout"` // seconds, 5–3600
+	// RunAs is empty for SYSTEM / root (left out, so agents before 0.26
+	// still take the command), or RunAsUser. Agents before 0.26 refuse a
+	// command that carries it (unknown field), so it never runs as SYSTEM.
+	RunAs string `json:"run_as,omitempty"`
+	// User names the signed-in user to run as ("name" or "DOMAIN\name",
+	// case-insensitive) when several are signed in; RunAsUser only.
+	User string `json:"user,omitempty"`
 }
+
+// Values of ScriptRun.RunAs.
+const (
+	RunAsSystem = "system" // the API's name for the default; never sent to agents
+	RunAsUser   = "user"
+)
 
 // ScriptResult is the outcome of a script.
 type ScriptResult struct {
@@ -64,6 +78,8 @@ type ScriptResult struct {
 	Truncated bool          `json:"truncated,omitempty"`
 	TimedOut  bool          `json:"timed_out,omitempty"`
 	Duration  time.Duration `json:"duration"`
+	// User is the account a RunAsUser script ran as (DOMAIN\name).
+	User string `json:"user,omitempty"`
 }
 
 // MaxScriptOutput caps the output kept from a script.

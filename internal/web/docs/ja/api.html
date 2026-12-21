@@ -9,7 +9,7 @@
 <h2 id="calls">呼び出し</h2>
 <table>
   <tr><th>呼び出し</th><th>内容</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>製品、バージョン、API バージョン、このサーバーのオプション機能（<code>features</code>: <code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>, <code>vulns.read</code>）。トークンなしでも動作し、トークンを付けるとサーバーの <code>instance_id</code> と、トークンの名前、ロール、有効期限も表示</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>製品、バージョン、API バージョン、このサーバーのオプション機能（<code>features</code>: <code>devices.isolate</code>、<code>devices.recent_users</code>、<code>patches.read</code>、<code>scripts.output</code>、<code>scripts.run_as_user</code>、<code>tasks.idempotency</code>、<code>vulns.read</code>）。トークンなしでも動作し、トークンを付けるとサーバーの <code>instance_id</code> と、トークンの名前、ロール、有効期限も表示</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>トークンが誰として動作するか、そのロールと顧客</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>顧客</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>顧客のサイト</td></tr>
@@ -36,6 +36,7 @@
 <h2 id="tasks">タスク</h2>
 <p>タスクはデバイスがオンラインになるまで待機し、コンソールの操作と同じようにデバイスの以前のタスクの後に実行されます。デバイスのアクティビティに表示されます。応答はタスクを含む <code>202</code> です。ステータスが <code>done</code>、<code>failed</code>、<code>cancelled</code>、<code>expired</code> のいずれかになるまで <code>GET /api/v1/tasks/{id}</code> で追跡します。種類とフィールド:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -46,6 +47,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> と <code>release</code> は、コンピューターをネットワークから切り離し、また接続を戻します（<a href="/docs/devices#isolate">コンピューターの隔離</a>を参照）。応答のデバイスには <code>isolated</code>（true または false）と、隔離中は <code>isolated_at</code> が含まれます。<code>POST …/tasks</code> と <code>POST /api/v1/software/{id}/install</code> にヘッダー <code>Idempotency-Key</code>（1～200 文字）を付けると、同じトークンから 24 時間以内に同じキーで繰り返された要求は、2 つ目のタスクを開始せずに最初の応答をもう一度受け取ります（ヘッダー <code>Idempotent-Replayed: true</code> 付き）。</p>
+<h3 id="run-as-user">サインイン中のユーザーとしてのスクリプト</h3>
+<p><code>script</code> タスクは SYSTEM (Windows) または root (Linux) として実行されます。<code>"run_as": "user"</code> を付けると、代わりに Windows デバイスにサインインしているユーザーとして、そのユーザーの制限された権限で (昇格せず、SYSTEM としてでもなく) 実行されるため、ユーザー自身の設定、ドライブ、ファイルに届きます。複数のユーザーがサインインしている場合は、<code>"user"</code> (<code>name</code> または <code>DOMAIN\name</code>) で 1 人を指定します。サインイン中のユーザーがいない、複数いて <code>user</code> がない、または UAC がオフでユーザーのトークンが制限されていない場合、タスクは失敗し何も実行されません。<code>powershell</code> と <code>cmd</code> のみ、エージェント 0.26 以降で使えます。許可には 3 つが必要です: 設定 <a href="/settings/security#scripts-as-user">[設定] → [サインインとセキュリティ] → [サインイン中のユーザーとしてのスクリプト]</a> (既定はオフ)、<b>サインイン中のユーザーとしてスクリプトを実行できる</b> 付きで作成したトークン (トークン作成時に選び、後から追加できません)、技術者または管理者のロールです。<code>GET /api/v1/zit/info</code> はトークン ブロックの <code>run_as_user</code> でこの選択を示し、機能名は <code>scripts.run_as_user</code> です。監査ログには「script as user」がユーザーとトークン名とともに記録されます。詳しくは <a href="/docs/scripts#as-user">スクリプト</a> を参照してください。</p>
 
 <h2 id="vulnerabilities">脆弱性</h2>
 <p><code>GET /api/v1/vulnerabilities</code> (すべてのロール、機能 <code>vulns.read</code>) は、トークンが参照できるデバイスについて<a href="/docs/updates#vulnerabilities">脆弱性スキャン</a>の検出結果を一覧表示します。<code>device=ID</code> で 1 台のデバイスに絞り込み (トークンが参照できない場合は 404)、<code>min_score=7</code> で CVSS スコアがその値以上 (0–10) のものに、<code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) でそれ以降に新規または変更された検出結果に絞り込みます。不正な値には 400 を返します。応答:</p>
@@ -67,3 +70,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">エラー</h2>
 <p>エラーは HTTP ステータスとともに JSON <code>{"error": "…"}</code> で返されます。400 は不正な要求（値に NUL 文字がある場合も）、401 はトークンがない・誤っている・期限切れ、403 はトークンのロールで呼び出しが許可されていない、404 は存在しないかトークンで参照できない、409 はタスクがすでに終了しているかデバイスがロックされている（<a href="/docs/devices#lock">デバイスのロック</a>を参照）か、同じ Idempotency-Key の要求がまだ実行中、422 は Idempotency-Key がすでに別の要求に使われている、429 はそのアドレスからのサインイン失敗が多すぎる場合です。API による変更はすべて、トークン名とともに監査ログに記録されます。</p>
+<p>サインイン中のユーザーとしてのスクリプト: 設定がオフのとき、またはトークンがそのために作成されていないときは 403、Windows 以外のデバイス、0.26 より古いエージェント、<code>powershell</code> と <code>cmd</code> 以外のシェル、または不正な <code>run_as</code> や <code>user</code> のときは 400 です。</p>

@@ -9,7 +9,7 @@
 <h2 id="calls">Вызовы</h2>
 <table>
   <tr><th>Вызов</th><th>Что делает</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>продукт, версия, версия API и дополнительные возможности этого сервера (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); работает без токена, а с токеном также показывает <code>instance_id</code> сервера и название, роль и срок действия токена</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>продукт, версия, версия API и дополнительные возможности этого сервера (<code>features</code>: <code>devices.isolate</code>, <code>devices.recent_users</code>, <code>patches.read</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); работает без токена, а с токеном также показывает <code>instance_id</code> сервера и название, роль и срок действия токена</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>от чьего имени действует токен, его роль и клиенты</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>клиенты</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>площадки клиента</td></tr>
@@ -36,6 +36,7 @@
 <h2 id="tasks">Задачи</h2>
 <p>Задача ждёт, пока устройство будет в сети, и выполняется после предыдущих задач устройства, как действия в консоли; она видна в разделе «Действия» устройства. Ответ — <code>202</code> с задачей; следите за ней через <code>GET /api/v1/tasks/{id}</code>, пока её статус не станет <code>done</code>, <code>failed</code>, <code>cancelled</code> или <code>expired</code>. Виды задач и их поля:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -46,6 +47,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> и <code>release</code> отключают компьютер от сети и возвращают его обратно (см. <a href="/docs/devices#isolate">Изоляция компьютера</a>); устройства в ответах содержат <code>isolated</code> (true или false) и, пока они изолированы, <code>isolated_at</code>. С заголовком <code>Idempotency-Key</code> (1–200 символов) в <code>POST …/tasks</code> и <code>POST /api/v1/software/{id}/install</code> повторный запрос с тем же ключом от того же токена в течение 24 часов снова получает первый ответ (с заголовком <code>Idempotent-Replayed: true</code>) вместо запуска второй задачи.</p>
+<h3 id="run-as-user">Скрипты от имени вошедшего пользователя</h3>
+<p>Задача <code>script</code> выполняется от имени SYSTEM (Windows) или root (Linux). С <code>"run_as": "user"</code> она вместо этого выполняется на устройстве Windows от имени вошедшего там пользователя, с его ограниченными правами (никогда не повышенными, никогда от имени SYSTEM), и поэтому достаёт до собственных настроек, дисков и файлов пользователя. Если вошли несколько пользователей, укажите одного через <code>"user"</code> (<code>name</code> или <code>DOMAIN\name</code>). Без вошедшего пользователя, при нескольких без <code>user</code> или когда UAC выключен и токен пользователя не ограничен, задача завершается ошибкой и ничего не запускается. Только <code>powershell</code> и <code>cmd</code>, на агентах 0.26 и новее. Разрешить это должны три вещи: настройка <a href="/settings/security#scripts-as-user">Настройки → Вход и безопасность → Скрипты от имени вошедшего пользователя</a> (по умолчанию выключена), токен, созданный с параметром <b>Может запускать скрипты от имени вошедшего пользователя</b> (выбирается при создании токена; добавить его позже нельзя), и роль техника или администратора. <code>GET /api/v1/zit/info</code> показывает этот выбор как <code>run_as_user</code> в блоке токена; функция называется <code>scripts.run_as_user</code>. Журнал аудита записывает «script as user» с пользователем и именем токена. Подробнее в разделе <a href="/docs/scripts#as-user">Скрипты</a>.</p>
 
 <h2 id="vulnerabilities">Уязвимости</h2>
 <p><code>GET /api/v1/vulnerabilities</code> (любая роль; функция <code>vulns.read</code>) возвращает находки <a href="/docs/updates#vulnerabilities">проверки уязвимостей</a> на устройствах, которые токену разрешено видеть. <code>device=ID</code> ограничивает выборку одним устройством (404, если токену его видеть нельзя), <code>min_score=7</code> — оценкой CVSS не ниже этого значения (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) — находками, новыми или изменёнными с этого момента; неверное значение даёт 400. Ответ:</p>
@@ -67,3 +70,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Ошибки</h2>
 <p>Ошибки приходят как JSON <code>{"error": "…"}</code> с HTTP-статусом: 400 — неверный запрос (также символ NUL в значении), 401 — токен отсутствует, неверен или истёк, 403 — роль токена не разрешает вызов, 404 — объект не существует или токену его не видно, 409 — задача уже завершена или устройство заблокировано (см. <a href="/docs/devices#lock">Блокировка устройства</a>) либо запрос с тем же Idempotency-Key ещё выполняется, 422 — Idempotency-Key уже использован для другого запроса, 429 — слишком много неудачных входов с этого адреса. Каждое изменение через API записывается в журнал действий с названием токена.</p>
+<p>Скрипты от имени вошедшего пользователя: 403, если настройка выключена или токен создан не для этого, 400 для устройства не на Windows, агента старше 0.26, другой оболочки, кроме <code>powershell</code> или <code>cmd</code>, или неверного <code>run_as</code> или <code>user</code>.</p>

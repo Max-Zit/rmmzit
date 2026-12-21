@@ -362,6 +362,10 @@ type scriptTask struct {
 	Shell   string `json:"shell"`
 	Script  string `json:"script"`
 	Timeout int    `json:"timeout"`
+	// RunAs proto.RunAsUser: as the signed-in user (API only); User
+	// optionally names which one.
+	RunAs string `json:"run_as,omitempty"`
+	User  string `json:"user,omitempty"`
 }
 
 // linkRun stores which script run a task made (for the API's run_id).
@@ -376,12 +380,29 @@ func taskScript(s *Server, ctx context.Context, d *store.Device, t *store.Device
 	if err := taskArgs(t, &a); err != nil {
 		return taskOutcome{}, err
 	}
-	run, err := s.runScript(ctx, d, t.CreatedBy, a.Shell, a.Script, a.Timeout, nil)
+	cmd := proto.ScriptRun{Shell: a.Shell, Script: a.Script, Timeout: a.Timeout}
+	if a.RunAs != "" {
+		// The setting may have been switched off while the task waited.
+		if a.RunAs != proto.RunAsUser || !s.security(ctx).ScriptsAsUser {
+			s.taskAudit(ctx, t, d, "script.run", "script as user %s on %q refused: scripts as the signed-in user are switched off", runAsWho(a.User), d.Hostname)
+			return outcome(false, s.deviceURL(d, "/activity"), "Scripts as the signed-in user are switched off."), nil
+		}
+		cmd.RunAs, cmd.User = a.RunAs, a.User
+	}
+	run, as, err := s.runScriptCmd(ctx, d, t.CreatedBy, cmd, nil)
 	if err != nil {
 		return taskOutcome{}, err
 	}
 	s.linkRun(ctx, t.ID, run.ID)
-	s.taskAudit(ctx, t, d, "script.run", "%s", scriptAudit(d, run))
+	if a.RunAs != "" {
+		who := runAsWho(a.User)
+		if as != "" {
+			who = as
+		}
+		s.taskAudit(ctx, t, d, "script.run", "script as user %s: %s", who, scriptAudit(d, run))
+	} else {
+		s.taskAudit(ctx, t, d, "script.run", "%s", scriptAudit(d, run))
+	}
 	link := s.deviceURL(d, "/scripts/"+strconv.FormatInt(run.ID, 10))
 	switch {
 	case run.Error != "":

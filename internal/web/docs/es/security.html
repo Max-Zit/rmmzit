@@ -9,6 +9,7 @@
   <li><b>Inicio de sesión robusto.</b> Dos pasos para cada cuenta local y de directorio, contraseñas argon2id, sesiones cortas, cierre tras inactividad, bloqueo progresivo de inicios fallidos.</li>
   <li><b>Protecciones del navegador.</b> Comprobaciones CSRF en cada cambio, una Content Security Policy estricta sin scripts en línea, cookies de sesión <code>__Host-</code>.</li>
   <li><b>Mínimo privilegio.</b> Roles y acceso por cliente; la consola se ejecuta como un usuario sin privilegios, y las pocas acciones root (actualizaciones, red, zona horaria) pasan por un asistente root aparte que solo acepta solicitudes fijas y validadas.</li>
+  <li><b>Scripts como el usuario solo si se permite.</b> Los scripts se ejecutan como SYSTEM o root. Ejecutar uno como el usuario con sesión iniciada en un dispositivo Windows requiere un ajuste desactivado de forma predeterminada y un token de API creado para ello, y solo usa el token limitado de ese usuario, nunca uno elevado; consulte <a href="/docs/scripts#as-user">Scripts</a>.</li>
   <li><b>Auditoría.</b> Un registro de auditoría encadenado con hash de cada cambio y cada acción remota.</li>
   <li><b>Versiones firmadas.</b> El servidor, los agentes y <code>install.sh</code> solo instalan versiones firmadas con la clave de publicación de RMMZit.</li>
   <li><b>Secretos.</b> Las contraseñas guardadas (correo, LDAP, canales, Cloudflare) se cifran con la clave secreta del servidor; el diagnóstico elimina los secretos.</li>

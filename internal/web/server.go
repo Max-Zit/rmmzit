@@ -314,6 +314,9 @@ type SecuritySettings struct {
 	// call the API (apiclients.go): their wrong API tokens do not count
 	// toward the address block.
 	TrustedAPIClients []string `json:"trusted_api_clients,omitempty"`
+	// ScriptsAsUser allows API tokens made for it to run scripts as the
+	// user signed in on a Windows device (scriptasuser.go). Off by default.
+	ScriptsAsUser bool `json:"scripts_as_user,omitempty"`
 }
 
 // DefaultSecurity: short sessions, as the console controls every machine.
@@ -562,6 +565,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /settings/security", s.handleSecuritySave)
 	admin("POST /settings/security/2fa", s.handleSecurity2FA)
 	admin("POST /settings/security/api-clients", s.handleSecurityAPIClients)
+	admin("POST /settings/security/scripts-as-user", s.handleSecurityScriptsAsUser)
 	admin("POST /settings/security/unblock", s.handleUnblock)
 	admin("POST /settings/security/unthrottle", s.handleUnthrottle)
 	admin("GET /settings/backup", s.handleBackupSettings)

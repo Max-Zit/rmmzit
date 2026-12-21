@@ -9,7 +9,7 @@
 <h2 id="calls">Volání</h2>
 <table>
   <tr><th>Volání</th><th>Co dělá</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, verze, verze API a volitelné funkce tohoto serveru (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); funguje bez tokenu a s tokenem ukáže také <code>instance_id</code> serveru a název, roli a konec platnosti tokenu</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produkt, verze, verze API a volitelné funkce tohoto serveru (<code>features</code>: <code>devices.isolate</code>, <code>devices.recent_users</code>, <code>patches.read</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); funguje bez tokenu a s tokenem ukáže také <code>instance_id</code> serveru a název, roli a konec platnosti tokenu</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>za koho token jedná, jeho role a zákazníci</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>zákazníci</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>lokality zákazníka</td></tr>
@@ -36,6 +36,7 @@
 <h2 id="tasks">Úlohy</h2>
 <p>Úloha čeká, až bude zařízení online, a běží po dřívějších úlohách zařízení, stejně jako akce v konzoli; zobrazí se v Aktivitě zařízení. Odpověď je <code>202</code> s úlohou; sledujte ji pomocí <code>GET /api/v1/tasks/{id}</code>, dokud její stav není <code>done</code>, <code>failed</code>, <code>cancelled</code> nebo <code>expired</code>. Druhy a jejich pole:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -46,6 +47,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> a <code>release</code> odpojí počítač od sítě a znovu ho připojí (viz <a href="/docs/devices#isolate">Izolace počítače</a>); zařízení v odpovědích nesou <code>isolated</code> (true nebo false) a během izolace <code>isolated_at</code>. S hlavičkou <code>Idempotency-Key</code> (1–200 znaků) u <code>POST …/tasks</code> a <code>POST /api/v1/software/{id}/install</code> dostane opakovaný požadavek se stejným klíčem od stejného tokenu do 24 hodin znovu první odpověď (s hlavičkou <code>Idempotent-Replayed: true</code>), místo aby spustil druhou úlohu.</p>
+<h3 id="run-as-user">Skripty jako přihlášený uživatel</h3>
+<p>Úloha <code>script</code> běží jako SYSTEM (Windows) nebo root (Linux). S <code>"run_as": "user"</code> běží na zařízení s Windows místo toho jako uživatel, který je tam přihlášen, s jeho omezenými právy (nikdy zvýšenými, nikdy jako SYSTEM), takže dosáhne na jeho vlastní nastavení, jednotky a soubory. Pokud je přihlášeno více uživatelů, jednoho určete pomocí <code>"user"</code> (<code>name</code> nebo <code>DOMAIN\name</code>). Bez přihlášeného uživatele, při více uživatelích bez <code>user</code> nebo při vypnutém UAC, kdy token uživatele není omezený, úloha selže a nic se nespustí. Jen <code>powershell</code> a <code>cmd</code>, s agenty 0.26 nebo novějšími. Povolit to musí tři věci: nastavení <a href="/settings/security#scripts-as-user">Nastavení → Přihlášení a zabezpečení → Skripty jako přihlášený uživatel</a> (ve výchozím stavu vypnuto), token vytvořený s volbou <b>Smí spouštět skripty jako přihlášený uživatel</b> (volí se při vytvoření tokenu, později ji nelze přidat) a role technika nebo správce. <code>GET /api/v1/zit/info</code> ukazuje tuto volbu jako <code>run_as_user</code> v bloku tokenu; funkce se jmenuje <code>scripts.run_as_user</code>. Protokol auditu zaznamená „script as user“ s uživatelem a názvem tokenu. Více v části <a href="/docs/scripts#as-user">Skripty</a>.</p>
 
 <h2 id="vulnerabilities">Zranitelnosti</h2>
 <p><code>GET /api/v1/vulnerabilities</code> (každá role; funkce <code>vulns.read</code>) vypíše nálezy <a href="/docs/updates#vulnerabilities">kontroly zranitelností</a> na zařízeních, která token smí vidět. <code>device=ID</code> ji omezí na jedno zařízení (404, pokud ho token vidět nesmí), <code>min_score=7</code> na skóre CVSS alespoň této hodnoty (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) na nálezy nové nebo změněné od té doby; chybná hodnota vrátí 400. Odpověď:</p>
@@ -67,3 +70,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Chyby</h2>
 <p>Chyby přicházejí jako JSON <code>{"error": "…"}</code> se stavem HTTP: 400 pro chybný požadavek (také znak NUL v hodnotě), 401 pro chybějící, nesprávný nebo prošlý token, 403, když role tokenu volání nedovoluje, 404 pro něco, co neexistuje nebo co token nesmí vidět, 409, když úloha už skončila nebo je zařízení zamčené (viz <a href="/docs/devices#lock">Zamčení zařízení</a>) nebo když ještě běží požadavek se stejným Idempotency-Key, 422, když byl Idempotency-Key už použit pro jiný požadavek, 429 po příliš mnoha neúspěšných přihlášeních z adresy. Každá změna přes API se zapíše do protokolu aktivit s názvem tokenu.</p>
+<p>Skripty jako přihlášený uživatel: 403, když je nastavení vypnuté nebo token pro ně nebyl vytvořen, 400 pro zařízení, které nemá Windows, agenta staršího než 0.26, jiný shell než <code>powershell</code> nebo <code>cmd</code> nebo chybné <code>run_as</code> či <code>user</code>.</p>

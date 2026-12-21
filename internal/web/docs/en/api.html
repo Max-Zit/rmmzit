@@ -9,7 +9,7 @@
 <h2 id="calls">Calls</h2>
 <table>
   <tr><th>Call</th><th>What it does</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, version, API version and the optional features of this server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); works without a token, and with a token also shows the server's <code>instance_id</code> and the token's name, role and end</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, version, API version and the optional features of this server (<code>features</code>: <code>devices.isolate</code>, <code>devices.recent_users</code>, <code>patches.read</code>, <code>scripts.output</code>, <code>scripts.run_as_user</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); works without a token, and with a token also shows the server's <code>instance_id</code> and the token's name, role and end</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>who the token acts as, its role and customers</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>customers</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites of a customer</td></tr>
@@ -36,6 +36,7 @@
 <h2 id="tasks">Tasks</h2>
 <p>A task waits until the device is online and runs after the device's earlier tasks, just like the actions in the console; it shows under the device's Activity. The answer is <code>202</code> with the task; follow it with <code>GET /api/v1/tasks/{id}</code> until its status is <code>done</code>, <code>failed</code>, <code>cancelled</code> or <code>expired</code>. The kinds and their fields:</p>
 <pre><code>{"kind": "script", "shell": "powershell", "script": "Get-Service Spooler", "timeout": 120}
+{"kind": "script", "shell": "powershell", "script": "whoami", "run_as": "user", "user": "CORP\\ana"}
 {"kind": "patch.scan"}
 {"kind": "patch.install", "updates": [], "reboot": false}
 {"kind": "winget", "action": "install", "id": "7zip.7zip"}
@@ -46,6 +47,8 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> and <code>release</code> cut a computer off the network and let it back (see <a href="/docs/devices#isolate">Isolating a computer</a>); devices in the answers carry <code>isolated</code> (true or false) and, while isolated, <code>isolated_at</code>. With the header <code>Idempotency-Key</code> (1–200 characters) on <code>POST …/tasks</code> and <code>POST /api/v1/software/{id}/install</code>, a repeated request with the same key from the same token within 24 hours gets the first answer again (with the header <code>Idempotent-Replayed: true</code>) instead of starting a second task.</p>
+<h3 id="run-as-user">Scripts as the signed-in user</h3>
+<p>A <code>script</code> task runs as SYSTEM (Windows) or root (Linux). With <code>"run_as": "user"</code> it runs on a Windows device as the user signed in there instead, with that user's limited rights (never elevated, never as SYSTEM), so it reaches the user's own settings, drives and files. If several users are signed in, name one with <code>"user"</code> (<code>name</code> or <code>DOMAIN\name</code>). Without a signed-in user, with several and no <code>user</code>, or when UAC is off so that the user's token is not limited, the task fails and nothing runs. Only <code>powershell</code> and <code>cmd</code>, on agents 0.26 or newer. Three things must allow it: the setting <a href="/settings/security#scripts-as-user">Settings → Sign-in and security → Scripts as the signed-in user</a> (off by default), a token created with <b>May run scripts as the signed-in user</b> (chosen when the token is made; it cannot be added later) and a technician or administrator role. <code>GET /api/v1/zit/info</code> shows the choice as <code>run_as_user</code> in the token block; the feature is <code>scripts.run_as_user</code>. The audit log records "script as user" with the user and the token's name. More under <a href="/docs/scripts#as-user">Scripts</a>.</p>
 
 <h2 id="vulnerabilities">Vulnerabilities</h2>
 <p><code>GET /api/v1/vulnerabilities</code> (every role; feature <code>vulns.read</code>) lists the findings of the <a href="/docs/updates#vulnerabilities">vulnerability scan</a> on the devices the token may see. <code>device=ID</code> limits it to one device (404 if the token may not see it), <code>min_score=7</code> to a CVSS score of at least that (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) to findings that are new or changed since then; a wrong value answers 400. The answer:</p>
@@ -67,3 +70,4 @@ Invoke-RestMethod -Headers $h https://rmm.example.com:8443/api/v1/alerts</code><
 
 <h2 id="errors">Errors</h2>
 <p>Errors come as JSON <code>{"error": "…"}</code> with the HTTP status: 400 for a bad request (also a NUL character in a value), 401 for a missing, wrong or expired token, 403 when the token's role does not allow the call, 404 for something that does not exist or that the token may not see, 409 when a task has already ended or the device is locked (see <a href="/docs/devices#lock">Locking a device</a>) or a request with the same Idempotency-Key is still running, 422 when an Idempotency-Key was already used for another request, 429 after too many failed sign-ins from the address. Every change through the API is recorded in the audit log with the token's name.</p>
+<p>Scripts as the signed-in user: 403 when the setting is off or the token was not created for them, 400 for a device that is not Windows, an agent older than 0.26, another shell than <code>powershell</code> or <code>cmd</code>, or a bad <code>run_as</code> or <code>user</code>.</p>
