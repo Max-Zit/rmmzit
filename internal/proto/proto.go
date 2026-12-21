@@ -163,6 +163,16 @@ type Inventory struct {
 	Defender      *Defender    `json:"defender,omitempty"`
 	Firewall      []Firewall   `json:"firewall"`
 	PendingReboot bool         `json:"pending_reboot"`
+	// ListeningPorts are the TCP ports in the listening state and the bound
+	// UDP ports (agents 0.26+), sorted, at most MaxListeningPorts; absent
+	// from older agents, empty when there are none.
+	ListeningPorts []ListenPort `json:"listening_ports,omitzero"`
+	// StoppedAuto names the services that should run but do not (agents
+	// 0.26+): on Windows services of start type Automatic that are not
+	// trigger-started and not running, on Linux failed systemd units;
+	// sorted, at most MaxInventoryStopped; absent from older agents, empty
+	// when all run.
+	StoppedAuto []string `json:"stopped_auto,omitzero"`
 	// Errors are the parts that could not be collected.
 	Errors []string `json:"errors,omitempty"`
 }
@@ -237,6 +247,20 @@ type Defender struct {
 	SignatureVersion string    `json:"signature_version"`
 	SignatureUpdated time.Time `json:"signature_updated"`
 }
+
+// ListenPort is a port the computer accepts connections or datagrams on.
+type ListenPort struct {
+	Proto   string `json:"proto"`   // tcp, udp
+	Port    uint16 `json:"port"`    // local port
+	Address string `json:"address"` // local address: 0.0.0.0 and :: are all addresses
+	Process string `json:"process"` // program name; empty when it could not be read
+}
+
+// Limits of the inventory lists of listening ports and stopped services.
+const (
+	MaxListeningPorts   = 500
+	MaxInventoryStopped = 100
+)
 
 // Firewall is a Windows Firewall profile.
 type Firewall struct {

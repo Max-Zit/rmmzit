@@ -58,5 +58,11 @@ func CollectInventory(ctx context.Context) *proto.Inventory {
 	if inv.Hostname == "" {
 		inv.Hostname, _ = os.Hostname()
 	}
+	if ports, err := listeningPorts(); err != nil {
+		inv.Errors = append(inv.Errors, "listening ports: "+err.Error())
+	} else {
+		inv.ListeningPorts = ports
+	}
+	inv.StoppedAuto = stoppedAutoInventory()
 	return inv
 }

@@ -1,6 +1,11 @@
 package proto
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
 
 // Remote actions: services, processes, power and scripts.
 const (
@@ -25,6 +30,82 @@ type Service struct {
 type SvcControl struct {
 	Name   string `json:"name"`
 	Action string `json:"action"` // start, stop, restart
+}
+
+// Refusals of svc.control: the agent answers with these texts, and the
+// server refuses with the same ones before it sends the command (agents
+// before 0.26 refuse only stopping themselves).
+const (
+	SvcRefusedAgent     = "the RMMZit agent cannot stop itself from the console"
+	SvcRefusedProtected = "this service protects the computer or RMMZit and cannot be stopped from the console"
+	SvcRefusedIsolated  = "while the computer is isolated, services can only be started"
+)
+
+// agentServices are the agent's own services (Windows and Linux names).
+var agentServices = map[string]bool{"rmmzitagent": true, "controlzitagent": true, "rmmzit-agent": true, "controlzit-agent": true}
+
+// protectedServices may not be stopped or restarted from the console:
+// stopping them would undo a network isolation, switch off the
+// computer's protection or logging, or cut off RMMZit itself. Windows:
+// firewall (mpssvc, BFE), event log, Microsoft Defender (WinDefend, its
+// network inspection WdNisSvc, Defender for Endpoint Sense). Linux: the
+// RMMZit server's update helper, nftables and firewalld, auditd and the
+// systemd journal.
+var protectedServices = map[string]bool{
+	"mpssvc": true, "bfe": true, "eventlog": true, "windefend": true, "sense": true, "wdnissvc": true,
+	"rmmzit-helper": true, "nftables": true, "firewalld": true, "auditd": true, "systemd-journald": true, "journald": true,
+}
+
+// ServiceKey is the name a service is checked by: lower case, without a
+// systemd unit suffix (.service, .path, .socket).
+func ServiceKey(name string) string {
+	n := strings.ToLower(strings.TrimSpace(name))
+	for _, suf := range []string{".service", ".path", ".socket"} {
+		n = strings.TrimSuffix(n, suf)
+	}
+	return n
+}
+
+// ServiceRefusal is why action on the service name is refused ("" when it
+// is allowed); isolated tells whether the computer is isolated. Starting
+// and listing are always allowed.
+func ServiceRefusal(name, action string, isolated bool) string {
+	if action == "start" || action == "list" {
+		return ""
+	}
+	k := ServiceKey(name)
+	switch {
+	case agentServices[k]:
+		return SvcRefusedAgent
+	case protectedServices[k]:
+		return SvcRefusedProtected
+	case isolated:
+		return SvcRefusedIsolated
+	}
+	return ""
+}
+
+// MaxServiceName is the longest service name a task accepts (Windows
+// allows 256 characters).
+const MaxServiceName = 256
+
+// ValidServiceName reports whether name can be a Windows service or a
+// systemd unit name: 1–256 characters, letters, digits, spaces and
+// _ - . @ $ + : # ~ ( ) { } [ ] and the backslash of systemd's escapes
+// (\x2d); no leading dash or space, no slash, quote or control character.
+func ValidServiceName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > MaxServiceName || !utf8.ValidString(name) || name != strings.TrimSpace(name) || strings.HasPrefix(name, "-") {
+		return false
+	}
+	for _, r := range name {
+		switch {
+		case unicode.IsLetter(r), unicode.IsDigit(r):
+		case strings.ContainsRune(` _-.@$+:#~(){}[]\`, r):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Process is a running process.

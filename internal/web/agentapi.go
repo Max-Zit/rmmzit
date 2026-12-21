@@ -674,8 +674,17 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 		err = json.Unmarshal(env.Data, m.Patch)
 	case proto.TypeInventory:
 		m.Inventory = new(proto.Inventory)
-		if err = json.Unmarshal(env.Data, m.Inventory); err == nil && len(m.Inventory.Software) > maxAgentSoftware {
-			m.Inventory.Software = m.Inventory.Software[:maxAgentSoftware]
+		if err = json.Unmarshal(env.Data, m.Inventory); err == nil {
+			inv := m.Inventory
+			if len(inv.Software) > maxAgentSoftware {
+				inv.Software = inv.Software[:maxAgentSoftware]
+			}
+			if len(inv.ListeningPorts) > proto.MaxListeningPorts {
+				inv.ListeningPorts = inv.ListeningPorts[:proto.MaxListeningPorts]
+			}
+			if len(inv.StoppedAuto) > proto.MaxInventoryStopped {
+				inv.StoppedAuto = inv.StoppedAuto[:proto.MaxInventoryStopped]
+			}
 		}
 	default:
 		return m, errors.New("unknown message type " + strconv.Quote(env.Type))

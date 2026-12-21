@@ -170,6 +170,13 @@
     <tbody>{{range $i.Network}}<tr><td>{{.Name}}{{if .DHCP}} <span class="badge">DHCP</span>{{end}}</td><td class="mono">{{join .IPs ", "}}</td><td class="hide-sm mono">{{join .Gateways ", "}}</td><td class="hide-sm mono">{{join .DNS ", "}}</td><td class="hide-sm mono">{{.MAC}}</td></tr>{{end}}</tbody>
   </table></div>
 </section>
+{{with $i.ListeningPorts}}<section class="panel" id="ports">
+  <h2>{{$.T "Listening ports"}} <span class="muted small">({{len .}})</span></h2>
+  <div class="table-wrap scroll-y"><table>
+    <thead><tr><th>{{$.T "Protocol"}}</th><th>{{$.T "Port"}}</th><th>{{$.T "Address"}}</th><th>{{$.T "Program"}}</th></tr></thead>
+    <tbody>{{range .}}<tr><td class="mono">{{.Proto}}</td><td class="mono">{{.Port}}</td><td class="mono small">{{.Address}}</td><td>{{if .Process}}{{.Process}}{{else}}<span class="muted">—</span>{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
 <section class="panel">
   <h2>{{.T "Installed software"}} <span class="muted small">({{len $i.Software}})</span></h2>
   <form method="get" action="/devices/{{$d.ID}}" class="row">

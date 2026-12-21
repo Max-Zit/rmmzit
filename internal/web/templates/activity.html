@@ -51,7 +51,7 @@
     <tbody>{{range .Data.Tasks}}{{if not .Active}}<tr>
       <td>{{if .Link}}<a href="{{.Link}}">{{$.TaskText .Title .TitleArgs}}</a>{{else}}{{$.TaskText .Title .TitleArgs}}{{end}}</td>
       <td>{{if eq .Status "done"}}<span class="badge ok"><i></i>{{$.T "succeeded"}}</span>{{else if eq .Status "cancelled"}}<span class="badge"><i></i>{{$.T "cancelled"}}</span>{{else if eq .Status "expired"}}<span class="badge"><i></i>{{$.T "expired"}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "failed"}}</span>{{end}}
-        {{if .Result}}<span class="small">{{$.TaskText .Result .ResultArgs}}</span>{{end}}</td>
+        {{if .Result}}<span class="small">{{$.TaskResult .}}</span>{{end}}</td>
       <td class="hide-sm small">{{.CreatedBy}}</td>
       <td class="hide-sm small nowrap">{{$.Time .FinishedAt}}</td>
     </tr>{{end}}{{end}}</tbody>

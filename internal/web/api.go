@@ -244,7 +244,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "patches.read", "scripts.output", "scripts.run_as_user", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -357,13 +357,19 @@ type apiDeviceJSON struct {
 	LockedAt     *time.Time        `json:"locked_at,omitempty"`
 	Isolated     bool              `json:"isolated"`
 	IsolatedAt   *time.Time        `json:"isolated_at,omitempty"`
+	BootTime     *time.Time        `json:"boot_time,omitempty"`      // the last start of the computer, as the agent reports it
+	Uptime       int64             `json:"uptime_seconds,omitempty"` // seconds since BootTime; only while online
 	CustomFields map[string]string `json:"custom_fields,omitempty"`
 }
 
 func (s *Server) deviceJSON(d *store.Device) apiDeviceJSON {
-	return apiDeviceJSON{ID: d.ID, Name: d.Hostname, Hostname: d.RealHostname, CustomerID: d.CustomerID, Customer: d.Customer, SiteID: d.SiteID, Site: d.Site,
+	j := apiDeviceJSON{ID: d.ID, Name: d.Hostname, Hostname: d.RealHostname, CustomerID: d.CustomerID, Customer: d.Customer, SiteID: d.SiteID, Site: d.Site,
 		OS: d.OS, OSVersion: d.OSVersion, AgentVersion: d.AgentVersion, Online: s.Connected(d.ID), LastSeen: d.LastSeenAt,
-		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt, Isolated: d.Isolated, IsolatedAt: d.IsolatedAt}
+		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt, Isolated: d.Isolated, IsolatedAt: d.IsolatedAt, BootTime: d.BootTime}
+	if j.Online && d.BootTime != nil && !d.BootTime.IsZero() {
+		j.Uptime = max(0, int64(s.now().Sub(*d.BootTime)/time.Second))
+	}
+	return j
 }
 
 type apiTaskJSON struct {
@@ -379,11 +385,17 @@ type apiTaskJSON struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	JobID      *int64     `json:"job_id,omitempty"`
 	RunID      *int64     `json:"run_id,omitempty"` // the script run (GET /api/v1/script-runs/{id})
+	// Services: the list of a service task with action list.
+	Services []proto.Service `json:"services,omitempty"`
 }
 
 func taskJSON(t *store.DeviceTask) apiTaskJSON {
-	return apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
+	j := apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
 		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID}
+	if list := taskServices(t); list != nil {
+		j.Services, j.Result = list, translate("en", "%d services listed", len(list))
+	}
+	return j
 }
 
 // ---- calls
@@ -513,13 +525,14 @@ func (s *Server) apiDeviceTasks(r *http.Request, u *store.User) (int, any, error
 
 // apiTaskRequest starts a task on a device.
 type apiTaskRequest struct {
-	Kind    string   `json:"kind"`              // script, patch.scan, patch.install, winget, choco, power, agent.update, bitlocker.keys
+	Kind    string   `json:"kind"`              // script, patch.scan, patch.install, winget, choco, power, agent.update, bitlocker.keys, isolate, release, service
 	Shell   string   `json:"shell,omitempty"`   // script: powershell, cmd, bash, sh
 	Script  string   `json:"script,omitempty"`  // script
 	Timeout int      `json:"timeout,omitempty"` // script: seconds (default 300)
 	RunAs   string   `json:"run_as,omitempty"`  // script: system (default) or user (the signed-in user of a Windows device)
 	User    string   `json:"user,omitempty"`    // script with run_as user: which signed-in user (name or DOMAIN\name)
-	Action  string   `json:"action,omitempty"`  // winget/choco: install, upgrade, uninstall; power: restart, shutdown, cancel
+	Action  string   `json:"action,omitempty"`  // winget/choco: install, upgrade, uninstall; power: restart, shutdown, cancel; service: list, start, stop, restart
+	Name    string   `json:"name,omitempty"`    // service: the service name (Windows) or systemd unit (Linux)
 	ID      string   `json:"id,omitempty"`      // winget or Chocolatey package ID
 	Updates []string `json:"updates,omitempty"` // patch.install: update IDs (empty: all missing security updates)
 	Reboot  bool     `json:"reboot,omitempty"`  // patch.install
@@ -656,8 +669,14 @@ func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequ
 			return bad(err.Error())
 		}
 		return q.Kind, title, nil, args, nil
+	case "service":
+		title, titleArgs, args, err := serviceTaskFor(d, q.Action, q.Name)
+		if err != nil {
+			return bad(err.Error())
+		}
+		return "service", title, titleArgs, args, nil
 	}
-	return bad("unknown kind; use script, patch.scan, patch.install, winget, choco, power, agent.update, bitlocker.keys, isolate or release")
+	return bad("unknown kind; use script, patch.scan, patch.install, winget, choco, power, agent.update, bitlocker.keys, isolate, release or service")
 }
 
 func (s *Server) apiTaskFor(r *http.Request, u *store.User) (*store.DeviceTask, *store.Device, error) {

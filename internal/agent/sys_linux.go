@@ -326,6 +326,12 @@ func CollectInventory(ctx context.Context) *proto.Inventory {
 		inv.Errors = append(inv.Errors, "packages: "+err.Error())
 	}
 	inv.Software = sw
+	if ports, err := listeningPorts(); err != nil {
+		inv.Errors = append(inv.Errors, "listening ports: "+err.Error())
+	} else {
+		inv.ListeningPorts = ports
+	}
+	inv.StoppedAuto = stoppedAutoInventory(ctx)
 	return inv
 }
 

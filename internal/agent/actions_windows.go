@@ -102,8 +102,13 @@ func controlService(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err := args(raw, &a); err != nil {
 		return nil, err
 	}
-	if (strings.EqualFold(a.Name, "RMMZitAgent") || strings.EqualFold(a.Name, "ControlZitAgent")) && a.Action != "start" {
-		return nil, errors.New("the RMMZit agent cannot stop itself from the console")
+	switch a.Action {
+	case "start", "stop", "restart":
+	default:
+		return nil, errors.New("unknown action")
+	}
+	if err := serviceRefused(a.Action, a.Name); err != nil {
+		return nil, err
 	}
 	m, err := mgr.Connect()
 	if err != nil {

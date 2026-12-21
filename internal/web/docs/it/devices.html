@@ -44,6 +44,7 @@
 
 <h2 id="inventory">Inventario</h2>
 <p>L'agent invia l'inventario pochi secondi dopo la connessione e poi regolarmente: sistema operativo e build, dominio o gruppo di lavoro, modello e numero di serie, processore, memoria, dischi con spazio libero e stato BitLocker, schede di rete con indirizzi e gateway, Microsoft Defender e le sue firme, i profili di Windows Firewall, un riavvio in sospeso e il software installato (programmi su Windows, pacchetti su Linux). <b>Aggiorna inventario</b> ne chiede subito uno nuovo.</p>
+<p>Gli agent 0.26 e successivi segnalano anche le <b>porte in ascolto</b>: ogni porta TCP che accetta connessioni e ogni porta UDP associata, con protocollo, indirizzo (<code>0.0.0.0</code> e <code>::</code> significano tutti gli indirizzi) e il programma a cui appartiene (su Linux vuoto dove non si può leggere), al massimo 500. La pagina del dispositivo le elenca sotto <b>Porte in ascolto</b>; una porta inattesa, come il desktop remoto aperto su un portatile, merita un'occhiata. Per l'API, l'inventario indica anche i servizi automatici non in esecuzione (su Windows senza quelli avviati da trigger, che Windows avvia solo quando servono; su Linux le unità non riuscite); la panoramica mostra quelli attuali degli ultimi minuti.</p>
 
 <h2 id="power">Riavvio e spegnimento</h2>
 <p>I pulsanti di alimentazione della pagina del dispositivo riavviano o spengono il computer, subito o dopo un ritardo, con un messaggio facoltativo all'utente connesso; un riavvio pianificato si può annullare. Gli utenti connessi perdono il lavoro non salvato.</p>

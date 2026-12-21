@@ -9,7 +9,7 @@
 <h2 id="calls">调用</h2>
 <table>
   <tr><th>调用</th><th>作用</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>devices.recent_users</code>、<code>patches.read</code>、<code>scripts.output</code>、<code>scripts.run_as_user</code>、<code>tasks.idempotency</code>、<code>vulns.read</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>devices.recent_users</code>、<code>patches.read</code>、<code>scripts.output</code>、<code>scripts.run_as_user</code>、<code>services.control</code>、<code>tasks.idempotency</code>、<code>vulns.read</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>令牌以谁的身份操作、其角色和客户</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>客户</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>客户的站点</td></tr>
@@ -45,8 +45,11 @@
 {"kind": "agent.update"}
 {"kind": "bitlocker.keys"}
 {"kind": "isolate", "message": "IT has disconnected this computer"}
-{"kind": "release"}</code></pre>
+{"kind": "release"}
+{"kind": "service", "action": "restart", "name": "Spooler"}</code></pre>
 <p><code>isolate</code> 和 <code>release</code> 将计算机与网络断开并重新接回（请参阅<a href="/docs/devices#isolate">隔离计算机</a>）；响应中的设备带有 <code>isolated</code>（true 或 false），隔离期间还带有 <code>isolated_at</code>。在 <code>POST …/tasks</code> 和 <code>POST /api/v1/software/{id}/install</code> 上使用标头 <code>Idempotency-Key</code>（1–200 个字符）时，同一令牌在 24 小时内用相同密钥重复发送的请求会再次得到第一次的响应（带有标头 <code>Idempotent-Replayed: true</code>），而不会启动第二个任务。</p>
+<p><code>service</code> 列出设备的服务，或启动、停止、重新启动其中一个（<code>action</code>：<code>list</code>、<code>start</code>、<code>stop</code> 或 <code>restart</code>；<code>name</code>：Windows 服务名称（如 <code>Spooler</code>）或 systemd 单元（如 <code>nginx</code>），1–256 个字符）。停止或重新启动 RMMZit 代理以及保护计算机的服务（Windows：<code>mpssvc</code>、<code>BFE</code>、<code>EventLog</code>、<code>WinDefend</code>、<code>Sense</code>、<code>WdNisSvc</code>；Linux：<code>rmmzit-helper</code>、<code>nftables</code>、<code>firewalld</code>、<code>auditd</code>、<code>systemd-journald</code>）会以 <code>400</code> 拒绝；设备隔离期间只允许 <code>start</code> 和 <code>list</code>；0.26 及更新的代理也会自行拒绝这些操作。已完成的 <code>list</code> 任务的结果为“<i>N</i> services listed”，列表位于 <code>services</code>，每项包含 <code>name</code>、<code>display</code>、<code>state</code>（running、stopped、starting、stopping、paused）、<code>start</code>（automatic、manual、disabled…）和 <code>pid</code>。每次启动、停止和重新启动都会连同令牌名称写入审计日志。</p>
+<p>应答中的设备带有 <code>boot_time</code>（代理报告的计算机最近一次启动时间），在线时还带有 <code>uptime_seconds</code>。<code>GET /api/v1/devices/{id}</code> 的 <code>inventory</code> 在 0.26 及更新的代理中包含 <code>listening_ports</code>（最多 500 个，每项含 <code>proto</code>（tcp 或 udp）、<code>port</code>、<code>address</code> 和 <code>process</code>（无法读取时为空））以及 <code>stopped_auto</code>（最多 100 个名称；Windows：启动类型为自动、既非触发启动也未运行的服务；Linux：失败的单元）。两者均以清单的 <code>collected_at</code> 时刻为准；空列表表示没有，缺少该列表表示代理较旧。</p>
 <h3 id="run-as-user">以已登录用户身份运行脚本</h3>
 <p><code>script</code> 任务以 SYSTEM（Windows）或 root（Linux）身份运行。加上 <code>"run_as": "user"</code> 后，它会改为在 Windows 设备上以在该设备登录的用户身份、以该用户的受限权限运行（绝不提升，绝不以 SYSTEM 身份），因此可以访问该用户自己的设置、驱动器和文件。如果有多个用户登录，请用 <code>"user"</code>（<code>name</code> 或 <code>DOMAIN\name</code>）指定其中一个。没有用户登录、有多个用户却未给出 <code>user</code>，或 UAC 已关闭导致用户令牌不受限时，任务失败且不会运行任何内容。仅支持 <code>powershell</code> 和 <code>cmd</code>，需要 0.26 或更新的代理。必须同时满足三点：设置 <a href="/settings/security#scripts-as-user">设置 → 登录与安全 → 以已登录用户身份运行脚本</a>（默认关闭）、使用 <b>可以以已登录用户身份运行脚本</b> 选项创建的令牌（在创建令牌时选择，之后无法添加），以及技术员或管理员角色。<code>GET /api/v1/zit/info</code> 在令牌块中以 <code>run_as_user</code> 显示该选择；功能名为 <code>scripts.run_as_user</code>。审计日志会记录“script as user”以及用户和令牌名称。详见 <a href="/docs/scripts#as-user">脚本</a>。</p>
 

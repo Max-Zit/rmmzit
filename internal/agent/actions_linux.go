@@ -76,24 +76,39 @@ func controlUnit(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err := args(raw, &a); err != nil {
 		return nil, err
 	}
+	unit := strings.TrimSuffix(a.Name, ".service") + ".service"
 	if a.Name == "" || strings.HasPrefix(a.Name, "-") || strings.ContainsAny(a.Name, " /\x00") || len(a.Name) > 200 {
 		return nil, errors.New("no such service")
-	}
-	if (a.Name == "rmmzit-agent" || a.Name == "controlzit-agent") && a.Action != "start" {
-		return nil, errors.New("the RMMZit agent cannot stop itself from the console")
 	}
 	switch a.Action {
 	case "start", "stop", "restart":
 	default:
 		return nil, errors.New("unknown action")
 	}
+	// An alias (such as dbus-org.fedoraproject.FirewallD1) names the unit
+	// it stands for: both names are checked.
+	if err := serviceRefused(a.Action, a.Name, unitID(ctx, unit)); err != nil {
+		return nil, err
+	}
 	cctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, "systemctl", a.Action, "--", a.Name+".service").CombinedOutput() // #nosec G204 -- validated unit name
+	out, err := exec.CommandContext(cctx, "systemctl", a.Action, "--", unit).CombinedOutput() // #nosec G204 -- validated unit name
 	if err != nil {
 		return nil, fmt.Errorf("%s", strings.TrimSpace(string(out)))
 	}
 	return nil, nil
+}
+
+// unitID is the real name of a unit (an alias resolves to the unit it
+// names); "" when systemd does not answer.
+func unitID(ctx context.Context, unit string) string {
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(cctx, "systemctl", "show", "-p", "Id", "--value", "--", unit).Output() // #nosec G204 -- validated unit name
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // ---- processes
