@@ -147,7 +147,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 				for _, r := range c.Ranges {
 					if r.matches(it.version) {
 						found[it.dev] = append(found[it.dev], store.DeviceVuln{ID: c.ID, Product: it.name, Version: it.version,
-							Severity: severityOf(c.Score), Score: c.Score, Summary: c.Summary, Source: "nvd"})
+							Severity: severityOf(c.Score), Score: c.Score, Vector: c.Vector, Summary: c.Summary, Source: "nvd"})
 						break
 					}
 				}
@@ -223,16 +223,22 @@ func (s *Server) scanVulns(ctx context.Context) error {
 						fix = "none"
 					}
 					found[dev] = append(found[dev], store.DeviceVuln{ID: id, Product: p.name, Version: p.version,
-						Severity: d.Severity, Score: d.Score, Summary: d.Summary, Source: "osv", Fix: fix})
+						Severity: d.Severity, Score: d.Score, Vector: d.Vector, Summary: d.Summary, Source: "osv", Fix: fix})
 				}
 			}
 		}
 	}
 
+	// Known exploited vulnerabilities (CISA KEV), once a day.
+	kev, _, err := s.kevList(ctx)
+	if err != nil {
+		problems = append(problems, "KEV: "+err.Error())
+	}
 	for id := range invs {
 		if keep[id] {
 			continue
 		}
+		markKEV(found[id], kev)
 		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id]); err != nil {
 			return err
 		}
@@ -250,6 +256,7 @@ type cveEntry struct {
 	ID      string     `json:"id"`
 	Score   float64    `json:"s"`
 	Summary string     `json:"d"`
+	Vector  string     `json:"v,omitempty"` // the CVSS vector of the score
 	Ranges  []verRange `json:"r"`
 }
 
@@ -257,6 +264,7 @@ type nvdMetric struct {
 	Data struct {
 		Score    float64 `json:"baseScore"`
 		Severity string  `json:"baseSeverity"`
+		Vector   string  `json:"vectorString"`
 	} `json:"cvssData"`
 }
 
@@ -308,7 +316,7 @@ func entryOf(c nvdCVE, vendor, product string) (cveEntry, bool) {
 	}
 	for _, list := range [][]nvdMetric{c.Metrics.V31, c.Metrics.V40, c.Metrics.V30, c.Metrics.V2} {
 		if len(list) > 0 && list[0].Data.Score > 0 {
-			e.Score = list[0].Data.Score
+			e.Score, e.Vector = list[0].Data.Score, list[0].Data.Vector
 			break
 		}
 	}
@@ -340,14 +348,21 @@ func entryOf(c nvdCVE, vendor, product string) (cveEntry, bool) {
 // productCVEs returns the CVEs of a product, from the cache or NVD: the
 // first time all of them, later the ones changed since the last fetch.
 func (s *Server) productCVEs(ctx context.Context, vendor, product string) ([]cveEntry, error) {
-	// "nvd2": ranges without versions are no longer kept.
-	key := "nvd2:" + vendor + ":" + product
+	// "nvd2": ranges without versions are no longer kept; "nvd3": with
+	// the CVSS vector (fetched anew once; until then the "nvd2" list is
+	// used when NVD cannot be reached).
+	key := "nvd3:" + vendor + ":" + product
 	var cached struct {
 		CVEs []cveEntry `json:"cves"`
 	}
 	at, err := s.store.VulnSource(ctx, key, &cached)
 	if err != nil {
 		return nil, err
+	}
+	if at.IsZero() {
+		if _, err := s.store.VulnSource(ctx, "nvd2:"+vendor+":"+product, &cached); err != nil {
+			cached.CVEs = nil
+		}
 	}
 	now := s.now()
 	if !at.IsZero() && now.Sub(at) < vulnCacheFresh {
@@ -608,8 +623,10 @@ type osvDetail struct {
 	Summary  string            `json:"summary"`
 	Score    float64           `json:"score"`
 	Severity string            `json:"severity"`
-	Fixed    map[string]string `json:"fixed,omitempty"` // by ecosystem: the version that fixes it
-	Ranges   bool              `json:"ranges"`          // Fixed was read (older cache entries lack it)
+	Fixed    map[string]string `json:"fixed,omitempty"`  // by ecosystem: the version that fixes it
+	Ranges   bool              `json:"ranges"`           // Fixed was read (older cache entries lack it)
+	Vector   string            `json:"vector,omitempty"` // the CVSS vector of the score
+	Vec      bool              `json:"vec"`              // Vector was read (older cache entries lack it)
 }
 
 // osvDetailMax is how many details one scan fetches (the rest next time).
@@ -627,9 +644,13 @@ func (s *Server) osvDetails(ctx context.Context, ids []string) (map[string]osvDe
 		var d osvDetail
 		if raw, ok := cached[id]; ok && json.Unmarshal(raw, &d) == nil && d.Ranges {
 			out[id] = d
-			continue
+			if d.Vec {
+				continue
+			}
+			// Fetched again for its vector; until then as it was.
+		} else {
+			out[id] = osvDetail{Severity: "unknown"}
 		}
-		out[id] = osvDetail{Severity: "unknown"}
 		if len(missing) < osvDetailMax {
 			missing = append(missing, id)
 		}
@@ -697,7 +718,7 @@ func (s *Server) fetchOSVDetail(ctx context.Context, id string) (osvDetail, erro
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&v); err != nil {
 		return osvDetail{}, err
 	}
-	d := osvDetail{Summary: v.Summary, Fixed: map[string]string{}, Ranges: true}
+	d := osvDetail{Summary: v.Summary, Fixed: map[string]string{}, Ranges: true, Vec: true}
 	for _, a := range v.Affected {
 		for _, r := range a.Ranges {
 			for _, e := range r.Events {
@@ -713,7 +734,15 @@ func (s *Server) fetchOSVDetail(ctx context.Context, id string) (osvDetail, erro
 	d.Summary = clip(strings.TrimSpace(d.Summary), 300)
 	for _, sv := range v.Severity {
 		if sc := cvss3Score(sv.Score); sc > d.Score {
-			d.Score = sc
+			d.Score, d.Vector = sc, sv.Score
+		}
+	}
+	if d.Vector == "" {
+		for _, sv := range v.Severity {
+			if strings.HasPrefix(sv.Type, "CVSS_") && sv.Score != "" {
+				d.Vector = sv.Score // a CVSS v4 or v2 vector: kept, not scored here
+				break
+			}
 		}
 	}
 	d.Severity = severityOf(d.Score)

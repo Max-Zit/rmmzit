@@ -9,7 +9,7 @@
 <h2 id="calls">调用</h2>
 <table>
   <tr><th>调用</th><th>作用</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>产品、版本、API 版本以及此服务器的可选功能（<code>features</code>：<code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>, <code>vulns.read</code>）；无需令牌即可调用，使用令牌时还会显示服务器的 <code>instance_id</code> 以及令牌的名称、角色和到期时间</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>令牌以谁的身份操作、其角色和客户</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>客户</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>客户的站点</td></tr>
@@ -22,6 +22,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>停止运行中的任务或取消等待中的任务（技术人员）</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>脚本运行的结果（技术人员）：退出代码、持续时间、输出（最多 1 MiB）和错误，不包括脚本本身；脚本任务运行后会带有其 <code>run_id</code>；每次读取都会写入审计日志</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>未解决的警报（state=all 也包括已解决的）</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>在设备上发现的漏洞，包括 CVSS 评分和向量、修复版本以及是否已知被利用 (KEV)；参见<a href="#vulnerabilities">漏洞</a></td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>软件库中的软件包（技术人员）</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>以任务方式将库中的软件包安装到设备（技术人员）</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>任务在每台设备上的结果（技术人员）</td></tr>
@@ -45,6 +46,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> 和 <code>release</code> 将计算机与网络断开并重新接回（请参阅<a href="/docs/devices#isolate">隔离计算机</a>）；响应中的设备带有 <code>isolated</code>（true 或 false），隔离期间还带有 <code>isolated_at</code>。在 <code>POST …/tasks</code> 和 <code>POST /api/v1/software/{id}/install</code> 上使用标头 <code>Idempotency-Key</code>（1–200 个字符）时，同一令牌在 24 小时内用相同密钥重复发送的请求会再次得到第一次的响应（带有标头 <code>Idempotent-Replayed: true</code>），而不会启动第二个任务。</p>
+
+<h2 id="vulnerabilities">漏洞</h2>
+<p><code>GET /api/v1/vulnerabilities</code>（任何角色；功能 <code>vulns.read</code>）列出令牌可见设备上<a href="/docs/updates#vulnerabilities">漏洞扫描</a>的结果。<code>device=ID</code> 将其限制为一台设备（令牌无权查看时返回 404），<code>min_score=7</code> 限制为 CVSS 评分不低于该值（0–10），<code>changed_since=2026-01-31T12:00:00Z</code>（RFC 3339）限制为此后新出现或有变化的结果；值错误时返回 400。返回内容：</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code> 是报告该结果的数据库中的 ID（Debian 和 Ubuntu 软件包为 OSV ID，例如 <code>DEBIAN-CVE-…</code>），<code>cve</code> 是其中的 CVE。<code>fix_version</code> 是修复它的版本，尚无修复时为 <code>"none"</code>，未知时为 null；<code>vector</code> 和 <code>kev_due</code>（CISA 要求修复的截止日期）未知时为 null。<code>kev_updated_at</code> 是服务器最后一次获取 CISA KEV 列表的时间；null 表示从未获取（扫描已关闭或服务器无法连接 cisa.gov），此时 <code>kev: false</code> 表示“未知”，而不是“未被利用”。结果在多次扫描之间保留其 <code>first_seen</code>；当其版本、评分、向量、修复或 KEV 标记变化时，<code>last_changed</code> 会更新。之后的扫描不再发现的结果（程序已更新）会从列表中消失，因此请不时读取完整列表。结果按最早的变化排在前面，每次返回最多 10,000 条；当 <code>truncated</code> 为 true 时，请使用相同的筛选条件并将 <code>cursor=</code> 设为返回中的 <code>next_cursor</code> 再次请求。</p>
 
 <h2 id="examples">示例</h2>
 <p>在设备 9 上运行 PowerShell 脚本，然后查看结果：</p>

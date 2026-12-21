@@ -9,9 +9,9 @@
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Vulnerability"}}</th><th>{{.T "Program"}}</th><th>{{.T "Severity"}}</th><th class="hide-sm">{{.T "Description"}}</th></tr></thead>
     <tbody>{{range .Data.List}}<tr>
-      <td class="nowrap"><a href="{{if eq .Source "nvd"}}https://nvd.nist.gov/vuln/detail/{{.ID}}{{else}}https://osv.dev/vulnerability/{{.ID}}{{end}}" target="_blank" rel="noopener noreferrer" class="mono">{{.ID}}</a></td>
+      <td class="nowrap"><a href="{{if eq .Source "nvd"}}https://nvd.nist.gov/vuln/detail/{{.ID}}{{else}}https://osv.dev/vulnerability/{{.ID}}{{end}}" target="_blank" rel="noopener noreferrer" class="mono">{{.ID}}</a>{{if .KEV}} <span class="badge bad" title="{{$.T "Known exploited vulnerabilities: CISA's list of vulnerabilities that attackers use"}}{{if .KEVDue}} · {{$.T "fix by %s" .KEVDue}}{{end}}"><i></i>KEV</span>{{end}}</td>
       <td>{{.Product}} <span class="muted small">{{.Version}}</span>{{if eq .Fix "none"}}<br><span class="small muted">{{$.T "no fix yet"}}</span>{{else if .Fix}}<br><span class="small">{{$.T "fixed in %s" .Fix}}</span>{{end}}</td>
-      <td class="nowrap"><span class="badge {{if eq .Severity "critical"}}bad{{else if eq .Severity "high"}}warn{{end}}"><i></i>{{$.T .Severity}}{{if .Score}} {{printf "%.1f" .Score}}{{end}}</span></td>
+      <td class="nowrap"><span class="badge {{if eq .Severity "critical"}}bad{{else if eq .Severity "high"}}warn{{end}}"{{with .Vector}} title="{{.}}"{{end}}><i></i>{{$.T .Severity}}{{if .Score}} {{printf "%.1f" .Score}}{{end}}</span></td>
       <td class="hide-sm small td-clip">{{.Summary}}</td>
     </tr>{{end}}</tbody>
   </table></div>

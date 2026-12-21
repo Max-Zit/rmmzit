@@ -9,7 +9,7 @@
 <h2 id="calls">呼び出し</h2>
 <table>
   <tr><th>呼び出し</th><th>内容</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>製品、バージョン、API バージョン、このサーバーのオプション機能（<code>features</code>: <code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>）。トークンなしでも動作し、トークンを付けるとサーバーの <code>instance_id</code> と、トークンの名前、ロール、有効期限も表示</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>製品、バージョン、API バージョン、このサーバーのオプション機能（<code>features</code>: <code>devices.isolate</code>、<code>scripts.output</code>、<code>tasks.idempotency</code>, <code>vulns.read</code>）。トークンなしでも動作し、トークンを付けるとサーバーの <code>instance_id</code> と、トークンの名前、ロール、有効期限も表示</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>トークンが誰として動作するか、そのロールと顧客</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>顧客</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>顧客のサイト</td></tr>
@@ -22,6 +22,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>実行中のタスクの停止または待機中のタスクのキャンセル（技術者）</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>スクリプト実行の結果（技術者）：終了コード、所要時間、出力（最大 1 MiB）、エラー。スクリプト自体は含みません。スクリプトのタスクは実行後に <code>run_id</code> を持ちます。読み取りはすべて監査ログに記録</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>未解決のアラート（state=all で解決済みも含む）</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>デバイスで見つかった脆弱性 (CVSS スコアとベクター、修正バージョン、既知の悪用 (KEV) かどうか)。<a href="#vulnerabilities">脆弱性</a>を参照</td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>ソフトウェア ライブラリのパッケージ（技術者）</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>ライブラリのパッケージをジョブとしてデバイスにインストール（技術者）</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>ジョブのデバイスごとの結果（技術者）</td></tr>
@@ -45,6 +46,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> と <code>release</code> は、コンピューターをネットワークから切り離し、また接続を戻します（<a href="/docs/devices#isolate">コンピューターの隔離</a>を参照）。応答のデバイスには <code>isolated</code>（true または false）と、隔離中は <code>isolated_at</code> が含まれます。<code>POST …/tasks</code> と <code>POST /api/v1/software/{id}/install</code> にヘッダー <code>Idempotency-Key</code>（1～200 文字）を付けると、同じトークンから 24 時間以内に同じキーで繰り返された要求は、2 つ目のタスクを開始せずに最初の応答をもう一度受け取ります（ヘッダー <code>Idempotent-Replayed: true</code> 付き）。</p>
+
+<h2 id="vulnerabilities">脆弱性</h2>
+<p><code>GET /api/v1/vulnerabilities</code> (すべてのロール、機能 <code>vulns.read</code>) は、トークンが参照できるデバイスについて<a href="/docs/updates#vulnerabilities">脆弱性スキャン</a>の検出結果を一覧表示します。<code>device=ID</code> で 1 台のデバイスに絞り込み (トークンが参照できない場合は 404)、<code>min_score=7</code> で CVSS スコアがその値以上 (0–10) のものに、<code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) でそれ以降に新規または変更された検出結果に絞り込みます。不正な値には 400 を返します。応答:</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code> は検出結果を報告したデータベースでの ID (Debian と Ubuntu のパッケージでは <code>DEBIAN-CVE-…</code> のような OSV の ID)、<code>cve</code> はそれが示す CVE です。<code>fix_version</code> は修正されたバージョンで、まだ修正がない場合は <code>"none"</code>、不明な場合は null です。<code>vector</code> と <code>kev_due</code> (CISA が修正を求める期限の日付) は不明な場合 null です。<code>kev_updated_at</code> はサーバーが CISA の KEV リストを最後に取得した時刻です。null は一度も取得していないこと (スキャンがオフ、またはサーバーが cisa.gov に接続できない) を意味し、その場合 <code>kev: false</code> は「悪用されていない」ではなく「不明」を意味します。検出結果はスキャンをまたいで <code>first_seen</code> を保持し、<code>last_changed</code> はバージョン、スコア、ベクター、修正、KEV の印が変わったときに更新されます。後のスキャンで見つからなくなった検出結果 (プログラムが更新された) は一覧から消えるため、ときどき一覧全体を読み直してください。検出結果は変更の古い順に、1 回の応答で最大 10,000 件返されます。<code>truncated</code> が true の場合は、同じフィルターと、応答の <code>next_cursor</code> を設定した <code>cursor=</code> で再度要求してください。</p>
 
 <h2 id="examples">例</h2>
 <p>デバイス 9 で PowerShell スクリプトを実行し、その結果を取得します:</p>

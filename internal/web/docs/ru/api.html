@@ -9,7 +9,7 @@
 <h2 id="calls">Вызовы</h2>
 <table>
   <tr><th>Вызов</th><th>Что делает</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>продукт, версия, версия API и дополнительные возможности этого сервера (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); работает без токена, а с токеном также показывает <code>instance_id</code> сервера и название, роль и срок действия токена</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>продукт, версия, версия API и дополнительные возможности этого сервера (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); работает без токена, а с токеном также показывает <code>instance_id</code> сервера и название, роль и срок действия токена</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>от чьего имени действует токен, его роль и клиенты</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>клиенты</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>площадки клиента</td></tr>
@@ -22,6 +22,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>остановка выполняющейся или отмена ожидающей задачи (техник)</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>результат запуска скрипта (техник): код выхода, длительность, вывод (не более 1 МиБ) и ошибка, но не сам скрипт; задача скрипта получает свой <code>run_id</code>, когда скрипт выполнен; каждое чтение записывается в журнал аудита</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>открытые оповещения (state=all — также закрытые)</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>уязвимости, найденные на устройствах, с оценкой и вектором CVSS, версией с исправлением и признаком известной эксплуатации (KEV); см. <a href="#vulnerabilities">Уязвимости</a></td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>пакеты библиотеки программ (техник)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>установка пакета библиотеки на устройства как задание (техник)</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>результат задания по каждому устройству (техник)</td></tr>
@@ -45,6 +46,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> и <code>release</code> отключают компьютер от сети и возвращают его обратно (см. <a href="/docs/devices#isolate">Изоляция компьютера</a>); устройства в ответах содержат <code>isolated</code> (true или false) и, пока они изолированы, <code>isolated_at</code>. С заголовком <code>Idempotency-Key</code> (1–200 символов) в <code>POST …/tasks</code> и <code>POST /api/v1/software/{id}/install</code> повторный запрос с тем же ключом от того же токена в течение 24 часов снова получает первый ответ (с заголовком <code>Idempotent-Replayed: true</code>) вместо запуска второй задачи.</p>
+
+<h2 id="vulnerabilities">Уязвимости</h2>
+<p><code>GET /api/v1/vulnerabilities</code> (любая роль; функция <code>vulns.read</code>) возвращает находки <a href="/docs/updates#vulnerabilities">проверки уязвимостей</a> на устройствах, которые токену разрешено видеть. <code>device=ID</code> ограничивает выборку одним устройством (404, если токену его видеть нельзя), <code>min_score=7</code> — оценкой CVSS не ниже этого значения (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) — находками, новыми или изменёнными с этого момента; неверное значение даёт 400. Ответ:</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code> — ID в базе, сообщившей о находке (для пакетов Debian и Ubuntu — ID из OSV вида <code>DEBIAN-CVE-…</code>), <code>cve</code> — указанный в нём CVE. <code>fix_version</code> — версия с исправлением, <code>"none"</code>, если исправления пока нет, и null, если она неизвестна; <code>vector</code> и <code>kev_due</code> (дата, до которой CISA просит исправить) равны null, если неизвестны. <code>kev_updated_at</code> — время последней загрузки списка KEV от CISA; null означает «никогда» (проверка выключена или сервер не может связаться с cisa.gov), и тогда <code>kev: false</code> означает «неизвестно», а не «не эксплуатируется». Находка сохраняет <code>first_seen</code> между проверками; <code>last_changed</code> сдвигается, когда меняются её версия, оценка, вектор, исправление или отметка KEV. Находка, которую более поздняя проверка уже не обнаруживает (программа обновлена), исчезает из списка, поэтому время от времени читайте весь список. Находки идут от самого раннего изменения, не более 10 000 за ответ; если <code>truncated</code> равно true, запросите снова с теми же фильтрами и <code>cursor=</code>, равным <code>next_cursor</code> из ответа.</p>
 
 <h2 id="examples">Примеры</h2>
 <p>Скрипт PowerShell на устройстве 9, затем его результат:</p>
