@@ -96,6 +96,9 @@ func (s *Server) apiVulns(r *http.Request, u *store.User) (int, any, error) {
 	}
 	out := make([]apiVulnJSON, 0, len(list))
 	for _, v := range list {
+		if v.Score <= 0 {
+			v.Vector = "" // a vector only with the score it gave
+		}
 		cve := cveOf(v.ID)
 		if cve == "" {
 			cve = v.ID

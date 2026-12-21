@@ -141,12 +141,29 @@ func TestAPIDeviceRecentUsers(t *testing.T) {
 		t.Fatalf("%d rows after the purge (start %v)", n, start)
 	}
 	// At most 50 names per device: an agent sending a new name in every
-	// heartbeat cannot grow the table; known names still move.
+	// heartbeat cannot grow the table, but a new name still gets in: it
+	// replaces the name seen longest ago. Known names still move.
 	for i := 0; i < 60; i++ {
+		e.advance(time.Second)
 		_ = e.st.AgentHeartbeat(ctx, d.ID, proto.Heartbeat{LoggedOnUser: "flood" + itoa(int64(i))})
 	}
 	if count() != 50 {
 		t.Fatalf("%d rows after 60 new names", n)
+	}
+	has := func(name string) bool {
+		t.Helper()
+		var ok bool
+		if err := e.st.Pool().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM device_users WHERE device_id=$1 AND name=$2)`, d.ID, name).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	// The 12 older names went first, then the oldest floods.
+	if !has("flood59") || !has("flood10") || has("flood9") || has("user0") || has("user11") {
+		t.Fatal("the newest names were not kept or the oldest not replaced")
+	}
+	if got := recent(); got[0].Name != "flood59" {
+		t.Fatalf("the newest name is not listed first: %+v", got[0])
 	}
 	e.advance(10 * time.Minute)
 	_ = e.st.AgentHeartbeat(ctx, d.ID, proto.Heartbeat{LoggedOnUser: "user5"})

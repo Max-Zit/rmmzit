@@ -45,7 +45,7 @@ func TestVulnAPIMigration(t *testing.T) {
 	}
 	defer db.Close(ctx)
 	// Back to the table of 0.25, with a finding in it.
-	if _, err := db.Exec(ctx, `DROP INDEX device_vulns_last_changed;
+	if _, err := db.Exec(ctx, `DROP INDEX device_vulns_changed_order;
 		ALTER TABLE device_vulns DROP COLUMN vector, DROP COLUMN kev, DROP COLUMN kev_due, DROP COLUMN first_seen, DROP COLUMN last_changed`); err != nil {
 		t.Fatal(err)
 	}
@@ -73,15 +73,66 @@ func TestVulnAPIMigration(t *testing.T) {
 	// The next scan finds it again: first_seen stays, the new vector is a change.
 	s.SetClock(func() time.Time { return upgraded.Add(6 * time.Hour) })
 	if err := s.ReplaceDeviceVulns(ctx, d.ID, []store.DeviceVuln{{ID: "CVE-2099-0001", Product: "Google Chrome", Version: "120.0.1", Severity: "critical",
-		Score: 9.8, Vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", Summary: "old", Source: "nvd"}}); err != nil {
+		Score: 9.8, Vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", Summary: "old", Source: "nvd"}}, true); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = s.DeviceVulns(ctx, d.ID)
 	if len(list) != 1 || !list[0].FirstSeen.Equal(upgraded) || !list[0].LastChanged.Equal(upgraded.Add(6*time.Hour)) || list[0].Vector == "" {
 		t.Fatalf("after a scan: %+v", list)
 	}
+	xmin := func() string {
+		t.Helper()
+		var x string
+		if err := db.QueryRow(ctx, `SELECT xmin::text FROM device_vulns WHERE device_id=$1 AND vuln_id='CVE-2099-0001'`, d.ID).Scan(&x); err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	chrome := func(summary string, score float64, kev bool, due string) store.DeviceVuln {
+		return store.DeviceVuln{ID: "CVE-2099-0001", Product: "Google Chrome", Version: "120.0.1", Severity: "critical",
+			Score: score, Vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", Summary: summary, Source: "nvd", KEV: kev, KEVDue: due}
+	}
+	replace := func(v store.DeviceVuln, kevKnown bool) store.DeviceVuln {
+		t.Helper()
+		if err := s.ReplaceDeviceVulns(ctx, d.ID, []store.DeviceVuln{v}, kevKnown); err != nil {
+			t.Fatal(err)
+		}
+		list, _ := s.DeviceVulns(ctx, d.ID)
+		if len(list) != 1 {
+			t.Fatalf("%+v", list)
+		}
+		return list[0]
+	}
+	// The same finding again: the row is not written at all.
+	before := xmin()
+	s.SetClock(func() time.Time { return upgraded.Add(12 * time.Hour) })
+	replace(chrome("old", 9.8, false, ""), true)
+	if xmin() != before {
+		t.Fatal("an unchanged finding was rewritten")
+	}
+	// Only the summary changed: written, but last_changed stays.
+	if v := replace(chrome("new text", 9.8, false, ""), true); v.Summary != "new text" || !v.LastChanged.Equal(upgraded.Add(6*time.Hour)) || xmin() == before {
+		t.Fatalf("summary change: %+v", v)
+	}
+	// A KEV list marks it; a scan without a list keeps the mark (and
+	// last_changed); a real list without it clears it.
+	s.SetClock(func() time.Time { return upgraded.Add(18 * time.Hour) })
+	if v := replace(chrome("new text", 9.8, true, "2099-02-01"), true); !v.KEV || v.KEVDue != "2099-02-01" || !v.LastChanged.Equal(upgraded.Add(18*time.Hour)) {
+		t.Fatalf("marked: %+v", v)
+	}
+	s.SetClock(func() time.Time { return upgraded.Add(24 * time.Hour) })
+	if v := replace(chrome("new text", 9.8, false, ""), false); !v.KEV || v.KEVDue != "2099-02-01" || !v.LastChanged.Equal(upgraded.Add(18*time.Hour)) {
+		t.Fatalf("mark lost without a list: %+v", v)
+	}
+	if v := replace(chrome("new text", 9.8, false, ""), true); v.KEV || v.KEVDue != "" || !v.LastChanged.Equal(upgraded.Add(24*time.Hour)) {
+		t.Fatalf("mark not cleared by a list: %+v", v)
+	}
+	// No score: no vector either.
+	if v := replace(chrome("new text", 0, false, ""), true); v.Vector != "" {
+		t.Fatalf("vector without a score: %+v", v)
+	}
 	// A scan without findings drops them.
-	if err := s.ReplaceDeviceVulns(ctx, d.ID, nil); err != nil {
+	if err := s.ReplaceDeviceVulns(ctx, d.ID, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if list, _ = s.DeviceVulns(ctx, d.ID); len(list) != 0 {

@@ -60,6 +60,7 @@
    "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
    "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
 <p><code>vuln_id</code> は検出結果を報告したデータベースでの ID (Debian と Ubuntu のパッケージでは <code>DEBIAN-CVE-…</code> のような OSV の ID)、<code>cve</code> はそれが示す CVE です。<code>fix_version</code> は修正されたバージョンで、まだ修正がない場合は <code>"none"</code>、不明な場合は null です。<code>vector</code> と <code>kev_due</code> (CISA が修正を求める期限の日付) は不明な場合 null です。<code>kev_updated_at</code> はサーバーが CISA の KEV リストを最後に取得した時刻です。null は一度も取得していないこと (スキャンがオフ、またはサーバーが cisa.gov に接続できない) を意味し、その場合 <code>kev: false</code> は「悪用されていない」ではなく「不明」を意味します。検出結果はスキャンをまたいで <code>first_seen</code> を保持し、<code>last_changed</code> はバージョン、スコア、ベクター、修正、KEV の印が変わったときに更新されます。後のスキャンで見つからなくなった検出結果 (プログラムが更新された) は一覧から消えるため、ときどき一覧全体を読み直してください。検出結果は変更の古い順に、1 回の応答で最大 10,000 件返されます。<code>truncated</code> が true の場合は、同じフィルターと、応答の <code>next_cursor</code> を設定した <code>cursor=</code> で再度要求してください。</p>
+<p><code>vector</code> は常に <code>score</code> の元になった CVSS バージョンのベクターで、<code>score</code> が 0 (不明) の場合は null です。NVD からは CVSS 3.1、4.0、3.0、または古い CVE のみ 2.0 (この優先順) です。3.x と 4.0 のベクターはバージョンで始まり (<code>CVSS:3.1/…</code>、<code>CVSS:4.0/…</code>)、2.0 のベクターには NVD の表記どおり接頭辞がありません (<code>AV:N/AC:L/Au:N/C:P/I:P/A:P</code>)。OSV からは CVSS 3.x のベクターです。</p>
 
 <h2 id="examples">例</h2>
 <p>デバイス 9 で PowerShell スクリプトを実行し、その結果を取得します:</p>

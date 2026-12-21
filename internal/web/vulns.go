@@ -238,8 +238,12 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		if keep[id] {
 			continue
 		}
-		markKEV(found[id], kev)
-		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id]); err != nil {
+		// Without a list (never fetched, or the cache cannot be read) the
+		// stored marks stay; only a real list sets or clears them.
+		if kev != nil {
+			markKEV(found[id], kev)
+		}
+		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id], kev != nil); err != nil {
 			return err
 		}
 	}
@@ -735,14 +739,6 @@ func (s *Server) fetchOSVDetail(ctx context.Context, id string) (osvDetail, erro
 	for _, sv := range v.Severity {
 		if sc := cvss3Score(sv.Score); sc > d.Score {
 			d.Score, d.Vector = sc, sv.Score
-		}
-	}
-	if d.Vector == "" {
-		for _, sv := range v.Severity {
-			if strings.HasPrefix(sv.Type, "CVSS_") && sv.Score != "" {
-				d.Vector = sv.Score // a CVSS v4 or v2 vector: kept, not scored here
-				break
-			}
 		}
 	}
 	d.Severity = severityOf(d.Score)
