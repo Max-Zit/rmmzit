@@ -366,6 +366,9 @@ type scriptTask struct {
 	// optionally names which one.
 	RunAs string `json:"run_as,omitempty"`
 	User  string `json:"user,omitempty"`
+	// TokenID is the API token that queued a RunAs task: it must still
+	// exist, be valid and allow it when the task runs.
+	TokenID int64 `json:"token_id,omitempty"`
 }
 
 // linkRun stores which script run a task made (for the API's run_id).
@@ -386,6 +389,10 @@ func taskScript(s *Server, ctx context.Context, d *store.Device, t *store.Device
 		if a.RunAs != proto.RunAsUser || !s.security(ctx).ScriptsAsUser {
 			s.taskAudit(ctx, t, d, "script.run", "script as user %s on %q refused: scripts as the signed-in user are switched off", runAsWho(a.User), d.Hostname)
 			return outcome(false, s.deviceURL(d, "/activity"), "Scripts as the signed-in user are switched off."), nil
+		}
+		if msg := s.runAsTokenStill(ctx, a.TokenID); msg != "" {
+			s.taskAudit(ctx, t, d, "script.run", "script as user %s on %q refused: %s", runAsWho(a.User), d.Hostname, msg)
+			return outcome(false, s.deviceURL(d, "/activity"), "The API token that started this script as the signed-in user was deleted, has expired or may no longer do it."), nil
 		}
 		cmd.RunAs, cmd.User = a.RunAs, a.User
 	}

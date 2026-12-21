@@ -151,7 +151,7 @@ func TestAPIScriptRuns(t *testing.T) {
 		t.Fatalf("run: %d %s", w.Code, w.Body.String())
 	}
 	if strings.Contains(w.Body.String(), "Get-Secret") || strings.Join(jsonKeys(t, w.Body.String()), ",") !=
-		"device_id,duration_ms,error,exit_code,id,output,shell,started_at,timed_out,truncated" {
+		"device_id,duration_ms,error,exit_code,id,output,run_as,shell,started_at,timed_out,truncated" || !strings.Contains(w.Body.String(), `"run_as": "system"`) {
 		t.Fatalf("answer fields: %s", w.Body.String())
 	}
 	es, _ := e.st.AuditEntries(ctx, store.AuditFilter{Limit: 50})

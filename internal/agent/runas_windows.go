@@ -372,41 +372,11 @@ func runWithToken(ctx context.Context, tok windows.Token, argv []string, stdin [
 			return res, err
 		}
 	}
-	attrs, err := windows.NewProcThreadAttributeList(1)
-	if err != nil {
-		_ = outR.Close()
-		return res, err
-	}
-	defer attrs.Delete()
-	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&child[0]), uintptr(len(child))*unsafe.Sizeof(child[0])); err != nil { // #nosec G103 -- the API takes the list's address
-		_ = outR.Close()
-		return res, err
-	}
-	desk, _ := windows.UTF16PtrFromString(`winsta0\default`)
-	si := windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
-	si.Cb = uint32(unsafe.Sizeof(si)) // #nosec G103 -- the size the API asks for
-	si.Desktop = desk
-	si.Flags = windows.STARTF_USESTDHANDLES | windows.STARTF_USESHOWWINDOW
-	si.ShowWindow = windows.SW_HIDE
+	si := windows.StartupInfo{Flags: windows.STARTF_USESTDHANDLES | windows.STARTF_USESHOWWINDOW, ShowWindow: windows.SW_HIDE}
 	si.StdInput, si.StdOutput, si.StdErr = child[0], child[1], child[1]
-	app, err := windows.UTF16PtrFromString(argv[0])
+	flags := uint32(windows.CREATE_NO_WINDOW | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_SUSPENDED)
+	pi, err := startWithHandles(tok, argv, flags, env, dir, &si, child)
 	if err != nil {
-		_ = outR.Close()
-		return res, err
-	}
-	cl, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(argv))
-	if err != nil {
-		_ = outR.Close()
-		return res, err
-	}
-	dirp, err := windows.UTF16PtrFromString(dir)
-	if err != nil {
-		_ = outR.Close()
-		return res, err
-	}
-	var pi windows.ProcessInformation
-	flags := uint32(windows.CREATE_NO_WINDOW | windows.CREATE_UNICODE_ENVIRONMENT | windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_SUSPENDED)
-	if err := windows.CreateProcessAsUser(tok, app, cl, nil, nil, true, flags, env, dirp, &si.StartupInfo, &pi); err != nil {
 		_ = outR.Close()
 		return res, err
 	}

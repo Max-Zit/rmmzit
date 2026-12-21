@@ -21,22 +21,26 @@ type ScriptRun struct {
 	Output    string
 	Error     string
 	JobID     *int64
+	// RunAs is "" (SYSTEM / root) or "user" (the signed-in user of a
+	// Windows device); RunAsAccount the account it ran as (DOMAIN\name).
+	RunAs        string
+	RunAsAccount string
 }
 
 // AddScriptRun stores a finished run and sets its ID.
 func (s *Store) AddScriptRun(ctx context.Context, r *ScriptRun) error {
-	return s.db.QueryRow(ctx, `INSERT INTO script_runs(device_id, username, shell, script, started_at, duration_ms, exit_code, timed_out, truncated, output, error, job_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+	return s.db.QueryRow(ctx, `INSERT INTO script_runs(device_id, username, shell, script, started_at, duration_ms, exit_code, timed_out, truncated, output, error, job_id, run_as, run_as_account)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
 		r.DeviceID, r.Username, r.Shell, r.Script, r.StartedAt, r.Duration.Milliseconds(), r.ExitCode, r.TimedOut, r.Truncated,
-		strings.ToValidUTF8(strings.ReplaceAll(r.Output, "\x00", ""), "?"), r.Error, r.JobID).Scan(&r.ID)
+		strings.ToValidUTF8(strings.ReplaceAll(r.Output, "\x00", ""), "?"), r.Error, r.JobID, r.RunAs, r.RunAsAccount).Scan(&r.ID)
 }
 
-const scriptCols = `id, device_id, username, shell, script, started_at, duration_ms, exit_code, timed_out, truncated, output, error`
+const scriptCols = `id, device_id, username, shell, script, started_at, duration_ms, exit_code, timed_out, truncated, output, error, run_as, run_as_account`
 
 func scanScriptRun(row interface{ Scan(...any) error }) (*ScriptRun, error) {
 	var r ScriptRun
 	var ms int64
-	if err := row.Scan(&r.ID, &r.DeviceID, &r.Username, &r.Shell, &r.Script, &r.StartedAt, &ms, &r.ExitCode, &r.TimedOut, &r.Truncated, &r.Output, &r.Error); err != nil {
+	if err := row.Scan(&r.ID, &r.DeviceID, &r.Username, &r.Shell, &r.Script, &r.StartedAt, &ms, &r.ExitCode, &r.TimedOut, &r.Truncated, &r.Output, &r.Error, &r.RunAs, &r.RunAsAccount); err != nil {
 		return nil, notFound(err)
 	}
 	r.Duration = time.Duration(ms) * time.Millisecond
@@ -50,7 +54,7 @@ func (s *Store) ScriptRun(ctx context.Context, deviceID, id int64) (*ScriptRun, 
 
 // ScriptRuns lists the latest runs of a device (without the output).
 func (s *Store) ScriptRuns(ctx context.Context, deviceID int64, limit int) ([]ScriptRun, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, device_id, username, shell, left(script, 200), started_at, duration_ms, exit_code, timed_out, truncated, '', error
+	rows, err := s.db.Query(ctx, `SELECT id, device_id, username, shell, left(script, 200), started_at, duration_ms, exit_code, timed_out, truncated, '', error, run_as, run_as_account
 		FROM script_runs WHERE device_id=$1 ORDER BY id DESC LIMIT $2`, deviceID, limit)
 	if err != nil {
 		return nil, err

@@ -590,7 +590,7 @@ func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequ
 				return bad("scripts as the signed-in user use powershell or cmd")
 			}
 			return "script", "Run a %s script as the signed-in user", []string{shellName(q.Shell)},
-				scriptTask{Shell: q.Shell, Script: q.Script, Timeout: q.Timeout, RunAs: runAs, User: q.User}, nil
+				scriptTask{Shell: q.Shell, Script: q.Script, Timeout: q.Timeout, RunAs: runAs, User: q.User, TokenID: apiTokenFrom(ctx).ID}, nil
 		}
 		return "script", "Run a %s script", []string{shellName(q.Shell)}, scriptTask{Shell: q.Shell, Script: q.Script, Timeout: q.Timeout}, nil
 	case "patch.scan":
@@ -752,9 +752,14 @@ func (s *Server) apiScriptRun(r *http.Request, u *store.User) (int, any, error) 
 	}
 	out, cut := capOutput(run.Output, apiMaxOutput)
 	s.audit(r, "script.output", deviceTarget(d), "script output read via API: run #%d on %q", run.ID, d.Hostname)
-	return http.StatusOK, map[string]any{"id": run.ID, "device_id": run.DeviceID, "shell": run.Shell, "started_at": run.StartedAt,
+	ans := map[string]any{"id": run.ID, "device_id": run.DeviceID, "shell": run.Shell, "started_at": run.StartedAt,
 		"duration_ms": run.Duration.Milliseconds(), "exit_code": run.ExitCode, "timed_out": run.TimedOut, "truncated": run.Truncated || cut,
-		"output": out, "error": run.Error}, nil
+		"output": out, "error": run.Error, "run_as": proto.RunAsSystem}
+	if run.RunAs == proto.RunAsUser {
+		// The account the agent used (empty when the script did not run).
+		ans["run_as"], ans["run_as_account"] = proto.RunAsUser, run.RunAsAccount
+	}
+	return http.StatusOK, ans, nil
 }
 
 func (s *Server) apiAlerts(r *http.Request, u *store.User) (int, any, error) {

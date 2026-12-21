@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unsafe"
 
@@ -74,14 +75,10 @@ func startHelper(dir string, a proto.RDStart) error {
 		_ = w.Close()
 		return err
 	}
-	desk, _ := windows.UTF16PtrFromString(`winsta0\default`)
-	si := windows.StartupInfo{Desktop: desk, Flags: windows.STARTF_USESTDHANDLES | windows.STARTF_USESHOWWINDOW, StdInput: windows.Handle(r.Fd()), ShowWindow: windows.SW_HIDE}
-	si.Cb = uint32(unsafe.Sizeof(si))
-	var pi windows.ProcessInformation
-	cmdline := windows.ComposeCommandLine(argv)
-	cl, _ := windows.UTF16PtrFromString(cmdline)
-	exe16, _ := windows.UTF16PtrFromString(exe)
-	err = windows.CreateProcessAsUser(tok, exe16, cl, nil, nil, true, windows.CREATE_NO_WINDOW|windows.CREATE_UNICODE_ENVIRONMENT, nil, nil, &si, &pi)
+	// Only the pipe end is inherited, nothing else the agent has open
+	// (a script as the user may be starting at the same moment).
+	si := windows.StartupInfo{Flags: windows.STARTF_USESTDHANDLES | windows.STARTF_USESHOWWINDOW, StdInput: windows.Handle(r.Fd()), ShowWindow: windows.SW_HIDE}
+	pi, err := startWithHandles(tok, argv, windows.CREATE_NO_WINDOW|windows.CREATE_UNICODE_ENVIRONMENT, nil, "", &si, []windows.Handle{windows.Handle(r.Fd())})
 	if err != nil {
 		_ = w.Close()
 		return err
@@ -138,4 +135,59 @@ func StartTray() error {
 	_ = windows.CloseHandle(pi.Thread)
 	_ = windows.CloseHandle(pi.Process)
 	return nil
+}
+
+// startWithHandles starts argv[0] as tok's user on winsta0\default with
+// the startup info si (Desktop and Cb are set here), env (nil: none of its
+// own) and dir ("" : the agent's). The child inherits exactly handles
+// (each already marked inheritable) and nothing else the agent has open,
+// even while another process is being started at the same moment; with no
+// handles it inherits nothing. The caller closes pi.Process and pi.Thread.
+func startWithHandles(tok windows.Token, argv []string, flags uint32, env *uint16, dir string, si *windows.StartupInfo, handles []windows.Handle) (windows.ProcessInformation, error) {
+	var pi windows.ProcessInformation
+	if len(argv) == 0 {
+		return pi, errors.New("no program")
+	}
+	app, err := windows.UTF16PtrFromString(argv[0])
+	if err != nil {
+		return pi, err
+	}
+	cl, err := windows.UTF16PtrFromString(windows.ComposeCommandLine(argv))
+	if err != nil {
+		return pi, err
+	}
+	var dirp *uint16
+	if dir != "" {
+		if dirp, err = windows.UTF16PtrFromString(dir); err != nil {
+			return pi, err
+		}
+	}
+	desk, err := windows.UTF16PtrFromString(`winsta0\default`)
+	if err != nil {
+		return pi, err
+	}
+	six := windows.StartupInfoEx{StartupInfo: *si}
+	six.Desktop = desk
+	inherit := false
+	for _, h := range handles {
+		if h == 0 || h == windows.InvalidHandle {
+			return pi, errors.New("bad handle to inherit")
+		}
+	}
+	if len(handles) > 0 {
+		attrs, err := windows.NewProcThreadAttributeList(1)
+		if err != nil {
+			return pi, err
+		}
+		defer attrs.Delete()
+		if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&handles[0]), uintptr(len(handles))*unsafe.Sizeof(handles[0])); err != nil { // #nosec G103 -- the API takes the list's address
+			return pi, err
+		}
+		six.ProcThreadAttributeList = attrs.List()
+		inherit = true
+	}
+	six.Cb = uint32(unsafe.Sizeof(six)) // #nosec G103 -- the size the API asks for
+	err = windows.CreateProcessAsUser(tok, app, cl, nil, nil, inherit, flags|windows.EXTENDED_STARTUPINFO_PRESENT, env, dirp, &six.StartupInfo, &pi)
+	runtime.KeepAlive(handles)
+	return pi, err
 }
