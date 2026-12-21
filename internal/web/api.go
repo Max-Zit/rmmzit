@@ -385,15 +385,19 @@ type apiTaskJSON struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	JobID      *int64     `json:"job_id,omitempty"`
 	RunID      *int64     `json:"run_id,omitempty"` // the script run (GET /api/v1/script-runs/{id})
-	// Services: the list of a service task with action list.
-	Services []proto.Service `json:"services,omitempty"`
+	// Services: the list of a service task with action list (never for
+	// other tasks; empty until it has ended).
+	Services []proto.Service `json:"services,omitzero"`
 }
 
 func taskJSON(t *store.DeviceTask) apiTaskJSON {
 	j := apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
 		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID}
-	if list := taskServices(t); list != nil {
-		j.Services, j.Result = list, translate("en", "%d services listed", len(list))
+	if isServiceList(t) {
+		j.Services = []proto.Service{} // always present for a list task, also before it ends
+		if list := taskServices(t); list != nil {
+			j.Services, j.Result = list, translate("en", "%d services listed", len(list))
+		}
 	}
 	return j
 }

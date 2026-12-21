@@ -35,6 +35,19 @@ func TestServiceRefusal(t *testing.T) {
 		{"mpssvc", "start", false, ""},
 		{"RMMZitAgent", "start", true, ""},
 		{"anything", "list", true, ""},
+		{"rmmzit-server", "stop", false, SvcRefusedProtected},
+		{"controlzit-helper.path", "restart", false, SvcRefusedProtected},
+		{"postgresql", "stop", false, ""},
+		// Isolated: firewall services do not start (they could load other rules).
+		{"nftables", "start", true, SvcRefusedIsolatedFW},
+		{"firewalld.service", "start", true, SvcRefusedIsolatedFW},
+		{"UFW", "start", true, SvcRefusedIsolatedFW},
+		{"iptables", "start", true, SvcRefusedIsolatedFW},
+		{"netfilter-persistent", "start", true, SvcRefusedIsolatedFW},
+		{"shorewall", "start", true, SvcRefusedIsolatedFW},
+		{"nftables", "start", false, ""},
+		{"ufw", "restart", true, SvcRefusedIsolated},
+		{"nftables", "list", true, ""},
 	} {
 		if got := ServiceRefusal(c.name, c.action, c.isolated); got != c.want {
 			t.Errorf("%s %s (isolated %v): %q, want %q", c.action, c.name, c.isolated, got, c.want)
@@ -44,13 +57,15 @@ func TestServiceRefusal(t *testing.T) {
 
 func TestValidServiceName(t *testing.T) {
 	for _, ok := range []string{"Spooler", "MSSQL$SQLEXPRESS", "Bonjour Service", "getty@tty1", "systemd-journald.service", "user@1000.service",
-		"Dienst_ä", "a", strings.Repeat("x", MaxServiceName), "foo:bar", "WpnUserService_1a2b3", "svc(x86)", "{guid}", "a~b#c+d[e]", `systemd-fsck@dev-disk-by\x2duuid-1234.service`} {
+		"a", strings.Repeat("x", MaxServiceName), "foo:bar", "WpnUserService_1a2b3", "svc(x86)", "{guid}", "a~b#c+d", `\x2d`, `systemd-fsck@dev-disk-by\x2duuid-1234.service`} {
 		if !ValidServiceName(ok) {
 			t.Errorf("%q refused", ok)
 		}
 	}
 	for _, bad := range []string{"", " Spooler", "Spooler ", "-help", "a/b", "a\"b", "a'b", "a;b", "a|b", "a\x00b", "a\nb", "a\tb", "a<b", "a*b", "a?b",
-		"a%b", "a,b", "a=b", strings.Repeat("x", MaxServiceName+1), string([]byte{0xff, 0xfe})} {
+		"a%b", "a,b", "a=b",
+		// Patterns of systemctl, a backslash that is no \xHH escape, other than ASCII.
+		"ssh*", "*", "a[b]", "[", "]", "nginx?", `a\b`, `a\x2`, `a\xZZ`, `a\`, `\X2d`, "Dienst_ä", "сервис", "\ufb01rewalld", "\u212a", strings.Repeat("x", MaxServiceName+1), string([]byte{0xff, 0xfe})} {
 		if ValidServiceName(bad) {
 			t.Errorf("%q accepted", bad)
 		}
