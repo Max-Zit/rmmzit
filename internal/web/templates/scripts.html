@@ -21,6 +21,7 @@
     <div><dt>{{$.T "Duration"}}</dt><dd>{{.Duration}}</dd></div>
     <div><dt>{{$.T "By"}}</dt><dd>{{.Username}}</dd></div>
     <div><dt>{{$.T "Shell"}}</dt><dd>{{shellName .Shell}}</dd></div>
+    {{if eq .RunAs "user"}}<div><dt>{{$.T "Ran as"}}</dt><dd>{{if .RunAsAccount}}{{.RunAsAccount}}{{else}}{{$.T "the signed-in user"}}{{end}}</dd></div>{{end}}
   </dl>
 </section>
 
@@ -75,7 +76,7 @@
     <thead><tr><th>{{.T "Result"}}</th><th>{{.T "Script"}}</th><th class="hide-sm">{{.T "Started"}}</th><th class="hide-sm">{{.T "By"}}</th><th class="hide-sm num">{{.T "Duration"}}</th><th></th></tr></thead>
     <tbody>{{range .Data.Runs}}<tr>
       <td class="nowrap">{{if .Error}}<span class="badge bad"><i></i>{{$.T "could not run"}}</span>{{else if .TimedOut}}<span class="badge bad"><i></i>{{$.T "time limit reached"}}</span>{{else if eq (deref .ExitCode) 0}}<span class="badge ok"><i></i>{{$.T "succeeded"}}</span>{{else}}<span class="badge warn"><i></i>{{$.T "exit code %d" (deref .ExitCode)}}</span>{{end}}</td>
-      <td><code class="clip">{{firstLine .Script}}</code><br><span class="small muted">{{shellName .Shell}}</span></td>
+      <td><code class="clip">{{firstLine .Script}}</code><br><span class="small muted">{{shellName .Shell}}{{if eq .RunAs "user"}} · {{if .RunAsAccount}}{{$.T "as user %s" .RunAsAccount}}{{else}}{{$.T "as the signed-in user"}}{{end}}{{end}}</span></td>
       <td class="hide-sm nowrap small">{{$.Time .StartedAt}}</td>
       <td class="hide-sm small">{{.Username}}</td>
       <td class="hide-sm num small">{{.Duration}}</td>

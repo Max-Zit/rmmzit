@@ -284,14 +284,16 @@ func (s *Server) runScriptCmd(ctx context.Context, d *store.Device, issuer strin
 		code := res.ExitCode
 		run.ExitCode, run.TimedOut, run.Truncated, run.Output, run.Duration = &code, res.TimedOut, res.Truncated, res.Output, res.Duration
 	}
+	if a.RunAs == proto.RunAsUser {
+		run.RunAs = proto.RunAsUser
+		if err == nil {
+			run.RunAsAccount = agentUserName(res.User)
+		}
+	}
 	if err := s.store.AddScriptRun(context.WithoutCancel(ctx), run); err != nil {
 		return nil, "", err
 	}
-	as := ""
-	if a.RunAs == proto.RunAsUser {
-		as = agentUserName(res.User)
-	}
-	return run, as, nil
+	return run, run.RunAsAccount, nil
 }
 
 // scriptAudit is the audit entry of a run: outcome, script and output.

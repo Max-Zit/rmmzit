@@ -110,6 +110,27 @@ func TestScriptAsUserSetting(t *testing.T) {
 	if c, _ := apiCall(e, optIn, "POST", path, body); c != http.StatusForbidden {
 		t.Fatalf("after switching off: %d", c)
 	}
+
+	// The script history shows how a run ran.
+	code := 0
+	asUser := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "powershell", Script: "whoami", StartedAt: e.clock(), ExitCode: &code,
+		RunAs: "user", RunAsAccount: `CORP\ana`}
+	plain := &store.ScriptRun{DeviceID: d.ID, Username: "admin", Shell: "cmd", Script: "ver", StartedAt: e.clock(), ExitCode: &code}
+	for _, r := range []*store.ScriptRun{asUser, plain} {
+		if err := e.st.AddScriptRun(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := "/devices/" + itoa(d.ID) + "/scripts"
+	if b := admin.get(base).body; strings.Count(b, `as user CORP\ana`) != 1 {
+		t.Fatal("the history does not show the user")
+	}
+	if b := admin.get(base + "/" + itoa(asUser.ID)).body; !strings.Contains(b, "Ran as") || !strings.Contains(b, `CORP\ana`) {
+		t.Fatal("the run page does not show the user")
+	}
+	if b := admin.get(base + "/" + itoa(plain.ID)).body; strings.Contains(b, "Ran as") {
+		t.Fatal("a SYSTEM run shows a user")
+	}
 }
 
 // Token creation in the console: the opt-in is a checkbox, off by default,
@@ -196,6 +217,9 @@ func TestScriptAsUser(t *testing.T) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	free := func() { releaseOnce.Do(func() { close(release) }) }
+	release2 := make(chan struct{})
+	var release2Once sync.Once
+	free2 := func() { release2Once.Do(func() { close(release2) }) }
 	old := agent.SetHandler(proto.KindScriptRun, func(_ context.Context, raw json.RawMessage) (any, error) {
 		var a proto.ScriptRun
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -207,6 +231,9 @@ func TestScriptAsUser(t *testing.T) {
 		if a.Script == "block" {
 			<-release
 		}
+		if a.Script == "block2" {
+			<-release2
+		}
 		user := ""
 		if a.RunAs == proto.RunAsUser {
 			user = "CORP\\ana\x07"
@@ -217,6 +244,7 @@ func TestScriptAsUser(t *testing.T) {
 	d, stop := startAgent(t, e)
 	defer stop()
 	defer free()
+	defer free2()
 	last := func() proto.ScriptRun {
 		mu.Lock()
 		defer mu.Unlock()
@@ -317,6 +345,20 @@ func TestScriptAsUser(t *testing.T) {
 	if a := last(); a.RunAs != proto.RunAsUser || a.User != `CORP\ana` || a.Script != "whoami" {
 		t.Fatalf("agent got %+v", a)
 	}
+	// The run records how it ran; the API answer shows it.
+	runs, _ := e.st.ScriptRuns(ctx, d.ID, 1)
+	if len(runs) != 1 || runs[0].RunAs != "user" || runs[0].RunAsAccount != `CORP\ana` {
+		t.Fatalf("stored run: %+v", runs)
+	}
+	var sr struct {
+		RunAs   string `json:"run_as"`
+		Account string `json:"run_as_account"`
+	}
+	c, out := apiCall(e, optIn, "GET", "/api/v1/script-runs/"+itoa(runs[0].ID), "")
+	_ = json.Unmarshal([]byte(out), &sr)
+	if c != http.StatusOK || sr.RunAs != "user" || sr.Account != `CORP\ana` {
+		t.Fatalf("script run answer: %d %s", c, out)
+	}
 	es, _ := e.st.AuditEntries(ctx, store.AuditFilter{Limit: 100})
 	queued, ran := false, false
 	for _, x := range es {
@@ -334,6 +376,10 @@ func TestScriptAsUser(t *testing.T) {
 	if a := last(); a.RunAs != "" || a.User != "" {
 		t.Fatalf("plain script carried %+v", a)
 	}
+	runs, _ = e.st.ScriptRuns(ctx, d.ID, 1)
+	if c, out := apiCall(e, optIn, "GET", "/api/v1/script-runs/"+itoa(runs[0].ID), ""); c != http.StatusOK || !strings.Contains(out, `"run_as": "system"`) || strings.Contains(out, "run_as_account") {
+		t.Fatalf("plain script run answer: %d %s", c, out)
+	}
 	// The command of a plain script has no run_as field at all (agents
 	// before 0.26 refuse unknown fields, so they keep working).
 	if b, _ := json.Marshal(proto.ScriptRun{Shell: "cmd", Script: "x", Timeout: 5}); strings.Contains(string(b), "run_as") || strings.Contains(string(b), `"user"`) {
@@ -344,7 +390,7 @@ func TestScriptAsUser(t *testing.T) {
 	// fails, the agent never gets it.
 	queue(`{"kind":"script","shell":"cmd","script":"block","timeout":60}`)
 	waitFor(t, "blocking script started", func() bool { return last().Script == "block" })
-	out := queue(body)
+	out = queue(body)
 	setOn(false)
 	if c, _ := apiCall(e, optIn, "POST", path, body); c != http.StatusForbidden {
 		t.Fatalf("after switching off: %d", c)
@@ -355,5 +401,40 @@ func TestScriptAsUser(t *testing.T) {
 	}
 	if a := last(); a.Script != "block" {
 		t.Fatalf("the agent got the task after the setting was switched off: %+v", a)
+	}
+
+	// The token that queued it is deleted while the task waits: the task
+	// fails, the agent never gets it.
+	setOn(true)
+	second := optInToken(t, e, "admin", "second tool", "technician")
+	queue(`{"kind":"script","shell":"cmd","script":"block2","timeout":60}`)
+	waitFor(t, "second blocking script started", func() bool { return last().Script == "block2" })
+	c, out = apiCall(e, second, "POST", path, `{"kind":"script","shell":"powershell","script":"whoami","timeout":60,"run_as":"user","user":"second"}`)
+	if c != http.StatusAccepted {
+		t.Fatalf("queue with the second token: %d %s", c, out)
+	}
+	admin, _ := e.st.UserByName(ctx, "admin")
+	toks, _ := e.st.APITokens(ctx, admin.ID)
+	for _, x := range toks {
+		if x.Name == "second tool" {
+			if err := e.st.DeleteAPIToken(ctx, admin.ID, x.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	free2()
+	if res, _ := follow(out); !strings.HasPrefix(res, "failed") || !strings.Contains(res, "API token") {
+		t.Fatalf("task of a deleted token: %s", res)
+	}
+	if a := last(); a.Script != "block2" {
+		t.Fatalf("the agent got the task of a deleted token: %+v", a)
+	}
+	es, _ = e.st.AuditEntries(ctx, store.AuditFilter{Limit: 100})
+	refused := false
+	for _, x := range es {
+		refused = refused || x.Action == "script.run" && strings.Contains(x.Detail, "script as user second") && strings.Contains(x.Detail, "API token was deleted")
+	}
+	if !refused {
+		t.Fatal("the refusal is not audited")
 	}
 }

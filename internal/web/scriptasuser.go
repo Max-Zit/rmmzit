@@ -87,6 +87,24 @@ func (s *Server) checkRunAs(ctx context.Context, d *store.Device, runAs, user st
 	return proto.RunAsUser, nil
 }
 
+// runAsTokenStill checks, when a waiting task runs, that the API token
+// that queued it may still run scripts as the signed-in user; "" when it
+// may, else the reason for the audit log. A failed check refuses.
+func (s *Server) runAsTokenStill(ctx context.Context, id int64) string {
+	if id <= 0 {
+		return "no API token is recorded for the task"
+	}
+	ok, err := s.store.RunAsUserTokenValid(ctx, id)
+	switch {
+	case err != nil:
+		s.log.Error("tasks: cannot check the API token of a script as the user", "token", id, "err", err)
+		return "the API token could not be checked"
+	case !ok:
+		return "the API token was deleted, has expired or may no longer run scripts as the signed-in user"
+	}
+	return ""
+}
+
 // agentUserName is the account an agent reports, made safe for the audit
 // log: valid UTF-8, printable, at most maxRunAsUserName bytes.
 func agentUserName(s string) string {

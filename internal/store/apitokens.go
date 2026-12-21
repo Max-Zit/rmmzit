@@ -141,3 +141,24 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 	}
 	return u, &t, nil
 }
+
+// RunAsUserTokenValid reports whether the token id may still run scripts
+// as the signed-in user: it exists, has not expired, has that option, and
+// its account is enabled with a technician or administrator role (the
+// lower of the token's and the account's). A task queued by a token is
+// checked again with this when it runs.
+func (s *Store) RunAsUserTokenValid(ctx context.Context, id int64) (bool, error) {
+	var tokRole, userRole string
+	var expires *time.Time
+	var runAsUser, disabled bool
+	err := s.db.QueryRow(ctx, `SELECT t.role, t.expires_at, t.run_as_user, u.role, u.disabled FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1`, id).
+		Scan(&tokRole, &expires, &runAsUser, &userRole, &disabled)
+	if errors.Is(notFound(err), ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	role := min(roleRank[tokRole], roleRank[userRole])
+	return runAsUser && !disabled && role >= roleRank[RoleTechnician] && (expires == nil || expires.After(s.now())), nil
+}
