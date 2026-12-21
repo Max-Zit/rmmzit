@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -33,9 +34,10 @@ const (
 	pingTimeout = 15 * time.Second
 )
 
-// keepAlive pings ws until ctx ends and closes it when a pong is missing.
-// The pongs are read by the connection's read loop.
-func keepAlive(ctx context.Context, ws *websocket.Conn) {
+// keepAlive pings ws until ctx ends and closes it when a pong is missing
+// (then it calls onMiss first, if given). The pongs are read by the
+// connection's read loop.
+func keepAlive(ctx context.Context, ws *websocket.Conn, onMiss ...func()) {
 	t := time.NewTicker(pingEvery)
 	defer t.Stop()
 	for {
@@ -48,6 +50,9 @@ func keepAlive(ctx context.Context, ws *websocket.Conn) {
 		err := ws.Ping(pctx)
 		cancel()
 		if err != nil && ctx.Err() == nil {
+			for _, f := range onMiss {
+				f()
+			}
 			_ = ws.CloseNow()
 			return
 		}
@@ -583,13 +588,20 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		_ = ws.CloseNow()
 	}()
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
-	go keepAlive(ctx, ws)
+	var pingMissed atomic.Bool
+	go keepAlive(ctx, ws, func() { pingMissed.Store(true) })
 	for {
 		rctx, rcancel := context.WithTimeout(ctx, agentReadTimeout)
 		typ, data, err := ws.Read(rctx)
 		rcancel()
 		if err != nil {
-			s.log.Info("agent disconnected", "device", d.ID, "hostname", d.Hostname, "reason", err.Error())
+			reason := err.Error()
+			if pingMissed.Load() {
+				// The server closed the channel itself: nothing came back
+				// in time (often a network that drops large packets).
+				reason = "no answer to the server's ping within " + pingTimeout.String() + " (" + reason + ")"
+			}
+			s.log.Info("agent disconnected", "device", d.ID, "hostname", d.Hostname, "reason", reason)
 			return
 		}
 		// Charged by size before decoding: a large message costs work even
