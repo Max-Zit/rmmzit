@@ -73,6 +73,9 @@ type Server struct {
 	// between NVD requests (0: as NVD allows); tests set them.
 	NVDURL, OSVURL string
 	NVDWait        time.Duration
+	// KEVURL is the address of CISA's known exploited vulnerabilities
+	// list (empty: the public one); tests set it.
+	KEVURL string
 
 	// MgmtACL guards the console listener, AgentACL the agent listener.
 	MgmtACL  *netacl.List

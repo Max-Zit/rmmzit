@@ -9,7 +9,7 @@
 <h2 id="calls">Calls</h2>
 <table>
   <tr><th>Call</th><th>What it does</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, version, API version and the optional features of this server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); works without a token, and with a token also shows the server's <code>instance_id</code> and the token's name, role and end</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>product, version, API version and the optional features of this server (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); works without a token, and with a token also shows the server's <code>instance_id</code> and the token's name, role and end</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>who the token acts as, its role and customers</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>customers</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>sites of a customer</td></tr>
@@ -21,6 +21,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>stop a running or cancel a waiting task (technician)</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>the result of a script run (technician): exit code, duration, output (at most 1 MiB) and error, not the script itself; a script task carries its <code>run_id</code> once it has run; every read is written to the audit log</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>open alerts (state=all also resolved ones)</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>vulnerabilities found on the devices, with their CVSS score and vector, the fixing version and whether they are known to be exploited (KEV); see <a href="#vulnerabilities">Vulnerabilities</a></td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>packages of the software library (technician)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>install a library package on devices, as a job (technician)</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>the result of a job per device (technician)</td></tr>
@@ -44,6 +45,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> and <code>release</code> cut a computer off the network and let it back (see <a href="/docs/devices#isolate">Isolating a computer</a>); devices in the answers carry <code>isolated</code> (true or false) and, while isolated, <code>isolated_at</code>. With the header <code>Idempotency-Key</code> (1–200 characters) on <code>POST …/tasks</code> and <code>POST /api/v1/software/{id}/install</code>, a repeated request with the same key from the same token within 24 hours gets the first answer again (with the header <code>Idempotent-Replayed: true</code>) instead of starting a second task.</p>
+
+<h2 id="vulnerabilities">Vulnerabilities</h2>
+<p><code>GET /api/v1/vulnerabilities</code> (every role; feature <code>vulns.read</code>) lists the findings of the <a href="/docs/updates#vulnerabilities">vulnerability scan</a> on the devices the token may see. <code>device=ID</code> limits it to one device (404 if the token may not see it), <code>min_score=7</code> to a CVSS score of at least that (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) to findings that are new or changed since then; a wrong value answers 400. The answer:</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code> is the ID in the database that reported the finding (for Debian and Ubuntu packages OSV IDs such as <code>DEBIAN-CVE-…</code>), <code>cve</code> the CVE it names. <code>fix_version</code> is the version that fixes it, <code>"none"</code> when there is no fix yet and null when it is not known; <code>vector</code> and <code>kev_due</code> (the date by which CISA asks to fix it) are null when not known. <code>kev_updated_at</code> is when the server last fetched CISA's KEV list; null means never (the scan is off or the server cannot reach cisa.gov), and then <code>kev: false</code> means "not known", not "not exploited". A finding keeps its <code>first_seen</code> across scans; <code>last_changed</code> moves when its version, score, vector, fix or KEV mark changes. A finding that a later scan no longer finds (the program was updated) leaves the list, so read the whole list now and then. Findings come oldest change first, at most 10,000 per answer; when <code>truncated</code> is true, ask again with the same filters and <code>cursor=</code> set to the answer's <code>next_cursor</code>.</p>
 
 <h2 id="examples">Examples</h2>
 <p>A PowerShell script on device 9, then its result:</p>

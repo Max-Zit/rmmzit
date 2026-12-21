@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/max-zit/rmmzit/internal/store"
 )
@@ -22,6 +23,7 @@ type vulnRow struct {
 	Shown                    []vulnDev // the first devices
 	More                     int
 	Badges                   []sevCount
+	KEV                      int // vulnerabilities in the KEV list
 }
 
 type sevCount struct {
@@ -43,7 +45,10 @@ type vulnsData struct {
 	Scanning bool
 	Min      string
 	All      bool // also vulnerabilities without a fix
-	Unfixed  int  // hidden because there is no fix yet
+	KEV      bool // only known exploited vulnerabilities (KEV)
+	KEVCount int  // known exploited vulnerabilities (of the shown severities)
+	KEVAt    time.Time
+	Unfixed  int // hidden because there is no fix yet
 	Levels   []string
 	Rows     []vulnRow
 	Totals   map[string]int
@@ -53,13 +58,17 @@ type vulnsData struct {
 func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	ctx := r.Context()
-	d := &vulnsData{Settings: s.vulnSettings(ctx), Scanning: s.vulns.running(), Min: r.FormValue("sev"), Totals: map[string]int{}, Levels: severities, All: r.FormValue("fix") == "all"}
+	d := &vulnsData{Settings: s.vulnSettings(ctx), Scanning: s.vulns.running(), Min: r.FormValue("sev"), Totals: map[string]int{}, Levels: severities, All: r.FormValue("fix") == "all", KEV: r.FormValue("kev") == "1"}
 	d.HasKey, d.Settings.NVDKey = d.Settings.NVDKey != "", ""
 	if _, ok := severityRank[d.Min]; !ok {
 		d.Min = "high"
 	}
 	list, err := s.store.DeviceVulns(ctx, 0)
 	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if d.KEVAt, err = s.store.VulnSourceTime(ctx, kevSource); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -77,7 +86,10 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		d.Totals[v.Severity]++
-		if !shown {
+		if shown && v.KEV {
+			d.KEVCount++
+		}
+		if !shown || (d.KEV && !v.KEV) {
 			continue
 		}
 		devs[v.DeviceID] = true
@@ -89,6 +101,9 @@ func (s *Server) handleVulns(w http.ResponseWriter, r *http.Request) {
 		}
 		if !containsStr(row.IDs, v.ID) {
 			row.Counts[v.Severity]++
+			if v.KEV {
+				row.KEV++
+			}
 			if len(row.IDs) < 3 {
 				row.IDs = append(row.IDs, v.ID)
 			}

@@ -9,7 +9,7 @@
 <h2 id="calls">Chamadas</h2>
 <table>
   <tr><th>Chamada</th><th>O que faz</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>produto, versão, versão da API e as funcionalidades opcionais deste servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); funciona sem token e, com um token, mostra também o <code>instance_id</code> do servidor e o nome, a função e o fim da validade do token</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>produto, versão, versão da API e as funcionalidades opcionais deste servidor (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); funciona sem token e, com um token, mostra também o <code>instance_id</code> do servidor e o nome, a função e o fim da validade do token</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>como quem o token age, sua função e seus clientes</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>clientes</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>locais de um cliente</td></tr>
@@ -21,6 +21,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>interromper uma tarefa em andamento ou cancelar uma aguardando (técnico)</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>o resultado de uma execução de script (técnico): código de saída, duração, saída (no máximo 1 MiB) e erro, não o script em si; uma tarefa de script traz o seu <code>run_id</code> depois de executada; cada leitura fica no registro de atividades</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>alertas abertos (state=all também os resolvidos)</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>vulnerabilidades encontradas nos dispositivos, com a pontuação e o vetor CVSS, a versão que as corrige e se são conhecidas como exploradas (KEV); veja <a href="#vulnerabilities">Vulnerabilidades</a></td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>pacotes da biblioteca de software (técnico)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>instalar um pacote da biblioteca em dispositivos, como uma tarefa (técnico)</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>o resultado de uma tarefa por dispositivo (técnico)</td></tr>
@@ -44,6 +45,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> e <code>release</code> isolam um computador da rede e voltam a ligá-lo (veja <a href="/docs/devices#isolate">Isolar um computador</a>); os dispositivos nas respostas trazem <code>isolated</code> (true ou false) e, enquanto isolados, <code>isolated_at</code>. Com o cabeçalho <code>Idempotency-Key</code> (1–200 caracteres) em <code>POST …/tasks</code> e <code>POST /api/v1/software/{id}/install</code>, uma requisição repetida com a mesma chave do mesmo token dentro de 24 horas recebe de novo a primeira resposta (com o cabeçalho <code>Idempotent-Replayed: true</code>) em vez de iniciar uma segunda tarefa.</p>
+
+<h2 id="vulnerabilities">Vulnerabilidades</h2>
+<p><code>GET /api/v1/vulnerabilities</code> (qualquer função; recurso <code>vulns.read</code>) lista as descobertas da <a href="/docs/updates#vulnerabilities">verificação de vulnerabilidades</a> nos dispositivos que o token pode ver. <code>device=ID</code> limita-a a um dispositivo (404 se o token não o puder ver), <code>min_score=7</code> a uma pontuação CVSS de pelo menos esse valor (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) às descobertas novas ou alteradas desde então; um valor errado responde 400. A resposta:</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code> é o ID na base de dados que comunicou a descoberta (para pacotes do Debian e do Ubuntu, IDs do OSV como <code>DEBIAN-CVE-…</code>), <code>cve</code> o CVE que indica. <code>fix_version</code> é a versão que a corrige, <code>"none"</code> quando ainda não há correção e null quando não é conhecida; <code>vector</code> e <code>kev_due</code> (a data até à qual a CISA pede a correção) são null quando não são conhecidos. <code>kev_updated_at</code> é quando o servidor obteve pela última vez a lista KEV da CISA; null significa nunca (a verificação está desligada ou o servidor não chega a cisa.gov), e então <code>kev: false</code> significa «desconhecido», não «não explorada». Uma descoberta mantém o seu <code>first_seen</code> entre verificações; <code>last_changed</code> avança quando mudam a versão, a pontuação, o vetor, a correção ou a marca KEV. Uma descoberta que uma verificação posterior já não encontra (o programa foi atualizado) sai da lista, por isso leia a lista completa de vez em quando. As descobertas vêm da alteração mais antiga para a mais recente, no máximo 10 000 por resposta; quando <code>truncated</code> é true, pergunte de novo com os mesmos filtros e <code>cursor=</code> igual ao <code>next_cursor</code> da resposta.</p>
 
 <h2 id="examples">Exemplos</h2>
 <p>Um script do PowerShell no dispositivo 9 e depois o resultado:</p>

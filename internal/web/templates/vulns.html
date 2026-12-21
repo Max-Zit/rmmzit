@@ -13,20 +13,22 @@
 </div>
 <section class="panel">
   <nav class="tabs" aria-label="{{.T "Filter"}}">
-    {{range $k := $d.Levels}}<a href="?sev={{$k}}{{if $d.All}}&amp;fix=all{{end}}" class="{{if eq $d.Min $k}}on{{end}}">{{if eq $k "unknown"}}{{$.T "all"}}{{else if eq $k "critical"}}{{$.T "critical"}}{{else}}{{$.T (print $k " and worse")}}{{end}}</a>{{end}}
+    {{range $k := $d.Levels}}<a href="?sev={{$k}}{{if $d.All}}&amp;fix=all{{end}}{{if $d.KEV}}&amp;kev=1{{end}}" class="{{if eq $d.Min $k}}on{{end}}">{{if eq $k "unknown"}}{{$.T "all"}}{{else if eq $k "critical"}}{{$.T "critical"}}{{else}}{{$.T (print $k " and worse")}}{{end}}</a>{{end}}
+    <a href="?sev={{$d.Min}}{{if $d.All}}&amp;fix=all{{end}}{{if not $d.KEV}}&amp;kev=1{{end}}" class="{{if $d.KEV}}on{{end}}" title="{{.T "Known exploited vulnerabilities: CISA's list of vulnerabilities that attackers use"}}">{{.T "Known exploited (KEV)"}} ({{$d.KEVCount}})</a>
   </nav>
-  {{if $d.Unfixed}}<p class="small muted">{{.T "%d vulnerabilities of Linux packages have no fix in their release yet and are hidden." $d.Unfixed}} <a href="?sev={{$d.Min}}&amp;fix=all">{{.T "Show them"}}</a></p>{{else if $d.All}}<p class="small muted"><a href="?sev={{$d.Min}}">{{.T "Only those with a fix"}}</a></p>{{end}}
+  {{if $d.Unfixed}}<p class="small muted">{{.T "%d vulnerabilities of Linux packages have no fix in their release yet and are hidden." $d.Unfixed}} <a href="?sev={{$d.Min}}&amp;fix=all{{if $d.KEV}}&amp;kev=1{{end}}">{{.T "Show them"}}</a></p>{{else if $d.All}}<p class="small muted"><a href="?sev={{$d.Min}}{{if $d.KEV}}&amp;kev=1{{end}}">{{.T "Only those with a fix"}}</a></p>{{end}}
+  <p class="small muted">{{if $d.KEVAt.IsZero}}{{.T "KEV list not fetched: known exploited vulnerabilities are not marked yet."}}{{else}}{{.T "CISA KEV list"}}: {{.Time $d.KEVAt}}{{end}}</p>
   {{if $d.Rows}}
   <p class="small muted">{{.T "%d devices affected" $d.Devices}}</p>
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Program"}}</th><th>{{.T "Vulnerabilities"}}</th><th>{{.T "Devices"}}</th></tr></thead>
     <tbody>{{range $d.Rows}}<tr>
       <td><b>{{.Product}}</b> <span class="muted">{{.Version}}</span><br><span class="small muted">{{range $i, $x := .IDs}}{{if $i}}, {{end}}{{$x}}{{end}}</span></td>
-      <td class="nowrap">{{range .Badges}}<span class="badge {{if eq .Severity "critical"}}bad{{else if eq .Severity "high"}}warn{{end}}"><i></i>{{.N}} {{$.T .Severity}}</span> {{end}}</td>
+      <td class="nowrap">{{range .Badges}}<span class="badge {{if eq .Severity "critical"}}bad{{else if eq .Severity "high"}}warn{{end}}"><i></i>{{.N}} {{$.T .Severity}}</span> {{end}}{{if .KEV}}<span class="badge bad" title="{{$.T "Known exploited vulnerabilities: CISA's list of vulnerabilities that attackers use"}}"><i></i>{{.KEV}} KEV</span>{{end}}</td>
       <td class="small">{{range $i, $x := .Shown}}{{if $i}}, {{end}}<a href="/devices/{{$x.ID}}/vulnerabilities">{{$x.Hostname}}</a>{{end}}{{if .More}} {{$.T "and %d more" .More}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{else}}<div class="empty">{{template "icon" "shield"}}<p>{{if $d.Settings.LastScan.IsZero}}{{.T "The first scan is running; it can take several minutes."}}{{else}}{{.T "No vulnerabilities of this severity found."}}{{end}}</p></div>{{end}}
+  {{else}}<div class="empty">{{template "icon" "shield"}}<p>{{if $d.Settings.LastScan.IsZero}}{{.T "The first scan is running; it can take several minutes."}}{{else}}{{if $d.KEV}}{{.T "No known exploited vulnerabilities of this severity found."}}{{else}}{{.T "No vulnerabilities of this severity found."}}{{end}}{{end}}</p></div>{{end}}
 </section>
 {{end}}
 {{if .User.IsAdmin}}<section class="panel">

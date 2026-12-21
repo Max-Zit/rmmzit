@@ -9,7 +9,7 @@
 <h2 id="calls">Çağrılar</h2>
 <table>
   <tr><th>Çağrı</th><th>Ne yapar</th></tr>
-  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
+  <tr><td><code>GET /api/v1/zit/info</code></td><td>ürün, sürüm, API sürümü ve bu sunucunun isteğe bağlı özellikleri (<code>features</code>: <code>devices.isolate</code>, <code>scripts.output</code>, <code>tasks.idempotency</code>, <code>vulns.read</code>); belirteç olmadan çalışır, belirteçle ayrıca sunucunun <code>instance_id</code> değerini ve belirtecin adını, rolünü ve bitiş zamanını gösterir</td></tr>
   <tr><td><code>GET /api/v1/me</code></td><td>belirtecin kimin adına çalıştığı, rolü ve müşterileri</td></tr>
   <tr><td><code>GET /api/v1/customers</code></td><td>müşteriler</td></tr>
   <tr><td><code>GET /api/v1/customers/{id}/sites</code></td><td>bir müşterinin konumları</td></tr>
@@ -21,6 +21,7 @@
   <tr><td><code>POST /api/v1/tasks/{id}/cancel</code></td><td>çalışan bir görevi durdurma veya bekleyen bir görevi iptal etme (teknisyen)</td></tr>
   <tr><td><code>GET /api/v1/script-runs/{id}</code></td><td>bir betik çalıştırmasının sonucu (teknisyen): çıkış kodu, süre, çıktı (en fazla 1 MiB) ve hata, betiğin kendisi değil; bir betik görevi çalıştıktan sonra <code>run_id</code> değerini taşır; her okuma denetim günlüğüne yazılır</td></tr>
   <tr><td><code>GET /api/v1/alerts?state=open</code></td><td>açık uyarılar (state=all çözülenleri de)</td></tr>
+  <tr><td><code>GET /api/v1/vulnerabilities?device=&amp;min_score=&amp;changed_since=</code></td><td>cihazlarda bulunan güvenlik açıkları; CVSS puanı ve vektörü, düzelten sürüm ve istismar edildiğinin bilinip bilinmediği (KEV) ile; bkz. <a href="#vulnerabilities">Güvenlik açıkları</a></td></tr>
   <tr><td><code>GET /api/v1/software</code></td><td>yazılım kitaplığı paketleri (teknisyen)</td></tr>
   <tr><td><code>POST /api/v1/software/{id}/install</code></td><td>bir kitaplık paketini görev olarak cihazlara yükleme (teknisyen)</td></tr>
   <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>bir görevin cihaz başına sonucu (teknisyen)</td></tr>
@@ -44,6 +45,14 @@
 {"kind": "isolate", "message": "IT has disconnected this computer"}
 {"kind": "release"}</code></pre>
 <p><code>isolate</code> ve <code>release</code> bir bilgisayarı ağdan keser ve yeniden bağlar (bkz. <a href="/docs/devices#isolate">Bir bilgisayarı yalıtma</a>); yanıtlardaki cihazlar <code>isolated</code> (true veya false) ve yalıtılmış oldukları sürece <code>isolated_at</code> taşır. <code>POST …/tasks</code> ve <code>POST /api/v1/software/{id}/install</code> üzerinde <code>Idempotency-Key</code> başlığıyla (1–200 karakter), aynı belirteçten 24 saat içinde aynı anahtarla tekrarlanan bir istek ikinci bir görev başlatmak yerine ilk yanıtı yeniden alır (<code>Idempotent-Replayed: true</code> başlığıyla).</p>
+
+<h2 id="vulnerabilities">Güvenlik açıkları</h2>
+<p><code>GET /api/v1/vulnerabilities</code> (her rol; özellik <code>vulns.read</code>), belirtecin görebildiği cihazlardaki <a href="/docs/updates#vulnerabilities">güvenlik açığı taramasının</a> bulgularını listeler. <code>device=ID</code> bunu tek bir cihazla sınırlar (belirteç cihazı göremiyorsa 404), <code>min_score=7</code> en az bu değerde bir CVSS puanıyla (0–10), <code>changed_since=2026-01-31T12:00:00Z</code> (RFC 3339) o zamandan beri yeni olan veya değişen bulgularla sınırlar; hatalı bir değer 400 döndürür. Yanıt:</p>
+<pre><code>{"kev_updated_at": "2026-01-31T06:00:00Z", "truncated": false, "vulnerabilities": [
+  {"device_id": 9, "cve": "CVE-2026-1234", "vuln_id": "CVE-2026-1234", "product": "Google Chrome", "version": "120.0.1",
+   "score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "severity": "critical", "fix_version": null, "source": "nvd",
+   "first_seen": "2026-01-02T10:00:00Z", "last_changed": "2026-01-31T06:00:00Z", "kev": true, "kev_due": "2026-02-21"}]}</code></pre>
+<p><code>vuln_id</code>, bulguyu bildiren veritabanındaki kimliktir (Debian ve Ubuntu paketleri için <code>DEBIAN-CVE-…</code> gibi OSV kimlikleri), <code>cve</code> ise içinde adı geçen CVE'dir. <code>fix_version</code> açığı düzelten sürümdür; henüz düzeltme yoksa <code>"none"</code>, bilinmiyorsa null olur; <code>vector</code> ve <code>kev_due</code> (CISA'nın düzeltilmesini istediği tarih) bilinmediğinde null olur. <code>kev_updated_at</code>, sunucunun CISA KEV listesini en son aldığı zamandır; null hiç alınmadığı anlamına gelir (tarama kapalıdır veya sunucu cisa.gov adresine ulaşamıyordur) ve bu durumda <code>kev: false</code> "istismar edilmiyor" değil "bilinmiyor" demektir. Bir bulgu taramalar boyunca <code>first_seen</code> değerini korur; <code>last_changed</code> ise sürümü, puanı, vektörü, düzeltmesi veya KEV işareti değiştiğinde ilerler. Sonraki bir taramanın artık bulmadığı bir bulgu (program güncellendi) listeden çıkar; bu yüzden ara sıra listenin tamamını okuyun. Bulgular en eski değişiklikten başlayarak gelir, yanıt başına en fazla 10.000; <code>truncated</code> true olduğunda aynı filtrelerle ve yanıttaki <code>next_cursor</code> değerine ayarlanmış <code>cursor=</code> ile yeniden sorun.</p>
 
 <h2 id="examples">Örnekler</h2>
 <p>9 numaralı cihazda bir PowerShell betiği ve ardından sonucu:</p>

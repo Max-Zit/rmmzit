@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/max-zit/rmmzit/internal/proto"
 )
 
@@ -20,6 +21,17 @@ func (s *Store) VulnSource(ctx context.Context, key string, v any) (time.Time, e
 		return time.Time{}, err
 	}
 	return at, json.Unmarshal(raw, v)
+}
+
+// VulnSourceTime returns when cached vulnerability data was fetched (zero
+// time: never), without reading the data.
+func (s *Store) VulnSourceTime(ctx context.Context, key string) (time.Time, error) {
+	var at time.Time
+	err := s.db.QueryRow(ctx, `SELECT fetched_at FROM vuln_sources WHERE key=$1`, key).Scan(&at)
+	if err != nil && notFound(err) == ErrNotFound {
+		return time.Time{}, nil
+	}
+	return at, err
 }
 
 // SaveVulnSource caches vulnerability data.
@@ -73,56 +85,138 @@ func (s *Store) SaveVulnDetail(ctx context.Context, id string, v any) error {
 
 // DeviceVuln is a vulnerability found on a device.
 type DeviceVuln struct {
-	DeviceID   int64
-	Hostname   string
-	CustomerID int64
-	ID         string
-	Product    string
-	Version    string
-	Severity   string
-	Score      float64
-	Summary    string
-	Source     string
-	Fix        string // the fixing version, "none" (no fix yet) or empty (not known)
+	DeviceID    int64
+	Hostname    string
+	CustomerID  int64
+	ID          string
+	Product     string
+	Version     string
+	Severity    string
+	Score       float64
+	Vector      string // the CVSS vector of the score (empty = not known)
+	Summary     string
+	Source      string
+	Fix         string // the fixing version, "none" (no fix yet) or empty (not known)
+	KEV         bool   // in CISA's list of known exploited vulnerabilities
+	KEVDue      string // the date CISA set for fixing it (YYYY-MM-DD), or empty
+	FirstSeen   time.Time
+	LastChanged time.Time
 }
 
-// ReplaceDeviceVulns stores the findings of a scan for a device.
+// ReplaceDeviceVulns stores the findings of a scan for a device: a finding
+// found again keeps its first_seen (and its last_changed while nothing in it
+// changed), a new one is added, and the ones the scan no longer found are
+// dropped.
 func (s *Store) ReplaceDeviceVulns(ctx context.Context, deviceID int64, list []DeviceVuln) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `DELETE FROM device_vulns WHERE device_id=$1`, deviceID); err != nil {
-		return err
-	}
+	now := s.now()
+	var ids, products []string
+	seen := map[[2]string]bool{}
 	for _, v := range list {
-		if _, err := tx.Exec(ctx, `INSERT INTO device_vulns(device_id, vuln_id, product, version, severity, score, summary, source, fix)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, deviceID, v.ID, clip(v.Product, 200), clip(v.Version, 100), v.Severity, v.Score, clip(v.Summary, 400), v.Source, clip(v.Fix, 100)); err != nil {
+		product := clip(v.Product, 200)
+		k := [2]string{v.ID, product}
+		if seen[k] {
+			continue // the first one counts, as before
+		}
+		seen[k] = true
+		ids, products = append(ids, v.ID), append(products, product)
+		if _, err := tx.Exec(ctx, `INSERT INTO device_vulns(device_id, vuln_id, product, version, severity, score, summary, source, fix, vector, kev, kev_due, first_seen, last_changed)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)
+			ON CONFLICT (device_id, vuln_id, product) DO UPDATE SET version=EXCLUDED.version, severity=EXCLUDED.severity, score=EXCLUDED.score,
+				summary=EXCLUDED.summary, source=EXCLUDED.source, fix=EXCLUDED.fix, vector=EXCLUDED.vector, kev=EXCLUDED.kev, kev_due=EXCLUDED.kev_due,
+				last_changed=CASE WHEN (device_vulns.version, device_vulns.severity, device_vulns.score, device_vulns.source, device_vulns.fix, device_vulns.vector, device_vulns.kev, device_vulns.kev_due)
+					IS DISTINCT FROM (EXCLUDED.version, EXCLUDED.severity, EXCLUDED.score, EXCLUDED.source, EXCLUDED.fix, EXCLUDED.vector, EXCLUDED.kev, EXCLUDED.kev_due)
+					THEN EXCLUDED.last_changed ELSE device_vulns.last_changed END`,
+			deviceID, v.ID, product, clip(v.Version, 100), v.Severity, v.Score, clip(v.Summary, 400), v.Source, clip(v.Fix, 100),
+			clip(v.Vector, 200), v.KEV, clip(v.KEVDue, 10), now); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM device_vulns WHERE device_id=$1
+		AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS k(vuln_id, product) WHERE k.vuln_id=device_vulns.vuln_id AND k.product=device_vulns.product)`,
+		deviceID, ids, products); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }
 
-// DeviceVulns lists the findings, of one device or (0) all, worst first.
-func (s *Store) DeviceVulns(ctx context.Context, deviceID int64) ([]DeviceVuln, error) {
-	rows, err := s.db.Query(ctx, `SELECT v.device_id, COALESCE(NULLIF(d.name, ''), d.hostname), x.customer_id, v.vuln_id, v.product, v.version, v.severity, v.score, v.summary, v.source, v.fix
-		FROM device_vulns v JOIN devices d ON d.id=v.device_id JOIN sites x ON x.id=d.site_id
-		WHERE $1::bigint = 0 OR v.device_id = $1 ORDER BY v.score DESC, v.vuln_id DESC`, deviceID)
-	if err != nil {
-		return nil, err
-	}
+const deviceVulnCols = `v.device_id, COALESCE(NULLIF(d.name, ''), d.hostname), x.customer_id, v.vuln_id, v.product, v.version, v.severity, v.score, v.summary, v.source, v.fix,
+	v.vector, v.kev, v.kev_due, v.first_seen, v.last_changed`
+
+func scanDeviceVulns(rows pgx.Rows) ([]DeviceVuln, error) {
 	defer rows.Close()
 	var out []DeviceVuln
 	for rows.Next() {
 		var v DeviceVuln
-		if err := rows.Scan(&v.DeviceID, &v.Hostname, &v.CustomerID, &v.ID, &v.Product, &v.Version, &v.Severity, &v.Score, &v.Summary, &v.Source, &v.Fix); err != nil {
+		if err := rows.Scan(&v.DeviceID, &v.Hostname, &v.CustomerID, &v.ID, &v.Product, &v.Version, &v.Severity, &v.Score, &v.Summary, &v.Source, &v.Fix,
+			&v.Vector, &v.KEV, &v.KEVDue, &v.FirstSeen, &v.LastChanged); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// DeviceVulns lists the findings, of one device or (0) all, worst first.
+func (s *Store) DeviceVulns(ctx context.Context, deviceID int64) ([]DeviceVuln, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+deviceVulnCols+`
+		FROM device_vulns v JOIN devices d ON d.id=v.device_id JOIN sites x ON x.id=d.site_id
+		WHERE $1::bigint = 0 OR v.device_id = $1 ORDER BY v.score DESC, v.vuln_id DESC`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return scanDeviceVulns(rows)
+}
+
+// VulnFilter narrows the findings the API lists.
+type VulnFilter struct {
+	DeviceID     int64       // 0: every device the user may see
+	MinScore     float64     // findings with at least this CVSS score
+	ChangedSince time.Time   // zero: all; else findings changed at or after it
+	After        *VulnCursor // nil: from the start; else the findings after this one
+	Limit        int
+}
+
+// VulnCursor is the place of a finding in the order of VulnFindings.
+type VulnCursor struct {
+	Changed  time.Time
+	DeviceID int64
+	VulnID   string
+	Product  string
+}
+
+// VulnFindings lists the findings on the devices of the customers u may
+// see, oldest change first (then by device, ID and product, so a caller
+// can go on after the last one it got).
+func (s *Store) VulnFindings(ctx context.Context, u *User, f VulnFilter) ([]DeviceVuln, error) {
+	if f.Limit <= 0 {
+		f.Limit = 1000
+	}
+	var since *time.Time
+	if !f.ChangedSince.IsZero() {
+		since = &f.ChangedSince
+	}
+	var after *time.Time
+	c := VulnCursor{}
+	if f.After != nil {
+		c = *f.After
+		after = &c.Changed
+	}
+	rows, err := s.db.Query(ctx, `SELECT `+deviceVulnCols+`
+		FROM device_vulns v JOIN devices d ON d.id=v.device_id JOIN sites x ON x.id=d.site_id
+		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
+		  AND ($3::bigint = 0 OR v.device_id = $3) AND v.score >= $4::real AND ($5::timestamptz IS NULL OR v.last_changed >= $5)
+		  AND ($7::timestamptz IS NULL OR (v.last_changed, v.device_id, v.vuln_id, v.product) > ($7, $8::bigint, $9::text, $10::text))
+		ORDER BY v.last_changed, v.device_id, v.vuln_id, v.product LIMIT $6`,
+		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.MinScore, since, f.Limit, after, c.DeviceID, c.VulnID, c.Product)
+	if err != nil {
+		return nil, err
+	}
+	return scanDeviceVulns(rows)
 }
 
 // Inventories returns the last inventory of every device that has one.

@@ -243,7 +243,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "scripts.output", "tasks.idempotency"}
+var apiFeatures = []string{"devices.isolate", "scripts.output", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -321,6 +321,7 @@ func (s *Server) APIHandler() http.Handler {
 	read("GET /api/v1/tasks/{id}", s.apiTask)
 	write("POST /api/v1/tasks/{id}/cancel", s.apiTaskCancel)
 	read("GET /api/v1/alerts", s.apiAlerts)
+	read("GET /api/v1/vulnerabilities", s.apiVulns)
 	write("GET /api/v1/software", s.apiSoftware)
 	writeIdem("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
 	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)

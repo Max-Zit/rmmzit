@@ -176,3 +176,11 @@ func (s *Server) PendingStopsForTest(deviceID int64) int {
 	defer cs.mu.Unlock()
 	return len(cs.stops)
 }
+
+// SetAPIVulnMaxForTest changes how many findings one API answer carries;
+// the returned function puts it back.
+func SetAPIVulnMaxForTest(n int) func() {
+	old := apiVulnMax
+	apiVulnMax = n
+	return func() { apiVulnMax = old }
+}
