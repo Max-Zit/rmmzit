@@ -146,7 +146,10 @@ func (s *Server) handleSecurityAPIClients(w http.ResponseWriter, r *http.Request
 	// Only this field changes, on the settings as they are now.
 	s.securityMu.Lock()
 	defer s.securityMu.Unlock()
-	old = s.security(r.Context())
+	if old, err = s.securityForSave(r.Context()); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	cur := old
 	cur.TrustedAPIClients = x.TrustedAPIClients
 	if slices.Equal(cur.TrustedAPIClients, old.TrustedAPIClients) {

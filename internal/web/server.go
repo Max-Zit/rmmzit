@@ -344,6 +344,22 @@ func (s *Server) security(ctx context.Context) SecuritySettings {
 	return x
 }
 
+// securityForSave is security() for the save handlers: a failed read is an
+// error instead of the defaults, so a save never writes the defaults over
+// the other stored fields (two-factor mode, trusted networks and API
+// clients). A stored value that no longer validates still gives the
+// defaults, so an administrator can save over it.
+func (s *Server) securityForSave(ctx context.Context) (SecuritySettings, error) {
+	x := DefaultSecurity
+	if err := s.store.GetSetting(ctx, settingSecurity, &x); err != nil {
+		return DefaultSecurity, err
+	}
+	if x.Validate() != nil {
+		return DefaultSecurity, nil
+	}
+	return x, nil
+}
+
 // ---- handlers
 
 // Handler is the management console. devHTTP marks the plain-HTTP

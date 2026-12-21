@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strconv"
 	"time"
 )
 
@@ -11,12 +12,19 @@ const DeviceUsersKeep = 90 * 24 * time.Hour
 // MaxRecentUsers is the most names RecentUsers returns.
 const MaxRecentUsers = 10
 
+// maxDeviceUsers is the most names kept per device: a new name is not
+// recorded while the device has that many (an agent cannot grow the table
+// without bound by sending a new name in every heartbeat).
+const maxDeviceUsers = 50
+
 // noteUser is the INSERT that follows a `WITH d AS (UPDATE devices …
 // RETURNING id)`: it records the signed-in user (the parameter name) at the
 // given time. last_at moves only every 5 minutes, so heartbeats do not
 // rewrite the row each time.
 func noteUser(user, at string) string {
 	return `INSERT INTO device_users(device_id, name, first_at, last_at) SELECT id, ` + user + `, ` + at + `, ` + at + ` FROM d WHERE ` + user + ` <> ''
+		AND (EXISTS (SELECT 1 FROM device_users x WHERE x.device_id=d.id AND x.name=` + user + `)
+		     OR (SELECT count(*) FROM device_users x WHERE x.device_id=d.id) < ` + strconv.Itoa(maxDeviceUsers) + `)
 		ON CONFLICT (device_id, name) DO UPDATE SET last_at=EXCLUDED.last_at
 		WHERE device_users.last_at < EXCLUDED.last_at - interval '5 minutes'`
 }

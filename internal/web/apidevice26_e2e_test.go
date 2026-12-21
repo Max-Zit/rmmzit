@@ -140,6 +140,19 @@ func TestAPIDeviceRecentUsers(t *testing.T) {
 	if count() != 12 {
 		t.Fatalf("%d rows after the purge (start %v)", n, start)
 	}
+	// At most 50 names per device: an agent sending a new name in every
+	// heartbeat cannot grow the table; known names still move.
+	for i := 0; i < 60; i++ {
+		_ = e.st.AgentHeartbeat(ctx, d.ID, proto.Heartbeat{LoggedOnUser: "flood" + itoa(int64(i))})
+	}
+	if count() != 50 {
+		t.Fatalf("%d rows after 60 new names", n)
+	}
+	e.advance(10 * time.Minute)
+	_ = e.st.AgentHeartbeat(ctx, d.ID, proto.Heartbeat{LoggedOnUser: "user5"})
+	if got := recent(); got[0].Name != "user5" {
+		t.Fatalf("a known name did not move at the cap: %+v", got[0])
+	}
 	if err := e.st.DeleteDevice(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}

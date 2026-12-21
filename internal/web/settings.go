@@ -158,7 +158,11 @@ func (s *Server) handleSecuritySave(w http.ResponseWriter, r *http.Request) {
 	// The two-factor setting has its own form (handleSecurity2FA) and stays.
 	s.securityMu.Lock()
 	defer s.securityMu.Unlock()
-	x := s.security(r.Context())
+	x, err := s.securityForSave(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	x.SessionHours, x.IdleMinutes, x.MaxAttempts = num("session_hours"), num("idle_minutes"), num("max_attempts")
 	x.WindowMinutes, x.BlockMinutes = num("window_minutes"), num("block_minutes")
 	if err := x.Validate(); err != nil {

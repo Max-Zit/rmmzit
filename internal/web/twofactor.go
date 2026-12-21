@@ -244,7 +244,12 @@ func (s *Server) handleSecurity2FA(w http.ResponseWriter, r *http.Request) {
 	// (a session settings save may have come in meanwhile).
 	s.securityMu.Lock()
 	defer s.securityMu.Unlock()
-	old = s.security(r.Context())
+	current, err := s.securityForSave(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	old = current
 	cur := old
 	cur.TwoFactor, cur.TwoFactorNets = x.TwoFactor, x.TwoFactorNets
 	x = cur

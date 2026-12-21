@@ -73,6 +73,10 @@ type packageCache struct {
 	pkgs map[string]*AgentPackage
 	keys map[string]string // path + size + modification time of the cached hash
 	last map[int64]time.Time
+	// gen counts the automatic-update offers per device: only the waiter of
+	// the newest connection goes on, so reconnects during a wait do not
+	// queue several updates.
+	gen map[int64]uint64
 }
 
 // packageFor returns the installer of a platform with its version and hash,
@@ -223,10 +227,23 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	if !pkg.Outdated(version) {
 		return
 	}
+	s.pkg.mu.Lock()
+	if s.pkg.gen == nil {
+		s.pkg.gen = map[int64]uint64{}
+	}
+	s.pkg.gen[d.ID]++
+	mine := s.pkg.gen[d.ID]
+	s.pkg.mu.Unlock()
 	// The update stops the agent and with it an install or script that may
 	// still run on the device: it waits until they are done.
 	if !s.waitIdle(d.ID) {
 		return
+	}
+	s.pkg.mu.Lock()
+	newest := s.pkg.gen[d.ID] == mine
+	s.pkg.mu.Unlock()
+	if !newest {
+		return // a later connection offers it
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()

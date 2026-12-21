@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -42,7 +43,7 @@ func isolateTask(d *store.Device, kind, message string) (string, any, error) {
 	if kind == "release" {
 		return "Release the network isolation", struct{}{}, nil
 	}
-	message = strings.TrimSpace(message)
+	message = strings.TrimSpace(cleanMessage(message))
 	if utf8.RuneCountInString(message) > proto.MaxIsolateMessage {
 		return "", nil, uiErr("The message is longer than 500 characters.")
 	}
@@ -98,15 +99,19 @@ func (s *Server) agentIsolation(ctx context.Context, d *store.Device, iso *proto
 	if iso == nil {
 		return nil
 	}
+	iso.Error = oneLine(iso.Error, maxIsolationError)
 	newErr := s.isoErrs.set(d.ID, iso.Error)
 	changed, err := s.store.SetIsolation(ctx, d.ID, iso.Isolated || iso.Error != "", iso.Since)
 	if err != nil {
 		return err
 	}
-	if newErr {
+	if newErr && s.isoErrs.mayAudit(d.ID, s.now()) {
 		_ = s.store.Audit(ctx, "-", "server", "device.isolation", deviceTarget(d), fmt.Sprintf("the agent of %q reports: %s", d.Hostname, iso.Error))
 	}
 	if !changed || iso.Error != "" {
+		return nil
+	}
+	if !s.isoErrs.mayAudit(d.ID, s.now()) {
 		return nil
 	}
 	what := "is no longer isolated"
@@ -123,6 +128,45 @@ func (s *Server) agentIsolation(ctx context.Context, d *store.Device, iso *proto
 type isolationErrors struct {
 	mu sync.Mutex
 	m  map[int64]string
+	at map[int64]time.Time // last audit entry from an agent's report
+}
+
+// maxIsolationError is the most characters of an agent's isolation error
+// the server keeps (alerts, mails, the device page).
+const maxIsolationError = 300
+
+// isolationAuditGap is the least time between two audit entries from the
+// isolation reports of one device: an agent that flips its state or its
+// error in every heartbeat cannot flood the audit log.
+const isolationAuditGap = 10 * time.Minute
+
+// mayAudit reports whether an audit entry for the device's report may be
+// written now, and notes the time if so.
+func (e *isolationErrors) mayAudit(id int64, now time.Time) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if last, ok := e.at[id]; ok && now.After(last) && now.Sub(last) < isolationAuditGap {
+		return false
+	}
+	if e.at == nil {
+		e.at = map[int64]time.Time{}
+	}
+	e.at[id] = now
+	return true
+}
+
+// cleanMessage drops control and format characters (terminal escapes, bidi
+// overrides) but keeps line breaks and tabs.
+func cleanMessage(s string) string {
+	return strings.Map(func(c rune) rune {
+		if c == '\n' || c == '\t' {
+			return c
+		}
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) {
+			return -1
+		}
+		return c
+	}, s)
 }
 
 // set records the error of a device ("": none); it reports a new error.
