@@ -3,8 +3,6 @@ package proto
 import (
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 // Remote actions: services, processes, power and scripts.
@@ -36,9 +34,11 @@ type SvcControl struct {
 // server refuses with the same ones before it sends the command (agents
 // before 0.26 refuse only stopping themselves).
 const (
-	SvcRefusedAgent     = "the RMMZit agent cannot stop itself from the console"
-	SvcRefusedProtected = "this service protects the computer or RMMZit and cannot be stopped from the console"
-	SvcRefusedIsolated  = "while the computer is isolated, services can only be started"
+	SvcRefusedAgent      = "the RMMZit agent cannot stop itself from the console"
+	SvcRefusedProtected  = "this service protects the computer or RMMZit and cannot be stopped from the console"
+	SvcRefusedIsolated   = "while the computer is isolated, services can only be started"
+	SvcRefusedIsolatedFW = "while the computer is isolated, firewall services cannot be started: they could remove the isolation"
+	SvcRefusedName       = "no such service"
 )
 
 // agentServices are the agent's own services (Windows and Linux names).
@@ -49,11 +49,20 @@ var agentServices = map[string]bool{"rmmzitagent": true, "controlzitagent": true
 // computer's protection or logging, or cut off RMMZit itself. Windows:
 // firewall (mpssvc, BFE), event log, Microsoft Defender (WinDefend, its
 // network inspection WdNisSvc, Defender for Endpoint Sense). Linux: the
-// RMMZit server's update helper, nftables and firewalld, auditd and the
-// systemd journal.
+// RMMZit server and its update helper (also by its old name), nftables
+// and firewalld, auditd and the systemd journal.
 var protectedServices = map[string]bool{
 	"mpssvc": true, "bfe": true, "eventlog": true, "windefend": true, "sense": true, "wdnissvc": true,
-	"rmmzit-helper": true, "nftables": true, "firewalld": true, "auditd": true, "systemd-journald": true, "journald": true,
+	"rmmzit-server": true, "rmmzit-helper": true, "controlzit-helper": true,
+	"nftables": true, "firewalld": true, "auditd": true, "systemd-journald": true, "journald": true,
+}
+
+// firewallServices load firewall rules of their own when they start (on
+// Debian, nftables.service runs "flush ruleset"): starting one while the
+// computer is isolated could remove the isolation rules.
+var firewallServices = map[string]bool{
+	"nftables": true, "firewalld": true, "ufw": true, "iptables": true, "ip6tables": true,
+	"netfilter-persistent": true, "shorewall": true, "shorewall6": true,
 }
 
 // ServiceKey is the name a service is checked by: lower case, without a
@@ -67,13 +76,20 @@ func ServiceKey(name string) string {
 }
 
 // ServiceRefusal is why action on the service name is refused ("" when it
-// is allowed); isolated tells whether the computer is isolated. Starting
-// and listing are always allowed.
+// is allowed); isolated tells whether the computer is isolated. Listing is
+// always allowed, starting unless it is a firewall service on an isolated
+// computer.
 func ServiceRefusal(name, action string, isolated bool) string {
-	if action == "start" || action == "list" {
+	if action == "list" {
 		return ""
 	}
 	k := ServiceKey(name)
+	if action == "start" {
+		if isolated && firewallServices[k] {
+			return SvcRefusedIsolatedFW
+		}
+		return ""
+	}
 	switch {
 	case agentServices[k]:
 		return SvcRefusedAgent
@@ -90,22 +106,36 @@ func ServiceRefusal(name, action string, isolated bool) string {
 const MaxServiceName = 256
 
 // ValidServiceName reports whether name can be a Windows service or a
-// systemd unit name: 1–256 characters, letters, digits, spaces and
-// _ - . @ $ + : # ~ ( ) { } [ ] and the backslash of systemd's escapes
-// (\x2d); no leading dash or space, no slash, quote or control character.
+// systemd unit name: 1–256 ASCII characters, letters, digits, spaces and
+// _ - . @ $ + : # ~ ( ) { }, and a backslash only as a systemd escape
+// (\x2d); no leading dash or space, no slash, quote, control character or
+// pattern character (* ? [ ]: systemctl would take the name as a pattern
+// and act on every unit it matches). ASCII only: lower-casing other
+// characters need not match how Windows compares service names.
 func ValidServiceName(name string) bool {
-	if name == "" || utf8.RuneCountInString(name) > MaxServiceName || !utf8.ValidString(name) || name != strings.TrimSpace(name) || strings.HasPrefix(name, "-") {
+	if name == "" || len(name) > MaxServiceName || name != strings.TrimSpace(name) || strings.HasPrefix(name, "-") {
 		return false
 	}
-	for _, r := range name {
+	for i := 0; i < len(name); i++ {
+		c := name[i]
 		switch {
-		case unicode.IsLetter(r), unicode.IsDigit(r):
-		case strings.ContainsRune(` _-.@$+:#~(){}[]\`, r):
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte(" _-.@$+:#~(){}", c) >= 0:
+		case c == '\\':
+			// \xHH only
+			if i+3 >= len(name) || name[i+1] != 'x' || !isHex(name[i+2]) || !isHex(name[i+3]) {
+				return false
+			}
+			i += 3
 		default:
 			return false
 		}
 	}
 	return true
+}
+
+func isHex(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
 // Process is a running process.

@@ -107,6 +107,9 @@ func controlService(ctx context.Context, raw json.RawMessage) (any, error) {
 	default:
 		return nil, errors.New("unknown action")
 	}
+	if !proto.ValidServiceName(a.Name) {
+		return nil, errors.New(proto.SvcRefusedName)
+	}
 	if err := serviceRefused(a.Action, a.Name); err != nil {
 		return nil, err
 	}

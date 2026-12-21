@@ -42,7 +42,8 @@ var (
 	errSvcAgent     = uiErr("the RMMZit agent cannot stop itself from the console")
 	errSvcProtected = uiErr("this service protects the computer or RMMZit and cannot be stopped from the console")
 	errSvcIsolated  = uiErr("while the computer is isolated, services can only be started")
-	errSvcName      = uiErr("A service name has 1–256 characters: letters, digits, spaces and _ - . @ $ + : # ~ ( ) { } [ ] \\.")
+	errSvcIsoFW     = uiErr("while the computer is isolated, firewall services cannot be started: they could remove the isolation")
+	errSvcName      = uiErr("A service name has 1–256 ASCII characters: letters, digits, spaces and _ - . @ $ + : # ~ ( ) { }, and a backslash only as a systemd escape such as \\x2d.")
 	errSvcAction    = uiErr("service needs action list, start, stop or restart")
 )
 
@@ -56,6 +57,8 @@ func serviceRefusal(d *store.Device, name, action string) error {
 		return errSvcProtected
 	case proto.SvcRefusedIsolated:
 		return errSvcIsolated
+	case proto.SvcRefusedIsolatedFW:
+		return errSvcIsoFW
 	}
 	return nil
 }
@@ -148,4 +151,10 @@ func (p *Page) TaskResult(t store.DeviceTask) string {
 		return translate(p.Lang, "%d services listed", len(list))
 	}
 	return p.TaskText(t.Result, t.ResultArgs)
+}
+
+// isServiceList reports a service task with action list.
+func isServiceList(t *store.DeviceTask) bool {
+	var a serviceTask
+	return t.Kind == "service" && json.Unmarshal(t.Args, &a) == nil && a.Action == "list"
 }

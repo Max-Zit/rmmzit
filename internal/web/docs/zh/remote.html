@@ -35,6 +35,7 @@
 <h2 id="processes">进程和服务</h2>
 <p><b>进程</b>列出正在运行的程序及其内存、线程和会话，并可结束进程。<b>服务</b>列出服务（Windows 服务或 systemd 单元），并可启动、停止或重启它们。RMMZit 代理会保护自身：无法从控制台停止或结束。</p>
 <p>RMMZit 代理以及保护计算机或可能掩盖攻击的服务不能停止或重新启动：Windows 防火墙（<code>mpssvc</code>、<code>BFE</code>）、事件日志（<code>EventLog</code>）、Microsoft Defender（<code>WinDefend</code>、<code>WdNisSvc</code>、<code>Sense</code>），以及 Linux 上的 <code>nftables</code>、<code>firewalld</code>、<code>auditd</code>、systemd 日志和 RMMZit 服务器的更新助手（<code>rmmzit-helper</code>）。启动它们始终允许。计算机隔离期间只能启动服务。控制台在发送任何内容之前就会拒绝，0.26 及更新的代理也会自行拒绝；通过 API 可用任务类型 <code>service</code> 完成同样的操作（参见 <a href="/docs/api#tasks">API</a>）。</p>
+<p>计算机隔离期间也不能启动防火墙服务（<code>nftables</code>、<code>firewalld</code>、<code>ufw</code>、<code>iptables</code>、<code>netfilter-persistent</code>、<code>shorewall</code>）：它们会加载自己的规则，可能解除隔离。RMMZit 服务器本身（<code>rmmzit-server</code>）与其更新助手一样受到保护。</p>
 
 <h2 id="registry">注册表编辑器（Windows）</h2>
 <p>Windows 设备的 <b>Registry</b> 选项卡用于浏览注册表：按路径打开键（例如 <code>HKLM\SOFTWARE\Vendor</code>），或从根键 HKLM、HKU、HKCR 和 HKCC 逐级点开。可以添加、修改和删除值（REG_SZ、REG_EXPAND_SZ、REG_DWORD、REG_QWORD、REG_MULTI_SZ；数字使用十进制或 0x 十六进制）；二进制值以十六进制显示。可以创建键，也可以连同其全部内容删除键；根键、紧邻其下的键以及系统自身的分支受保护。每次更改都会连同被替换的值写入审计日志。各用户的注册表位于 HKU 下（按其 SID）；HKCU 将是 SYSTEM 自己的。需要 0.12 及以上版本的代理。</p>

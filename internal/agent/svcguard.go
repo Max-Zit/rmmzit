@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -34,8 +35,25 @@ func serviceRefused(action string, names ...string) error {
 			return errors.New(msg)
 		}
 	}
-	if msg := proto.ServiceRefusal("", action, action != "start" && IsolatedNow()); msg != "" {
-		return errors.New(msg)
+	if action == "list" || !IsolatedNow() {
+		return nil
+	}
+	// Isolated: no stop or restart, and no start of a firewall service.
+	for _, n := range names {
+		if msg := proto.ServiceRefusal(n, action, true); msg != "" {
+			return errors.New(msg)
+		}
 	}
 	return nil
+}
+
+// parseUnitID reads the answer of "systemctl show -p Id --value": exactly
+// one service unit with a valid name, else the service is refused (an
+// empty answer, several units of a pattern, or something unexpected).
+func parseUnitID(out string) (string, error) {
+	id := strings.TrimSpace(out)
+	if id == "" || strings.ContainsAny(id, "\r\n") || !strings.HasSuffix(id, ".service") || !proto.ValidServiceName(id) || strings.Contains(id, " ") {
+		return "", errors.New(proto.SvcRefusedName)
+	}
+	return id, nil
 }

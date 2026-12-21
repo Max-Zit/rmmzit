@@ -93,6 +93,10 @@ func (s *Server) handleServiceControl(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
+	if !proto.ValidServiceName(a.Name) {
+		s.redirect(w, r, back, errSvcName.Error())
+		return
+	}
 	if err := serviceRefusal(d, a.Name, a.Action); err != nil {
 		s.audit(r, "service."+a.Action, deviceTarget(d), "%s of service %s on %q refused: %v", a.Action, a.Name, d.Hostname, err)
 		s.redirect(w, r, back, err.Error())

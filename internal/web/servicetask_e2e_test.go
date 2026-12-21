@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,12 +32,19 @@ func TestServiceTasks(t *testing.T) {
 	var mu sync.Mutex
 	var calls []proto.SvcControl
 	var block chan struct{} // set: the list waits for it
+	empty := false          // the list is empty
 	oldList := agent.SetHandler(proto.KindSvcList, func(context.Context, json.RawMessage) (any, error) {
 		mu.Lock()
 		b := block
 		mu.Unlock()
 		if b != nil {
 			<-b
+		}
+		mu.Lock()
+		e := empty
+		mu.Unlock()
+		if e {
+			return []proto.Service{}, nil
 		}
 		return []proto.Service{{Name: "Spooler", Display: "Print Spooler", State: "running", StartType: "automatic", PID: 1234},
 			{Name: "W32Time", Display: "Windows Time", State: "stopped", StartType: "manual"}}, nil
@@ -118,11 +126,27 @@ func TestServiceTasks(t *testing.T) {
 		t.Error("the activity page shows the list instead of its length")
 	}
 
+	// An empty list is "services": [], other kinds have no "services".
+	mu.Lock()
+	empty = true
+	mu.Unlock()
+	x = run(`{"kind":"service","action":"list"}`)
+	_, raw := apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(x.ID), "")
+	if x.Status != "done" || !strings.Contains(raw, `"services": []`) || x.Result != "0 services listed" {
+		t.Fatalf("empty list: %s", raw)
+	}
+	mu.Lock()
+	empty = false
+	mu.Unlock()
+
 	// Stop, start, restart reach the agent; audited with the token's name.
 	for _, a := range []string{"stop", "start", "restart"} {
 		x := run(`{"kind":"service","action":"` + a + `","name":"Spooler"}`)
 		if x.Status != "done" || !strings.HasPrefix(x.Result, "Service Spooler ") {
 			t.Fatalf("%s: %+v", a, x)
+		}
+		if _, raw := apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(x.ID), ""); strings.Contains(raw, `"services"`) {
+			t.Errorf("%s task carries services: %s", a, raw)
 		}
 		if !e.audited(t, "service."+a) {
 			t.Errorf("service.%s not audited", a)
@@ -142,6 +166,11 @@ func TestServiceTasks(t *testing.T) {
 		refused(`{"kind":"service","action":"stop","name":"`+n+`"}`, proto.SvcRefusedProtected)
 	}
 	refused(`{"kind":"service","action":"stop","name":"a/b"}`, "A service name has")
+	// Patterns of systemctl, a stray backslash and names other than ASCII.
+	for _, n := range []string{"ssh*", "*", "nginx?", "a[b]", "[", `a\b`, "Dienst_\u00e4", "\u212a"} {
+		refused(`{"kind":"service","action":"stop","name":`+strconv.Quote(n)+`}`, "A service name has")
+		refused(`{"kind":"service","action":"start","name":`+strconv.Quote(n)+`}`, "A service name has")
+	}
 	refused(`{"kind":"service","action":"stop","name":""}`, "A service name has")
 	refused(`{"kind":"service","action":"stop","name":"`+strings.Repeat("x", 257)+`"}`, "A service name has")
 	refused(`{"kind":"service","action":"delete","name":"Spooler"}`, "service needs action")
@@ -172,6 +201,10 @@ func TestServiceTasks(t *testing.T) {
 	if x := run(`{"kind":"service","action":"list"}`); x.Status != "done" || len(x.Services) != 2 {
 		t.Fatalf("list while isolated: %+v", x)
 	}
+	// Firewall services do not start: they could load rules of their own.
+	for _, n := range []string{"nftables", "firewalld.service", "ufw", "iptables", "netfilter-persistent", "shorewall"} {
+		refused(`{"kind":"service","action":"start","name":"`+n+`"}`, proto.SvcRefusedIsolatedFW)
+	}
 	// The console refuses the same, with the same text, and says why.
 	base := "/devices/" + id + "/services"
 	if b := admin.get(base).body; !strings.Contains(b, "services can only be started now") {
@@ -180,8 +213,16 @@ func TestServiceTasks(t *testing.T) {
 	if r := admin.post(base, "name", "Spooler", "action", "stop"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, proto.SvcRefusedIsolated) {
 		t.Error("console stop while isolated not refused")
 	}
+	if r := admin.post(base, "name", "nftables", "action", "start"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, "firewall services cannot be started") {
+		t.Error("console start of a firewall service while isolated not refused")
+	}
 	if _, err := e.st.SetIsolation(ctx, d.ID, false, time.Time{}); err != nil {
 		t.Fatal(err)
+	}
+	for _, n := range []string{"ssh*", "a[b]", "Dienst_\u00e4"} {
+		if r := admin.post(base, "name", n, "action", "stop"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, "A service name has") {
+			t.Errorf("console stop of %q not refused", n)
+		}
 	}
 	if r := admin.post(base, "name", "WinDefend", "action", "stop"); r.code != http.StatusSeeOther || !strings.Contains(admin.get(r.loc).body, proto.SvcRefusedProtected) {
 		t.Error("console stop of a protected service not refused")
@@ -207,7 +248,10 @@ func TestServiceTasks(t *testing.T) {
 		}
 		return x.ID
 	}
-	post(`{"kind":"service","action":"list"}`)
+	slow := post(`{"kind":"service","action":"list"}`)
+	if _, raw := apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(slow), ""); !strings.Contains(raw, `"services": []`) {
+		t.Errorf("a list task that has not ended: %s", raw)
+	}
 	later := post(`{"kind":"service","action":"stop","name":"Spooler"}`)
 	if _, err := e.st.SetIsolation(ctx, d.ID, true, time.Now()); err != nil {
 		t.Fatal(err)
