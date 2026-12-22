@@ -19,6 +19,7 @@ import (
 	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
+	"github.com/max-zit/rmmzit/internal/wsmsg"
 )
 
 // Agent channel timing.
@@ -27,17 +28,32 @@ const (
 	inventoryHours   = 12
 	// An agent that sent nothing for this long is dropped.
 	agentReadTimeout = 3 * heartbeatSeconds * time.Second
-	// The server pings each agent this often; a channel whose pong does not
-	// come within pingTimeout is closed, so a lost agent shows offline in
-	// under a minute instead of after agentReadTimeout.
+	// Messages read but not handled yet, per channel: the read loop goes on
+	// (and so answers and receives pings) while a message is being stored. Past
+	// either limit it waits, as TCP then makes the agent wait.
+	agentQueue      = 64
+	agentQueueBytes = proto.MaxMessageSize
+	// A message that takes longer to handle than slowMessage is logged; after
+	// messageTimeout it is given up (a hanging database must not hold the
+	// channel for ever).
+	slowMessage    = 5 * time.Second
+	messageTimeout = 2 * time.Minute
+)
+
+// The server pings each agent this often; a channel whose pong does not
+// come within pingTimeout is closed, so a lost agent shows offline in under
+// a minute instead of after agentReadTimeout (variables for tests).
+var (
 	pingEvery   = 30 * time.Second
 	pingTimeout = 15 * time.Second
 )
 
 // keepAlive pings ws until ctx ends and closes it when a pong is missing
 // (then it calls onMiss first, if given). The pongs are read by the
-// connection's read loop.
-func keepAlive(ctx context.Context, ws *websocket.Conn, onMiss ...func()) {
+// connection's read loop. A late pong is no loss while data of a large
+// message still arrives (moved, may be nil): on a slow line the pong comes
+// after it.
+func keepAlive(ctx context.Context, ws *websocket.Conn, moved *wsmsg.Progress, onMiss ...func()) {
 	t := time.NewTicker(pingEvery)
 	defer t.Stop()
 	for {
@@ -50,6 +66,9 @@ func keepAlive(ctx context.Context, ws *websocket.Conn, onMiss ...func()) {
 		err := ws.Ping(pctx)
 		cancel()
 		if err != nil && ctx.Err() == nil {
+			if moved.Within(pingTimeout) {
+				continue
+			}
 			for _, f := range onMiss {
 				f()
 			}
@@ -181,13 +200,14 @@ type agentConn struct {
 	hello  chan struct{}
 	resume map[string]bool
 
-	// Read loop only (no lock): the message budget, what the message being
+	// Handling goroutine only (no lock): the message budget, what the message being
 	// handled cost, and the last metrics sample.
 	tokens     float64
 	refilled   time.Time
 	charged    float64
 	helloed    bool // the agent's hello was handled
 	warned     time.Time
+	slowLogged time.Time
 	lastSample time.Time
 }
 
@@ -488,7 +508,7 @@ func send(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
 	}
 	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return ws.Write(wctx, websocket.MessageText, b)
+	return wsmsg.Write(wctx, ws, b, nil)
 }
 
 // requestInventory asks a connected agent for a fresh inventory.
@@ -589,56 +609,165 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}()
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
-	go keepAlive(ctx, ws, func() { pingMissed.Store(true) })
+	moved := new(wsmsg.Progress)
+	go keepAlive(ctx, ws, moved, func() { pingMissed.Store(true) })
+	q := newMsgQueue()
+	go func() {
+		for {
+			rctx, rcancel := context.WithTimeout(ctx, agentReadTimeout)
+			typ, data, err := wsmsg.Read(rctx, ws, moved)
+			rcancel()
+			if err != nil {
+				q.end(err)
+				return
+			}
+			if !q.put(ctx, readMsg{typ: typ, data: data, at: s.now()}) {
+				q.end(ctx.Err())
+				return
+			}
+		}
+	}()
 	for {
-		rctx, rcancel := context.WithTimeout(ctx, agentReadTimeout)
-		typ, data, err := ws.Read(rctx)
-		rcancel()
-		if err != nil {
-			reason := err.Error()
+		// What was read before the channel ended is still handled (an agent
+		// that restarts sends its last result and goes), unless the channel
+		// was cancelled: replaced by a newer one, or the device removed.
+		m, ok := q.next(ctx)
+		if !ok {
+			// The reason of a cancelled channel is the cancellation.
+			reason := "context canceled"
+			if ctx.Err() == nil {
+				reason = q.err.Error()
+			}
 			if pingMissed.Load() {
-				// The server closed the channel itself: nothing came back
-				// in time (often a network that drops large packets).
+				// The server closed the channel itself: nothing came back in
+				// time (a network that drops the packets, or a third party
+				// that ended the connection toward the agent only).
 				reason = "no answer to the server's ping within " + pingTimeout.String() + " (" + reason + ")"
 			}
 			s.log.Info("agent disconnected", "device", d.ID, "hostname", d.Hostname, "reason", reason)
 			return
 		}
-		// Charged by size before decoding: a large message costs work even
-		// when it is dropped (a result the server waits for is refunded).
-		now := s.now()
-		freeID := ""
-		if !c.admit(now, len(data)) {
-			// Only a text frame can be the awaited result.
-			if typ == websocket.MessageText {
-				freeID = c.awaitedID(data)
-			}
-			if freeID == "" {
-				c.dropped(s, d, now, "")
-				continue
-			}
-		}
-		if typ != websocket.MessageText {
-			continue
-		}
-		var env proto.Envelope
-		if err := json.Unmarshal(data, &env); err != nil {
-			_ = ws.Close(websocket.StatusUnsupportedData, "bad message")
+		if !s.handleRead(ctx, c, d, ip, m) {
 			return
 		}
-		// Let in only as an awaited result: the prefix was checked, but JSON
-		// takes the last of duplicate keys, so the decoded type must agree.
-		if freeID != "" && !isResultFor(env, freeID) {
-			_ = ws.Close(websocket.StatusPolicyViolation, "bad message")
-			return
+	}
+}
+
+// handleRead handles one message of an agent; false: the channel was closed
+// because of it.
+func (s *Server) handleRead(ctx context.Context, c *agentConn, d *store.Device, ip string, m readMsg) bool {
+	// Charged by size before decoding: a large message costs work even when
+	// it is dropped (a result the server waits for is refunded). The budget
+	// counts from when the message was read, not from when its turn came.
+	now, freeID := m.at, ""
+	if !c.admit(now, len(m.data)) {
+		// Only a text frame can be the awaited result.
+		if m.typ == websocket.MessageText {
+			freeID = c.awaitedID(m.data)
 		}
-		if extra := typeCost(env.Type); extra > 0 && !c.take(now, extra) {
-			c.dropped(s, d, now, env.Type)
-			continue
+		if freeID == "" {
+			c.dropped(s, d, now, "")
+			return true
 		}
-		if err := s.agentMessage(ctx, c, d, ip, env); err != nil {
-			s.log.Warn("agent message failed", "device", d.ID, "type", env.Type, "err", err)
+	}
+	if m.typ != websocket.MessageText {
+		return true
+	}
+	var env proto.Envelope
+	if err := json.Unmarshal(m.data, &env); err != nil {
+		_ = c.ws.Close(websocket.StatusUnsupportedData, "bad message")
+		return false
+	}
+	// Let in only as an awaited result: the prefix was checked, but JSON
+	// takes the last of duplicate keys, so the decoded type must agree.
+	if freeID != "" && !isResultFor(env, freeID) {
+		_ = c.ws.Close(websocket.StatusPolicyViolation, "bad message")
+		return false
+	}
+	if extra := typeCost(env.Type); extra > 0 && !c.take(now, extra) {
+		c.dropped(s, d, now, env.Type)
+		return true
+	}
+	start := time.Now()
+	mctx, cancel := context.WithTimeout(ctx, messageTimeout)
+	err := s.agentMessage(mctx, c, d, ip, env)
+	cancel()
+	if err != nil {
+		s.log.Warn("agent message failed", "device", d.ID, "type", env.Type, "err", err)
+	}
+	// A slow database or disk: named here, so it does not stay hidden.
+	if took := time.Since(start); took > slowMessage && time.Since(c.slowLogged) > time.Minute {
+		c.slowLogged = time.Now()
+		s.log.Warn("storing an agent message was slow", "device", d.ID, "hostname", d.Hostname, "type", env.Type, "bytes", len(m.data), "took", took.Round(100*time.Millisecond).String())
+	}
+	return true
+}
+
+// readMsg is a message read from an agent, not handled yet.
+type readMsg struct {
+	typ  websocket.MessageType
+	data []byte
+	at   time.Time
+}
+
+// msgQueue holds the messages between the goroutine that reads the channel
+// and the one that handles them, in order, limited in number and size.
+type msgQueue struct {
+	ch chan readMsg
+	// bytes is the size of the messages waiting; freed tells the reader
+	// that it became less.
+	bytes atomic.Int64
+	freed chan struct{}
+	err   error // why reading ended; set before ch is closed
+}
+
+func newMsgQueue() *msgQueue {
+	return &msgQueue{ch: make(chan readMsg, agentQueue), freed: make(chan struct{}, 1)}
+}
+
+// put adds a message, and waits while the queue is full: the next message
+// is read only when there is room (false: ctx ended).
+func (q *msgQueue) put(ctx context.Context, m readMsg) bool {
+	q.bytes.Add(int64(len(m.data)))
+	select {
+	case q.ch <- m:
+	case <-ctx.Done():
+		return false
+	}
+	for q.bytes.Load() > agentQueueBytes {
+		select {
+		case <-q.freed:
+		case <-ctx.Done():
+			return false
 		}
+	}
+	return true
+}
+
+// end tells the handling side that nothing more comes.
+func (q *msgQueue) end(err error) {
+	q.err = err
+	close(q.ch)
+}
+
+// next is the oldest waiting message (false: none is left and reading
+// ended, or ctx ended).
+func (q *msgQueue) next(ctx context.Context) (readMsg, bool) {
+	if ctx.Err() != nil {
+		return readMsg{}, false
+	}
+	select {
+	case m, ok := <-q.ch:
+		if ok {
+			q.bytes.Add(-int64(len(m.data)))
+			select {
+			case q.freed <- struct{}{}:
+			default:
+			}
+		}
+		return m, ok
+	case <-ctx.Done():
+		return readMsg{}, false
 	}
 }
 

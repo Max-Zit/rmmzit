@@ -28,6 +28,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/wsmsg"
 )
 
 // pinnedTLS trusts exactly the server certificate with the fingerprint
@@ -280,6 +281,14 @@ func (a *Agent) waitRetry(ctx context.Context, wait time.Duration, err error) bo
 
 var errUnknownAgent = errors.New("unknown agent")
 
+// pingWait is how long the server has to answer a ping.
+const pingWait = 20 * time.Second
+
+// sent notes when a part of a large message went out: while that goes on, a
+// late answer to a ping does not mean the server is gone (one connection at
+// a time, so one for the process).
+var sent = new(wsmsg.Progress)
+
 func sendMsg(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -288,7 +297,7 @@ func sendMsg(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
 	b, _ := json.Marshal(proto.Envelope{Type: typ, Data: raw})
 	wctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	return ws.Write(wctx, websocket.MessageText, b)
+	return wsmsg.Write(wctx, ws, b, sent)
 }
 
 // session is one connection: hello, then heartbeats and inventory.
@@ -343,10 +352,11 @@ func (a *Agent) session(ctx context.Context) error {
 	a.out.Store(out)
 	defer a.out.CompareAndSwap(out, nil)
 	msgs := make(chan proto.Envelope, 8)
+	received := new(wsmsg.Progress)
 	readErr := make(chan error, 1)
 	go func() {
 		for {
-			typ, data, err := ws.Read(sctx)
+			typ, data, err := wsmsg.Read(sctx, ws, received)
 			if err != nil {
 				readErr <- err
 				return
@@ -376,10 +386,13 @@ func (a *Agent) session(ctx context.Context) error {
 				return
 			case <-t.C:
 			}
-			pctx, pcancel := context.WithTimeout(sctx, 20*time.Second)
+			pctx, pcancel := context.WithTimeout(sctx, pingWait)
 			err := ws.Ping(pctx)
 			pcancel()
 			if err != nil && sctx.Err() == nil {
+				if sent.Within(pingWait) || received.Within(pingWait) {
+					continue // a large message is on its way on a slow line
+				}
 				a.Log.Warn("the server does not answer pings; reconnecting", "err", err)
 				_ = ws.CloseNow()
 				return

@@ -32,13 +32,16 @@ type Device struct {
 	LastUser     string
 	BootTime     *time.Time
 	RemoteIP     string
-	EnrolledAt   time.Time
-	LastSeenAt   *time.Time
-	Connected    bool
-	InventoryAt  *time.Time
-	Inventory    *proto.Inventory
-	LockedAt     *time.Time // locked (padlock): no removing, moving, renaming or device policy change
-	LockedBy     string
+	// RemoteIPSince: since when the device connects from RemoteIP (nil: not
+	// recorded yet).
+	RemoteIPSince *time.Time
+	EnrolledAt    time.Time
+	LastSeenAt    *time.Time
+	Connected     bool
+	InventoryAt   *time.Time
+	Inventory     *proto.Inventory
+	LockedAt      *time.Time // locked (padlock): no removing, moving, renaming or device policy change
+	LockedBy      string
 	// Isolated: the agent blocks all network traffic but its channel to the
 	// server, since IsolatedAt.
 	Isolated   bool
@@ -104,8 +107,8 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 		return nil, err // a database error is no wrong token
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO devices(site_id, agent_id, hostname, name, os, key_id, public_key, token_id, agent_version, remote_ip, enrolled_at)
-		VALUES($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+	err = tx.QueryRow(ctx, `INSERT INTO devices(site_id, agent_id, hostname, name, os, key_id, public_key, token_id, agent_version, remote_ip, enrolled_at, remote_ip_since)
+		VALUES($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING id`,
 		siteID, cleanHostname(hostname), CleanDeviceName(name), clip(osName, 200), proto.KeyID(pub), pub, tokenID, clip(agentVersion, 40), ip, s.now()).Scan(&id)
 	if isUnique(err) {
 		return nil, ErrConflict
@@ -123,7 +126,7 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 const DeviceLabel = `COALESCE(NULLIF(d.name, ''), d.hostname)`
 
 const deviceCols = `d.id, d.site_id, x.name, x.customer_id, c.name, d.agent_id::text, ` + DeviceLabel + `, d.name, d.hostname, d.os, d.os_version, d.os_build,
-	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
+	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.remote_ip_since, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
 	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at`
 
 const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
@@ -131,7 +134,7 @@ const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customer
 func scanDevice(row interface{ Scan(...any) error }, extra ...any) (*Device, error) {
 	d := &Device{}
 	dst := []any{&d.ID, &d.SiteID, &d.Site, &d.CustomerID, &d.Customer, &d.AgentID, &d.Hostname, &d.Name, &d.RealHostname, &d.OS, &d.OSVersion, &d.OSBuild,
-		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
+		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.RemoteIPSince, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
 		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt}
 	return d, row.Scan(append(dst, extra...)...)
 }
@@ -224,7 +227,8 @@ func (s *Store) AgentSeen(ctx context.Context, id int64, h *proto.Hello, ip stri
 		_, err := s.db.Exec(ctx, `UPDATE devices SET last_seen_at=$2, connected=true WHERE id=$1`, id, s.now())
 		return err
 	}
-	_, err := s.db.Exec(ctx, `WITH d AS (UPDATE devices SET last_seen_at=$2, connected=true, remote_ip=$3, hostname=CASE WHEN $4<>'' THEN $4 ELSE hostname END,
+	_, err := s.db.Exec(ctx, `WITH d AS (UPDATE devices SET last_seen_at=$2, connected=true, remote_ip=$3,
+		remote_ip_since=CASE WHEN remote_ip=$3 AND remote_ip_since IS NOT NULL THEN remote_ip_since ELSE $2 END, hostname=CASE WHEN $4<>'' THEN $4 ELSE hostname END,
 		os=CASE WHEN $5<>'' THEN $5 ELSE os END, os_version=$6, os_build=$7, agent_version=$8, last_user=$9, boot_time=COALESCE($10, boot_time) WHERE id=$1 RETURNING id)
 		`+noteUser("$9", "$2"),
 		id, s.now(), ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)

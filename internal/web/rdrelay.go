@@ -199,7 +199,7 @@ func (s *Server) handleRDSocket(w http.ResponseWriter, r *http.Request) {
 	// Pings keep both legs alive while the screen does not change and
 	// nothing is typed: NAT routers and firewalls drop idle connections
 	// after a few minutes.
-	go keepAlive(ctx, bws)
+	go keepAlive(ctx, bws, nil)
 	// The helper answers pings only once it serves the screen: while it waits
 	// for the user's consent it reads nothing, so its pings start with the
 	// first screen frame.
@@ -220,7 +220,7 @@ func (s *Server) handleRDSocket(w http.ResponseWriter, r *http.Request) {
 			}
 			bytesDown.Add(int64(len(data)))
 			if typ == websocket.MessageBinary {
-				agentPings.Do(func() { go keepAlive(ctx, aws) })
+				agentPings.Do(func() { go keepAlive(ctx, aws, nil) })
 			}
 			if typ == websocket.MessageText && (bytes.Contains(data, []byte(`"t":"error"`)) || bytes.Contains(data, []byte(`"t":"wait"`))) {
 				switch {

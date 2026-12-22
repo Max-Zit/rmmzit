@@ -244,7 +244,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -324,7 +324,7 @@ func (s *Server) APIHandler() http.Handler {
 	write("POST /api/v1/tasks/{id}/cancel", s.apiTaskCancel)
 	read("GET /api/v1/alerts", s.apiAlerts)
 	read("GET /api/v1/vulnerabilities", s.apiVulns)
-	write("GET /api/v1/software", s.apiSoftware)
+	read("GET /api/v1/software", s.apiSoftware)
 	writeIdem("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
 	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)
 	write("GET /api/v1/jobs/{id}", s.apiJob)
@@ -339,6 +339,14 @@ func (s *Server) APIHandler() http.Handler {
 
 // ---- JSON shapes
 
+// apiSeenFrom is the network address a device's agent connects from, as the
+// server sees it (behind NAT: the address of the router).
+type apiSeenFrom struct {
+	Address string     `json:"address"`
+	FirstAt *time.Time `json:"first_at,omitempty"` // since when, without a change in between
+	LastAt  *time.Time `json:"last_at,omitempty"`
+}
+
 type apiDeviceJSON struct {
 	ID           int64             `json:"id"`
 	Name         string            `json:"name"`     // as the console shows it: the display name, or the hostname
@@ -352,6 +360,7 @@ type apiDeviceJSON struct {
 	AgentVersion string            `json:"agent_version,omitempty"`
 	Online       bool              `json:"online"`
 	LastSeen     *time.Time        `json:"last_seen,omitempty"`
+	SeenFrom     *apiSeenFrom      `json:"seen_from,omitempty"`
 	Locked       bool              `json:"locked"`
 	LockedBy     string            `json:"locked_by,omitempty"`
 	LockedAt     *time.Time        `json:"locked_at,omitempty"`
@@ -366,6 +375,12 @@ func (s *Server) deviceJSON(d *store.Device) apiDeviceJSON {
 	j := apiDeviceJSON{ID: d.ID, Name: d.Hostname, Hostname: d.RealHostname, CustomerID: d.CustomerID, Customer: d.Customer, SiteID: d.SiteID, Site: d.Site,
 		OS: d.OS, OSVersion: d.OSVersion, AgentVersion: d.AgentVersion, Online: s.Connected(d.ID), LastSeen: d.LastSeenAt,
 		Locked: d.Locked(), LockedBy: d.LockedBy, LockedAt: d.LockedAt, Isolated: d.Isolated, IsolatedAt: d.IsolatedAt, BootTime: d.BootTime}
+	if d.RemoteIP != "" {
+		j.SeenFrom = &apiSeenFrom{Address: d.RemoteIP, FirstAt: d.RemoteIPSince, LastAt: d.LastSeenAt}
+		if d.LastSeenAt == nil { // enrolled, not connected yet
+			j.SeenFrom.LastAt = &d.EnrolledAt
+		}
+	}
 	if j.Online && d.BootTime != nil && !d.BootTime.IsZero() {
 		j.Uptime = max(0, int64(s.now().Sub(*d.BootTime)/time.Second))
 	}
