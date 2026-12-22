@@ -203,3 +203,34 @@ func TestIdleLimit(t *testing.T) {
 		t.Fatalf("a cancelled write: %v", err)
 	}
 }
+
+// InMessage: only between the first large part and the end of a message.
+func TestInMessage(t *testing.T) {
+	c, s := pair(t, 100<<10, websocket.CompressionDisabled)
+	var p Progress
+	if err := Write(context.Background(), c, noise(100), nil, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Read(context.Background(), s, &p, time.Minute); err != nil || p.InMessage(time.Minute) {
+		t.Fatalf("after a small message: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- Write(context.Background(), c, noise(200<<10), nil, time.Minute) }()
+	seen := make(chan bool, 1)
+	go func() {
+		for range 200 {
+			if p.InMessage(time.Minute) {
+				seen <- true
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		seen <- false
+	}()
+	if _, _, err := Read(context.Background(), s, &p, time.Minute); err != nil || p.InMessage(time.Minute) {
+		t.Fatalf("after a large message: %v", err)
+	}
+	if err := <-done; err != nil || !<-seen {
+		t.Fatalf("the middle of a large message was not seen: %v", err)
+	}
+}

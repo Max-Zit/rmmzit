@@ -40,7 +40,8 @@ const (
 	messageTimeout = 2 * time.Minute
 	// A message to an agent is given up when nothing moves for sendIdle, or
 	// after sendMax. For lateAfterSend after a part of a large one went out,
-	// a pong may be late: it comes after what the network still holds.
+	// a pong may be late: it comes after what the network still holds. As
+	// long may a gap be in a large message that arrives.
 	sendIdle      = 30 * time.Second
 	sendMax       = 5 * time.Minute
 	lateAfterSend = time.Minute
@@ -702,7 +703,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
 	moved := new(wsmsg.Progress)
-	alive := func() bool { return moved.Within(pingTimeout) || c.sent.Within(lateAfterSend) || q.full.Load() }
+	alive := func() bool { return moved.Within(pingTimeout) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load() }
 	go keepAlive(ctx, ws, alive, func() { pingMissed.Store(true) })
 	go func() {
 		for {

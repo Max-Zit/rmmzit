@@ -400,7 +400,7 @@ func (a *Agent) session(ctx context.Context) error {
 			}
 			// A large message is on its way: the connection is in use, and an
 			// answer would wait behind it.
-			busy := func() bool { return sent.Within(lateAfterSend) || received.Within(pingWait) }
+			busy := func() bool { return sent.Within(lateAfterSend) || received.Within(pingWait) || received.InMessage(lateAfterSend) }
 			if busy() {
 				continue
 			}

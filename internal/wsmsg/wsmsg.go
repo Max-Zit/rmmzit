@@ -26,7 +26,11 @@ const chunk = 32 << 10
 
 // Progress is the time data of a message last moved on a connection. The
 // zero value is ready to use; a nil Progress notes nothing.
-type Progress struct{ at atomic.Int64 }
+type Progress struct {
+	at atomic.Int64
+	// middle: a large message has arrived in part.
+	middle atomic.Bool
+}
 
 // Note records that data moved now.
 func (p *Progress) Note() {
@@ -42,6 +46,13 @@ func (p *Progress) Within(d time.Duration) bool {
 	}
 	at := p.at.Load()
 	return at != 0 && time.Since(time.Unix(0, at)) < d
+}
+
+// InMessage reports whether a large message has arrived in part and its
+// data still moved in the last d. Its sender may not be able to answer a
+// ping before the end, however long the gaps are on a bad line.
+func (p *Progress) InMessage(d time.Duration) bool {
+	return p != nil && p.middle.Load() && p.Within(d)
 }
 
 // watch cancels when nothing moved for idle: neither since the start nor,
@@ -128,7 +139,10 @@ func read(ctx context.Context, ws *websocket.Conn, p *Progress) (websocket.Messa
 		return 0, nil, err
 	}
 	var buf bytes.Buffer
-	_, err = io.Copy(&buf, noting{r, p})
+	_, err = io.Copy(&buf, &noting{r: r, p: p})
+	if p != nil {
+		p.middle.Store(false)
+	}
 	return typ, buf.Bytes(), err
 }
 
@@ -136,12 +150,16 @@ func read(ctx context.Context, ws *websocket.Conn, p *Progress) (websocket.Messa
 type noting struct {
 	r io.Reader
 	p *Progress
+	n int
 }
 
-func (n noting) Read(b []byte) (int, error) {
+func (n *noting) Read(b []byte) (int, error) {
 	k, err := n.r.Read(b)
 	if k > 0 {
 		n.p.Note()
+		if n.n += k; n.n >= chunk && n.p != nil {
+			n.p.middle.Store(true)
+		}
 	}
 	return k, err
 }
