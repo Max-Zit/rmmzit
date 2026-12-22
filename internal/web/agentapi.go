@@ -703,7 +703,9 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
 	moved := new(wsmsg.Progress)
-	alive := func() bool { return moved.Within(pingTimeout) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load() }
+	alive := func() bool {
+		return moved.Within(pingTimeout) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load()
+	}
 	go keepAlive(ctx, ws, alive, func() { pingMissed.Store(true) })
 	go func() {
 		for {
