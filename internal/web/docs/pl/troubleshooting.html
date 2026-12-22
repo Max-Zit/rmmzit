@@ -23,6 +23,7 @@
   <li>Czy publiczny adres agentów jest poprawny? Kody utworzone, gdy konsola była otwarta na localhost, kierują agenta do złego serwera; ustaw adres i utwórz nowy kod.</li>
   <li>Czy kod jest nadal ważny i niewykorzystany?</li>
   <li>Dzienniki agenta: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> i <code>journalctl -u rmmzit-agent</code>; dla połączonego urządzenia otwórz je w konsoli w <b>Pliki</b>. W Windows ikona obok zegara pokazuje stan połączenia.</li>
+  <li><b>Komputer ciągle przechodzi w tryb offline i wraca</b>, a w dziennikach jest <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> lub <i>no answer to the server's ping</i> — sprawdź, czy inne urządzenie nie ma tego samego adresu IP co serwer: wyłącz serwer na chwilę i wyślij ping na jego adres; nic nie powinno odpowiedzieć. To samo dotyczy adresu samego komputera. <i>storing an agent message was slow</i> w dzienniku serwera oznacza wolny dysk lub bazę danych na serwerze.</li>
 </ul>
 
 <h2 id="rd">Pulpit zdalny nic nie pokazuje</h2>

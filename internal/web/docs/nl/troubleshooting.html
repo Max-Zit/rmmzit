@@ -23,6 +23,7 @@
   <li>Klopt het openbare agentadres? Codes die zijn gemaakt terwijl de console via localhost open stond, sturen de agent naar de verkeerde server; stel het adres in en maak een nieuwe code.</li>
   <li>Is de code nog geldig en niet opgebruikt?</li>
   <li>Agentlogboeken: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> en <code>journalctl -u rmmzit-agent</code>; open ze voor een verbonden apparaat in de console onder <b>Bestanden</b>. Op Windows toont het pictogram naast de klok de verbindingsstatus.</li>
+  <li><b>Een computer gaat steeds offline en komt terug</b>, en in de logboeken staat <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> of <i>no answer to the server's ping</i> — controleer of een ander apparaat hetzelfde IP-adres heeft als de server: sluit de server even af en ping zijn adres; niets mag antwoorden. Hetzelfde geldt voor het adres van de computer zelf. <i>storing an agent message was slow</i> in het serverlogboek wijst op een trage schijf of database op de server.</li>
 </ul>
 
 <h2 id="rd">Extern bureaublad toont niets</h2>

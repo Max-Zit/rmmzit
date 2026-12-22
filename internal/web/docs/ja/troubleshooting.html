@@ -23,6 +23,7 @@
   <li>エージェント用の公開アドレスは正しいですか? コンソールを localhost で開いていたときに作成したコードは、エージェントを誤ったサーバーに向けます。アドレスを設定して新しいコードを作成してください。</li>
   <li>コードはまだ有効で、使い切っていませんか?</li>
   <li>エージェントのログ: Windows は <code>C:\ProgramData\RMMZit Agent\agent.log</code>、Linux は <code>/var/lib/rmmzit-agent/agent.log</code> と <code>journalctl -u rmmzit-agent</code>。接続中のデバイスなら、コンソールの<b>ファイル</b>から開けます。Windows では時計の横のアイコンが接続状態を示します。</li>
+  <li><b>コンピューターがオフラインになっては戻ることを繰り返し</b>、ログに <i>connection reset by peer</i>、<i>forcibly closed by the remote host</i>、または <i>no answer to the server's ping</i> と記録される場合は、別の機器がサーバーと同じ IP アドレスを使っていないか確認してください。サーバーを少しの間停止し、そのアドレスに ping を送ります。何も応答してはいけません。コンピューター自身のアドレスについても同様です。サーバーのログの <i>storing an agent message was slow</i> は、サーバーのディスクまたはデータベースが遅いことを示します。</li>
 </ul>
 
 <h2 id="rd">リモートデスクトップに何も表示されない</h2>

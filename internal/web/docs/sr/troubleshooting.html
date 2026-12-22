@@ -23,6 +23,7 @@
   <li>Da li je javna adresa za agente dobra? Kodovi napravljeni dok je konzola bila otvorena na localhost-u šalju agenta na pogrešan server; podesite adresu i napravite nov kod.</li>
   <li>Da li kod još važi i nije potrošen?</li>
   <li>Dnevnici agenta: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> i <code>journalctl -u rmmzit-agent</code>; za povezan uređaj otvorite ih iz konzole u <b>Fajlovi</b>. Na Windowsu ikonica pored sata pokazuje stanje veze.</li>
+  <li><b>Računar stalno odlazi sa mreže i vraća se</b>, a u dnevnicima piše <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> ili <i>no answer to the server's ping</i> — proverite da li neki drugi uređaj ima istu IP adresu kao server: nakratko ugasite server i pingujte njegovu adresu; niko ne sme da odgovori. Isto važi i za adresu samog računara. <i>storing an agent message was slow</i> u dnevniku servera znači da su disk ili baza na serveru spori.</li>
 </ul>
 
 <h2 id="rd">Udaljena radna površina ne pokazuje ništa</h2>

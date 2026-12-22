@@ -23,6 +23,7 @@
   <li>O endereço público dos agentes está correto? Os códigos criados com a consola aberta em localhost enviam o agente para o servidor errado; defina o endereço e crie um novo código.</li>
   <li>O código ainda é válido e não se esgotou?</li>
   <li>Registos do agente: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> e <code>journalctl -u rmmzit-agent</code>; para um dispositivo ligado, abra-os a partir da consola em <b>Ficheiros</b>. No Windows, o ícone junto ao relógio mostra o estado da ligação.</li>
+  <li><b>Um computador fica sempre a passar a offline e a voltar</b>, e nos registos aparece <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> ou <i>no answer to the server's ping</i> — verifique se outro dispositivo tem o mesmo endereço IP que o servidor: desligue o servidor por um momento e faça ping ao endereço dele; nada deve responder. O mesmo se aplica ao endereço do próprio computador. <i>storing an agent message was slow</i> no registo do servidor indica um disco ou uma base de dados lentos no servidor.</li>
 </ul>
 
 <h2 id="rd">O ambiente de trabalho remoto não mostra nada</h2>

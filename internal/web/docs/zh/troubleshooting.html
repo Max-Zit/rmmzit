@@ -23,6 +23,7 @@
   <li>代理公网地址是否正确？在通过 localhost 打开控制台时创建的注册码会把代理指向错误的服务器；请设置地址并创建新的注册码。</li>
   <li>注册码是否仍然有效且未用完？</li>
   <li>代理日志：Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>，Linux <code>/var/lib/rmmzit-agent/agent.log</code> 和 <code>journalctl -u rmmzit-agent</code>；对于已连接的设备，可在控制台的<b>文件</b>中打开。在 Windows 上，时钟旁的图标显示连接状态。</li>
+  <li><b>计算机不断离线又恢复</b>，且日志中出现 <i>connection reset by peer</i>、<i>forcibly closed by the remote host</i> 或 <i>no answer to the server's ping</i>：请检查是否有其他设备使用了与服务器相同的 IP 地址。将服务器短暂关机，然后 ping 它的地址；不应有任何响应。计算机自身的地址也应同样检查。服务器日志中的 <i>storing an agent message was slow</i> 表示服务器的磁盘或数据库较慢。</li>
 </ul>
 
 <h2 id="rd">远程桌面什么都不显示</h2>

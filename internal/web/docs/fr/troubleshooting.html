@@ -23,6 +23,7 @@
   <li>L'adresse publique des agents est-elle correcte ? Les codes créés alors que la console était ouverte sur localhost envoient l'agent vers le mauvais serveur ; définissez l'adresse et créez un nouveau code.</li>
   <li>Le code est-il encore valable et non épuisé ?</li>
   <li>Journaux de l'agent : Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> et <code>journalctl -u rmmzit-agent</code> ; pour un appareil connecté, ouvrez-les depuis la console dans <b>Fichiers</b>. Sous Windows, l'icône près de l'horloge montre l'état de la connexion.</li>
+  <li><b>Un ordinateur passe sans cesse hors ligne puis revient</b>, et les journaux indiquent <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> ou <i>no answer to the server's ping</i> : vérifiez si un autre appareil a la même adresse IP que le serveur. Arrêtez le serveur un instant et envoyez un ping à son adresse ; rien ne doit répondre. Il en va de même pour l'adresse de l'ordinateur lui-même. <i>storing an agent message was slow</i> dans le journal du serveur signale un disque ou une base de données lents sur le serveur.</li>
 </ul>
 
 <h2 id="rd">Le bureau à distance n'affiche rien</h2>

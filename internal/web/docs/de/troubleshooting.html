@@ -23,6 +23,7 @@
   <li>Stimmt die öffentliche Agent-Adresse? Codes, die bei über localhost geöffneter Konsole erstellt wurden, schicken den Agent zum falschen Server; setzen Sie die Adresse und erstellen Sie einen neuen Code.</li>
   <li>Ist der Code noch gültig und nicht aufgebraucht?</li>
   <li>Agent-Protokolle: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> und <code>journalctl -u rmmzit-agent</code>; bei einem verbundenen Gerät öffnen Sie sie in der Konsole unter <b>Dateien</b>. Unter Windows zeigt das Symbol neben der Uhr den Verbindungsstatus.</li>
+  <li><b>Ein Computer geht ständig offline und kommt wieder</b>, und in den Protokollen steht <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> oder <i>no answer to the server's ping</i> — prüfen Sie, ob ein anderes Gerät dieselbe IP-Adresse wie der Server hat: Fahren Sie den Server kurz herunter und pingen Sie seine Adresse an; nichts darf antworten. Dasselbe gilt für die Adresse des Computers selbst. <i>storing an agent message was slow</i> im Serverprotokoll bedeutet, dass Festplatte oder Datenbank des Servers langsam ist.</li>
 </ul>
 
 <h2 id="rd">Die Fernsteuerung zeigt nichts</h2>

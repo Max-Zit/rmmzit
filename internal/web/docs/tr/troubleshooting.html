@@ -23,6 +23,7 @@
   <li>Genel ajan adresi doğru mu? Konsol localhost üzerinden açıkken oluşturulan kodlar ajanı yanlış sunucuya gönderir; adresi ayarlayın ve yeni bir kod oluşturun.</li>
   <li>Kod hâlâ geçerli ve tükenmemiş mi?</li>
   <li>Ajan günlükleri: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> ve <code>journalctl -u rmmzit-agent</code>; bağlı bir cihaz için bunları konsolda <b>Dosyalar</b> altından açın. Windows'ta saatin yanındaki simge bağlantı durumunu gösterir.</li>
+  <li><b>Bir bilgisayar sürekli çevrimdışı olup geri geliyorsa</b> ve günlüklerde <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> veya <i>no answer to the server's ping</i> yazıyorsa, başka bir cihazın sunucuyla aynı IP adresini kullanıp kullanmadığını denetleyin: sunucuyu kısa süreliğine kapatın ve adresine ping atın; hiçbir şey yanıt vermemelidir. Aynısı bilgisayarın kendi adresi için de geçerlidir. Sunucu günlüğündeki <i>storing an agent message was slow</i>, sunucudaki diskin veya veritabanının yavaş olduğunu gösterir.</li>
 </ul>
 
 <h2 id="rd">Uzak masaüstü hiçbir şey göstermiyor</h2>

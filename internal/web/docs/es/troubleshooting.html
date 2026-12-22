@@ -23,6 +23,7 @@
   <li>¿Es correcta la dirección pública de agentes? Los códigos creados con la consola abierta en localhost envían el agente al servidor equivocado; defina la dirección y cree un código nuevo.</li>
   <li>¿Sigue siendo válido el código y no se ha agotado?</li>
   <li>Registros del agente: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> y <code>journalctl -u rmmzit-agent</code>; con el dispositivo conectado, ábralos desde la consola en <b>Archivos</b>. En Windows, el icono junto al reloj muestra el estado de la conexión.</li>
+  <li><b>Un equipo se desconecta y vuelve una y otra vez</b>, y en los registros aparece <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> o <i>no answer to the server's ping</i>: compruebe si otro dispositivo tiene la misma dirección IP que el servidor: apague el servidor un momento y haga ping a su dirección; nada debe responder. Lo mismo vale para la dirección del propio equipo. <i>storing an agent message was slow</i> en el registro del servidor indica un disco o una base de datos lentos en el servidor.</li>
 </ul>
 
 <h2 id="rd">El escritorio remoto no muestra nada</h2>

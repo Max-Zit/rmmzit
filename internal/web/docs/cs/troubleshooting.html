@@ -23,6 +23,7 @@
   <li>Je veřejná adresa pro agenty správná? Kódy vytvořené při konzoli otevřené přes localhost posílají agenta na špatný server; nastavte adresu a vytvořte nový kód.</li>
   <li>Je kód stále platný a nevyčerpaný?</li>
   <li>Protokoly agenta: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> a <code>journalctl -u rmmzit-agent</code>; u připojeného zařízení je otevřete z konzole v <b>Soubory</b>. Ve Windows ikona vedle hodin ukazuje stav spojení.</li>
+  <li><b>Počítač se stále odpojuje a vrací</b> a v protokolech je <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> nebo <i>no answer to the server's ping</i> — ověřte, zda nemá jiné zařízení stejnou IP adresu jako server: server na chvíli vypněte a odešlete ping na jeho adresu; nic nesmí odpovědět. Totéž platí pro adresu samotného počítače. <i>storing an agent message was slow</i> v protokolu serveru znamená pomalý disk nebo databázi na serveru.</li>
 </ul>
 
 <h2 id="rd">Vzdálená plocha nic neukazuje</h2>

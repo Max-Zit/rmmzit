@@ -23,6 +23,7 @@
   <li>Is the public agent address right? Codes created while the console was opened on localhost point the agent at the wrong server; set the address and create a new code.</li>
   <li>Is the code still valid and not used up?</li>
   <li>Agent logs: Windows <code>C:\ProgramData\RMMZit Agent\agent.log</code>, Linux <code>/var/lib/rmmzit-agent/agent.log</code> and <code>journalctl -u rmmzit-agent</code>; for a connected device, open them from the console under <b>Files</b>. On Windows, the icon next to the clock shows the connection state.</li>
+  <li><b>A computer keeps going offline and coming back</b>, and the logs say <i>connection reset by peer</i>, <i>forcibly closed by the remote host</i> or <i>no answer to the server's ping</i> — check whether another device has the same IP address as the server: shut the server down for a moment and ping its address; nothing may answer. The same goes for the computer's own address. <i>storing an agent message was slow</i> in the server log means a slow disk or database on the server.</li>
 </ul>
 
 <h2 id="rd">Remote desktop shows nothing</h2>
