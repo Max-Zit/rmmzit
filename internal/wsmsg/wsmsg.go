@@ -12,6 +12,7 @@ package wsmsg
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"sync/atomic"
 	"time"
@@ -43,11 +44,53 @@ func (p *Progress) Within(d time.Duration) bool {
 	return at != 0 && time.Since(time.Unix(0, at)) < d
 }
 
-// Write sends b as one text message; p notes only the parts of a large one
+// watch cancels when nothing moved for idle: neither since the start nor,
+// by p, on the connection. A time limit for a whole message would cut a
+// large one that arrives steadily on a slow line.
+func watch(ctx context.Context, p *Progress, idle time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	start := time.Now()
+	go func() {
+		t := time.NewTicker(max(idle/10, time.Millisecond))
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if time.Since(start) >= idle && !p.Within(idle) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return ctx, cancel
+}
+
+// errIdle: nothing moved for the time limit.
+var errIdle = errors.New("no data moved on the connection within the time limit")
+
+// idleErr names the time limit as the reason when watch ended wctx.
+func idleErr(ctx, wctx context.Context, err error) error {
+	if err != nil && ctx.Err() == nil && wctx.Err() != nil {
+		return errIdle
+	}
+	return err
+}
+
+// Write sends b as one text message, unless nothing moves for idle (then
+// the connection is closed); p notes only the parts of a large message
 // (a small one says nothing: it also fits into the buffers of a connection
 // that is dead). On an error the connection is closed
 // (part of the message may be out already).
-func Write(ctx context.Context, ws *websocket.Conn, b []byte, p *Progress) error {
+func Write(ctx context.Context, ws *websocket.Conn, b []byte, p *Progress, idle time.Duration) error {
+	wctx, cancel := watch(ctx, p, idle)
+	defer cancel()
+	return idleErr(ctx, wctx, write(wctx, ws, b, p))
+}
+
+func write(ctx context.Context, ws *websocket.Conn, b []byte, p *Progress) error {
 	if len(b) <= chunk {
 		return ws.Write(ctx, websocket.MessageText, b)
 	}
@@ -71,8 +114,15 @@ func Write(ctx context.Context, ws *websocket.Conn, b []byte, p *Progress) error
 	return nil
 }
 
-// Read reads the next message.
-func Read(ctx context.Context, ws *websocket.Conn, p *Progress) (websocket.MessageType, []byte, error) {
+// Read reads the next message, unless nothing arrives for idle.
+func Read(ctx context.Context, ws *websocket.Conn, p *Progress, idle time.Duration) (websocket.MessageType, []byte, error) {
+	rctx, cancel := watch(ctx, p, idle)
+	defer cancel()
+	typ, b, err := read(rctx, ws, p)
+	return typ, b, idleErr(ctx, rctx, err)
+}
+
+func read(ctx context.Context, ws *websocket.Conn, p *Progress) (websocket.MessageType, []byte, error) {
 	typ, r, err := ws.Reader(ctx)
 	if err != nil {
 		return 0, nil, err

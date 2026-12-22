@@ -218,32 +218,42 @@ func (s *Store) Devices(ctx context.Context, u *User, f DeviceFilter) ([]*Device
 
 // AgentSeen records a hello or heartbeat; connected marks the channel state.
 func (s *Store) AgentSeen(ctx context.Context, id int64, h *proto.Hello, ip string) error {
+	return s.AgentSeenAt(ctx, id, h, ip, s.now())
+}
+
+// AgentSeenAt is AgentSeen with the time the message arrived.
+func (s *Store) AgentSeenAt(ctx context.Context, id int64, h *proto.Hello, ip string, at time.Time) error {
 	var boot *time.Time
 	if h != nil && !h.BootTime.IsZero() {
 		b := h.BootTime
 		boot = &b
 	}
 	if h == nil {
-		_, err := s.db.Exec(ctx, `UPDATE devices SET last_seen_at=$2, connected=true WHERE id=$1`, id, s.now())
+		_, err := s.db.Exec(ctx, `UPDATE devices SET last_seen_at=$2, connected=true WHERE id=$1`, id, at)
 		return err
 	}
 	_, err := s.db.Exec(ctx, `WITH d AS (UPDATE devices SET last_seen_at=$2, connected=true, remote_ip=$3,
 		remote_ip_since=CASE WHEN remote_ip=$3 AND remote_ip_since IS NOT NULL THEN remote_ip_since ELSE $2 END, hostname=CASE WHEN $4<>'' THEN $4 ELSE hostname END,
 		os=CASE WHEN $5<>'' THEN $5 ELSE os END, os_version=$6, os_build=$7, agent_version=$8, last_user=$9, boot_time=COALESCE($10, boot_time) WHERE id=$1 RETURNING id)
 		`+noteUser("$9", "$2"),
-		id, s.now(), ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)
+		id, at, ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)
 	return err
 }
 
 // AgentHeartbeat records a heartbeat.
 func (s *Store) AgentHeartbeat(ctx context.Context, id int64, hb proto.Heartbeat) error {
+	return s.AgentHeartbeatAt(ctx, id, hb, s.now())
+}
+
+// AgentHeartbeatAt is AgentHeartbeat with the time the message arrived.
+func (s *Store) AgentHeartbeatAt(ctx context.Context, id int64, hb proto.Heartbeat, at time.Time) error {
 	var boot *time.Time
 	if !hb.BootTime.IsZero() {
 		boot = &hb.BootTime
 	}
 	_, err := s.db.Exec(ctx, `WITH d AS (UPDATE devices SET last_seen_at=$2, connected=true, last_user=$3, boot_time=COALESCE($4, boot_time) WHERE id=$1 RETURNING id)
 		`+noteUser("$3", "$2"),
-		id, s.now(), clip(hb.LoggedOnUser, 200), boot)
+		id, at, clip(hb.LoggedOnUser, 200), boot)
 	return err
 }
 

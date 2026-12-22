@@ -142,6 +142,14 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 	return u, &t, nil
 }
 
+// TokenExists reports whether the API token id is not deleted (it may have
+// expired: work queued before that still runs).
+func (s *Store) TokenExists(ctx context.Context, id int64) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens WHERE id=$1)`, id).Scan(&ok)
+	return ok, err
+}
+
 // RunAsUserTokenValid reports whether the token id may still run scripts
 // as the signed-in user: it exists, has not expired, has that option, and
 // its account is enabled with a technician or administrator role (the

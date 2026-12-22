@@ -93,7 +93,7 @@ func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title
 	if err != nil {
 		return nil, err
 	}
-	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime)}
+	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx)}
 	if err := s.store.AddTask(ctx, t); err != nil {
 		return nil, err
 	}
@@ -160,11 +160,38 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 	} else if !ok {
 		return taskOutcome{}, errCreatorGone
 	}
+	if ok, err := s.workTokenStill(ctx, t.TokenID); err != nil {
+		return taskOutcome{}, err
+	} else if !ok {
+		return taskOutcome{}, errTokenGone
+	}
 	return taskKinds[t.Kind](s, ctx, d, t)
 }
 
 // errCreatorGone ends queued work whose creator may no longer do it.
 var errCreatorGone = uiErr("Not run: the user who started it can no longer manage this device.")
+
+// errTokenGone ends queued work of an API token that was deleted since.
+var errTokenGone = uiErr("Not run: the API token that started it was deleted.")
+
+// apiTokenID is the API token of the request (nil: none, a console page).
+func apiTokenID(ctx context.Context) *int64 {
+	if t := apiTokenFrom(ctx); t != nil {
+		id := t.ID
+		return &id
+	}
+	return nil
+}
+
+// workTokenStill reports whether work queued by an API token may still run:
+// deleting a token (it leaked) also stops what it queued for devices that
+// were offline. An expired token's work still runs.
+func (s *Server) workTokenStill(ctx context.Context, id *int64) (bool, error) {
+	if id == nil {
+		return true, nil
+	}
+	return s.store.TokenExists(ctx, *id)
+}
 
 // creatorMayRun reports whether the user who queued work for device d may
 // still have it run: not when the account is gone, disabled or read-only,

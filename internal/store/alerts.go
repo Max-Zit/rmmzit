@@ -10,11 +10,15 @@ import (
 
 // SaveMetrics stores the metrics of a heartbeat and a history sample.
 func (s *Store) SaveMetrics(ctx context.Context, id int64, m *proto.Metrics) error {
+	return s.SaveMetricsAt(ctx, id, m, s.now())
+}
+
+// SaveMetricsAt is SaveMetrics with the time the sample arrived.
+func (s *Store) SaveMetricsAt(ctx context.Context, id int64, m *proto.Metrics, now time.Time) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	now := s.now()
 	mem := 0.0
 	if m.MemTotal > 0 {
 		mem = float64(m.MemUsed) / float64(m.MemTotal) * 100

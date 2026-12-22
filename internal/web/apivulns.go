@@ -42,6 +42,9 @@ func optStr(s string) *string {
 	return &s
 }
 
+// changedSinceMargin is how much before changed_since findings are listed.
+const changedSinceMargin = 5 * time.Minute
+
 // apiVulns answers GET /api/v1/vulnerabilities?device=&min_score=&changed_since=:
 // the findings on the devices the token may see, oldest change first.
 func (s *Server) apiVulns(r *http.Request, u *store.User) (int, any, error) {
@@ -73,7 +76,9 @@ func (s *Server) apiVulns(r *http.Request, u *store.User) (int, any, error) {
 		if err != nil {
 			return 0, nil, apiErr(http.StatusBadRequest, "changed_since must be an RFC 3339 time, for example 2026-01-31T12:00:00Z")
 		}
-		f.ChangedSince = t
+		// A little earlier: findings carry the time their scan began to
+		// write, and a client that read in between would never get them.
+		f.ChangedSince = t.Add(-changedSinceMargin)
 	}
 	if v := q.Get("cursor"); v != "" {
 		c, ok := parseVulnCursor(v)

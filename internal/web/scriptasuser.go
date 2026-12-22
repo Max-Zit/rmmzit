@@ -152,7 +152,11 @@ func (s *Server) handleSecurityScriptsAsUser(w http.ResponseWriter, r *http.Requ
 	// Only this field changes, on the settings as they are now.
 	s.securityMu.Lock()
 	defer s.securityMu.Unlock()
-	cur := s.security(r.Context())
+	cur, err := s.securityForSave(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	if cur.ScriptsAsUser == on {
 		s.redirect(w, r, "/settings/security", "Saved.")
 		return

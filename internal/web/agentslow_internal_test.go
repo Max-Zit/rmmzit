@@ -68,31 +68,42 @@ func TestSlowDatabaseKeepsChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan struct{})
+	var ended sync.WaitGroup
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ended.Add(1)
+		defer ended.Done()
 		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{{PublicKey: pub}}}
 		srv.handleConnect(w, r)
-		close(ended)
 	}))
 	defer func() {
 		ts.CloseClientConnections()
-		<-ended
+		ended.Wait()
 		ts.Close()
 		pingEvery, pingTimeout = oldEvery, oldWait
 		st.Close()
 	}()
-	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.CloseNow()
-	go func() { // answers the pings
-		for {
-			if _, _, err := ws.Read(ctx); err != nil {
-				return
-			}
+	asked := make(chan struct{}, 10) // inventory requests
+	connect := func() *websocket.Conn {
+		t.Helper()
+		ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}()
+		go func() { // answers the pings
+			for {
+				_, b, err := ws.Read(ctx)
+				if err != nil {
+					return
+				}
+				if strings.Contains(string(b), proto.TypeInventoryRequest) {
+					asked <- struct{}{}
+				}
+			}
+		}()
+		return ws
+	}
+	ws := connect()
+	defer func() { _ = ws.CloseNow() }()
 	say := func(typ string, v any) {
 		t.Helper()
 		if err := send(ctx, ws, typ, v); err != nil {
@@ -113,13 +124,22 @@ func TestSlowDatabaseKeepsChannel(t *testing.T) {
 	wait("hello", func(x *store.Device) bool { return x.LastSeenAt != nil })
 
 	// The device's row is locked: every message waits for the database.
-	tx, err := st.Pool().Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
+	lock := func() (unlock func()) {
+		t.Helper()
+		tx, err := st.Pool().Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id=$1 FOR UPDATE`, d.ID); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			if err := tx.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id=$1 FOR UPDATE`, d.ID); err != nil {
-		t.Fatal(err)
-	}
+	unlock := lock()
 	say(proto.TypeHeartbeat, proto.Heartbeat{LoggedOnUser: "first"})
 	say(proto.TypeInventory, proto.Inventory{Software: []proto.Software{{Name: "Tool"}}})
 	say(proto.TypeHeartbeat, proto.Heartbeat{LoggedOnUser: "last"})
@@ -127,15 +147,49 @@ func TestSlowDatabaseKeepsChannel(t *testing.T) {
 	if !srv.Connected(d.ID) || strings.Contains(log.String(), "agent disconnected") {
 		t.Fatalf("the channel was closed while the database was slow:\n%s", log.String())
 	}
-	// The agent goes before the database is back.
+	// The agent goes before the database is back: the device is offline at
+	// once, and a command does not go into the dead channel.
 	_ = ws.CloseNow()
-	time.Sleep(200 * time.Millisecond)
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
+	left := time.Now()
+	for i := 0; srv.Connected(d.ID); i++ {
+		if i == 100 {
+			t.Fatal("a channel that ended still counts as open")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	if err := srv.call(ctx, d.ID, "test", proto.KindSvcList, nil, nil, time.Minute); err != ErrOffline || len(srv.hub.connectedIDs()) != 0 {
+		t.Fatalf("command to a channel that ended: %v", err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	unlock()
 	wait("messages stored in order after the database was back", func(x *store.Device) bool {
 		return x.LastUser == "last" && x.Inventory != nil && len(x.Inventory.Software) == 1 && !x.Connected
 	})
+	if x, _ := st.Device(ctx, d.ID); x.LastSeenAt.After(left) {
+		t.Fatalf("last seen %v, but the agent left at %v", x.LastSeenAt, left)
+	}
+
+	// An inventory that waited while the agent connected again is not
+	// stored; the server asks for it, once.
+	ws = connect()
+	say(proto.TypeHello, proto.Hello{Hostname: "slow-pc"})
+	wait("second hello", func(x *store.Device) bool { return x.LastSeenAt.After(left) })
+	unlock = lock()
+	say(proto.TypeHeartbeat, proto.Heartbeat{LoggedOnUser: "third"})
+	say(proto.TypeInventory, proto.Inventory{Software: []proto.Software{{Name: "A"}, {Name: "B"}}})
+	time.Sleep(200 * time.Millisecond)
+	old := ws
+	ws = connect()
+	unlock()
+	_ = old.CloseNow()
+	say(proto.TypeHello, proto.Hello{Hostname: "slow-pc"})
+	for range 20 { // the old channel may still be ending at the hello
+		say(proto.TypeHeartbeat, proto.Heartbeat{LoggedOnUser: "fourth"})
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := len(asked); n != 1 {
+		t.Fatalf("the lost inventory was asked for %d times; log:\n%s", n, log.String())
+	}
 }
 
 // The queue between reading and handling: in order, bounded in number and
@@ -167,7 +221,7 @@ func TestMsgQueue(t *testing.T) {
 	}
 	put(3, big)
 	waits("by size")
-	if n := len(q.ch); n != 2 {
+	if n := len(q.ch); n != 1 {
 		t.Fatalf("%d large messages waiting", n)
 	}
 	for i := range 3 {

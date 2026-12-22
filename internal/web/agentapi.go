@@ -30,7 +30,7 @@ const (
 	agentReadTimeout = 3 * heartbeatSeconds * time.Second
 	// Messages read but not handled yet, per channel: the read loop goes on
 	// (and so answers and receives pings) while a message is being stored. Past
-	// either limit it waits, as TCP then makes the agent wait.
+	// either limit it waits, and the server sends no pings meanwhile.
 	agentQueue      = 64
 	agentQueueBytes = proto.MaxMessageSize
 	// A message that takes longer to handle than slowMessage is logged; after
@@ -38,6 +38,14 @@ const (
 	// channel for ever).
 	slowMessage    = 5 * time.Second
 	messageTimeout = 2 * time.Minute
+	// A message to an agent is given up when nothing moves for sendIdle, or
+	// after sendMax. For lateAfterSend after a part of a large one went out,
+	// a pong may be late: it comes after what the network still holds.
+	sendIdle      = 30 * time.Second
+	sendMax       = 5 * time.Minute
+	lateAfterSend = time.Minute
+	// A lost inventory is asked for again at most this often per device.
+	inventoryAgain = time.Hour
 )
 
 // The server pings each agent this often; a channel whose pong does not
@@ -50,10 +58,11 @@ var (
 
 // keepAlive pings ws until ctx ends and closes it when a pong is missing
 // (then it calls onMiss first, if given). The pongs are read by the
-// connection's read loop. A late pong is no loss while data of a large
-// message still arrives (moved, may be nil): on a slow line the pong comes
-// after it.
-func keepAlive(ctx context.Context, ws *websocket.Conn, moved *wsmsg.Progress, onMiss ...func()) {
+// connection's read loop. No ping while alive (may be nil) says the
+// connection is in use, and a late pong is no loss then: on a slow line it
+// comes after the data of a large message, and an agent before 0.27 cannot
+// answer at all while it sends one.
+func keepAlive(ctx context.Context, ws *websocket.Conn, alive func() bool, onMiss ...func()) {
 	t := time.NewTicker(pingEvery)
 	defer t.Stop()
 	for {
@@ -62,15 +71,21 @@ func keepAlive(ctx context.Context, ws *websocket.Conn, moved *wsmsg.Progress, o
 			return
 		case <-t.C:
 		}
+		if alive != nil && alive() {
+			continue
+		}
 		pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 		err := ws.Ping(pctx)
 		cancel()
 		if err != nil && ctx.Err() == nil {
-			if moved.Within(pingTimeout) {
+			if alive != nil && alive() {
 				continue
 			}
-			for _, f := range onMiss {
-				f()
+			// Not when the connection was closed for another reason.
+			if errors.Is(err, context.DeadlineExceeded) {
+				for _, f := range onMiss {
+					f()
+				}
 			}
 			_ = ws.CloseNow()
 			return
@@ -87,6 +102,10 @@ type hub struct {
 	calls map[int64]*callSet
 	// wake is closed (and replaced) when a channel is added.
 	wake chan struct{}
+	// lostInv are the devices whose inventory arrived but was not stored,
+	// askedInv when it was last asked for again.
+	lostInv  map[int64]bool
+	askedInv map[int64]time.Time
 }
 
 // callSet maps the IDs of a device's commands to the calls waiting for them.
@@ -193,6 +212,11 @@ type agentConn struct {
 	// ctx ends with the channel.
 	ctx    context.Context
 	cancel context.CancelFunc
+	// gone: the connection ended; what was read before is still handled,
+	// but the device is offline.
+	gone atomic.Bool
+	// sent notes the parts of large messages to the agent.
+	sent wsmsg.Progress
 
 	calls *callSet
 	// hello is closed when the agent's hello was handled; resume then holds
@@ -209,6 +233,7 @@ type agentConn struct {
 	warned     time.Time
 	slowLogged time.Time
 	lastSample time.Time
+	at         time.Time // when the message being handled was read
 }
 
 // ErrOffline is returned for commands to a device without a channel.
@@ -246,7 +271,7 @@ func (s *Server) call(ctx context.Context, deviceID int64, issuer, kind string, 
 	ch := make(chan proto.Result, 1)
 	c.calls.add(cmd.ID, ch)
 	defer c.calls.remove(cmd.ID)
-	if err := send(ctx, c.ws, proto.TypeCommand, sc); err != nil {
+	if err := c.send(ctx, proto.TypeCommand, sc); err != nil {
 		return ErrOffline
 	}
 	return s.await(ctx, c, issuer, cmd, ch, out, timeout)
@@ -435,7 +460,8 @@ func (c *agentConn) resumeFrom(ids []string) []string {
 }
 
 func newHub() *hub {
-	return &hub{conns: map[int64]*agentConn{}, calls: map[int64]*callSet{}, wake: make(chan struct{})}
+	return &hub{conns: map[int64]*agentConn{}, calls: map[int64]*callSet{}, wake: make(chan struct{}),
+		lostInv: map[int64]bool{}, askedInv: map[int64]time.Time{}}
 }
 
 // callsOf is the call set of a device (one per device, kept for the
@@ -476,10 +502,41 @@ func (h *hub) remove(c *agentConn) bool {
 	return false
 }
 
+// get is the open channel of a device, or nil.
 func (h *hub) get(id int64) *agentConn {
+	if c := h.registered(id); c != nil && !c.gone.Load() {
+		return c
+	}
+	return nil
+}
+
+// registered is the last channel of a device, also when its connection
+// ended and only the messages read before are still handled.
+func (h *hub) registered(id int64) *agentConn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.conns[id]
+}
+
+// inventoryLost records that an inventory a device sent was not stored.
+func (h *hub) inventoryLost(id int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lostInv[id] = true
+}
+
+// takeLostInventory reports whether to ask a device for its inventory again
+// now (at most once per inventoryAgain: one that can never be stored must
+// not make the device collect it all the time).
+func (h *hub) takeLostInventory(id int64, now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if at, ok := h.askedInv[id]; !h.lostInv[id] || (ok && now.Sub(at) < inventoryAgain) {
+		return false
+	}
+	delete(h.lostInv, id)
+	h.askedInv[id] = now
+	return true
 }
 
 // Connected reports whether a device has an open channel.
@@ -487,13 +544,23 @@ func (s *Server) Connected(id int64) bool { return s.hub.get(id) != nil }
 
 // disconnect closes the channel of a device (it was deleted).
 func (s *Server) disconnect(id int64) {
-	if c := s.hub.get(id); c != nil {
+	if c := s.hub.registered(id); c != nil {
 		c.cancel()
 		_ = c.ws.Close(websocket.StatusPolicyViolation, "device removed")
 	}
 }
 
+// send sends a message to the agent.
+func (c *agentConn) send(ctx context.Context, typ string, v any) error {
+	return sendNoting(ctx, c.ws, typ, v, &c.sent)
+}
+
 func send(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
+	return sendNoting(ctx, ws, typ, v, nil)
+}
+
+func sendNoting(ctx context.Context, ws *websocket.Conn, typ string, v any, p *wsmsg.Progress) error {
+
 	env := proto.Envelope{Type: typ}
 	if v != nil {
 		raw, err := json.Marshal(v)
@@ -506,15 +573,23 @@ func send(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
 	if err != nil {
 		return err
 	}
-	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	wctx, cancel := context.WithTimeout(ctx, sendMax)
 	defer cancel()
-	return wsmsg.Write(wctx, ws, b, nil)
+	return wsmsg.Write(wctx, ws, b, p, sendIdle)
 }
 
 // requestInventory asks a connected agent for a fresh inventory.
 func (s *Server) requestInventory(ctx context.Context, id int64) bool {
 	c := s.hub.get(id)
-	return c != nil && send(ctx, c.ws, proto.TypeInventoryRequest, nil) == nil
+	return c != nil && c.send(ctx, proto.TypeInventoryRequest, nil) == nil
+}
+
+// askLostInventory asks for the inventory again when one the device sent was
+// not stored.
+func (s *Server) askLostInventory(ctx context.Context, c *agentConn) {
+	if s.hub.takeLostInventory(c.deviceID, s.now()) {
+		_ = c.send(ctx, proto.TypeInventoryRequest, nil)
+	}
 }
 
 func agentError(w http.ResponseWriter, status int, msg string) {
@@ -600,8 +675,18 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	c := &agentConn{deviceID: d.ID, agentID: d.AgentID, ws: ws, ctx: ctx, cancel: cancel, calls: s.hub.callsOf(d.ID), hello: make(chan struct{})}
 	s.hub.add(c)
 	ip := clientIP(r)
+	q := newMsgQueue()
 	defer func() {
 		cancel()
+		// What was read but not handled is lost (the agent connected again
+		// meanwhile, or sent something invalid); an inventory comes only
+		// twice a day, so it is asked for again.
+		_ = ws.CloseNow()
+		for m := range q.ch {
+			if bytes.HasPrefix(m.data, inventoryPrefix) {
+				s.hub.inventoryLost(d.ID)
+			}
+		}
 		if s.hub.remove(c) {
 			_ = s.store.AgentDisconnected(context.Background(), d.ID)
 		}
@@ -610,14 +695,14 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
 	moved := new(wsmsg.Progress)
-	go keepAlive(ctx, ws, moved, func() { pingMissed.Store(true) })
-	q := newMsgQueue()
+	alive := func() bool { return moved.Within(pingTimeout) || c.sent.Within(lateAfterSend) || q.full.Load() }
+	go keepAlive(ctx, ws, alive, func() { pingMissed.Store(true) })
 	go func() {
 		for {
-			rctx, rcancel := context.WithTimeout(ctx, agentReadTimeout)
-			typ, data, err := wsmsg.Read(rctx, ws, moved)
-			rcancel()
+			typ, data, err := wsmsg.Read(ctx, ws, moved, agentReadTimeout)
 			if err != nil {
+				c.gone.Store(true) // offline from now on; commands do not go here
+				_ = ws.CloseNow()
 				q.end(err)
 				return
 			}
@@ -652,6 +737,9 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// inventoryPrefix starts every inventory an agent sends.
+var inventoryPrefix = []byte(`{"t":"inventory"`)
 
 // handleRead handles one message of an agent; false: the channel was closed
 // because of it.
@@ -688,12 +776,16 @@ func (s *Server) handleRead(ctx context.Context, c *agentConn, d *store.Device, 
 		c.dropped(s, d, now, env.Type)
 		return true
 	}
+	c.at = m.at
 	start := time.Now()
 	mctx, cancel := context.WithTimeout(ctx, messageTimeout)
 	err := s.agentMessage(mctx, c, d, ip, env)
 	cancel()
 	if err != nil {
 		s.log.Warn("agent message failed", "device", d.ID, "type", env.Type, "err", err)
+		if env.Type == proto.TypeInventory {
+			s.hub.inventoryLost(d.ID)
+		}
 	}
 	// A slow database or disk: named here, so it does not stay hidden.
 	if took := time.Since(start); took > slowMessage && time.Since(c.slowLogged) > time.Minute {
@@ -718,30 +810,41 @@ type msgQueue struct {
 	// that it became less.
 	bytes atomic.Int64
 	freed chan struct{}
-	err   error // why reading ended; set before ch is closed
+	// full: the reader waits for room, so it reads no pongs either.
+	full atomic.Bool
+	err  error // why reading ended; set before ch is closed
 }
 
 func newMsgQueue() *msgQueue {
 	return &msgQueue{ch: make(chan readMsg, agentQueue), freed: make(chan struct{}, 1)}
 }
 
-// put adds a message, and waits while the queue is full: the next message
-// is read only when there is room (false: ctx ended).
+// put adds a message when there is room for it; the next one is read only
+// after that (false: ctx ended).
 func (q *msgQueue) put(ctx context.Context, m readMsg) bool {
-	q.bytes.Add(int64(len(m.data)))
-	select {
-	case q.ch <- m:
-	case <-ctx.Done():
-		return false
-	}
-	for q.bytes.Load() > agentQueueBytes {
+	size := int64(cap(m.data))
+	defer q.full.Store(false)
+	for n := q.bytes.Load(); n > 0 && n+size > agentQueueBytes; n = q.bytes.Load() {
+		q.full.Store(true)
 		select {
 		case <-q.freed:
 		case <-ctx.Done():
 			return false
 		}
 	}
-	return true
+	q.bytes.Add(size)
+	select {
+	case q.ch <- m:
+		return true
+	default:
+	}
+	q.full.Store(true)
+	select {
+	case q.ch <- m:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // end tells the handling side that nothing more comes.
@@ -759,7 +862,7 @@ func (q *msgQueue) next(ctx context.Context) (readMsg, bool) {
 	select {
 	case m, ok := <-q.ch:
 		if ok {
-			q.bytes.Add(-int64(len(m.data)))
+			q.bytes.Add(-int64(cap(m.data)))
 			select {
 			case q.freed <- struct{}{}:
 			default:
@@ -863,6 +966,10 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 	if err != nil {
 		return err
 	}
+	at := c.at // when it was read: storing it may come later
+	if at.IsZero() {
+		at = s.now()
+	}
 	switch {
 	case m.Hello != nil:
 		// An agent says hello once per connection; more only from a broken
@@ -873,7 +980,7 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		c.helloed = true
 		h := m.Hello
 		want := c.resumeFrom(h.Resume)
-		err := s.store.AgentSeen(ctx, d.ID, h, ip)
+		err := s.store.AgentSeenAt(ctx, d.ID, h, ip, at)
 		if err == nil {
 			err = s.agentIsolation(ctx, d, h.Isolation)
 		}
@@ -884,10 +991,11 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 			_ = c.ws.Close(websocket.StatusTryAgainLater, "try again")
 			return err
 		}
-		if err := send(ctx, c.ws, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub(), Want: want}); err != nil {
+		if err := c.send(ctx, proto.TypeWelcome, proto.Welcome{DeviceID: d.ID, HeartbeatSeconds: heartbeatSeconds, InventoryHours: inventoryHours, CommandKey: s.commandPub(), Want: want}); err != nil {
 			return err
 		}
 		s.stopResumed(c, h.Resume)
+		s.askLostInventory(ctx, c)
 		go s.autoUpdate(d, h.AgentVersion) // #nosec G118 -- outlives the agent's message; own timeouts inside
 		// Only this device's waiting work: after a server restart hundreds
 		// of agents connect within seconds.
@@ -899,17 +1007,18 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		return nil
 	case m.Heartbeat != nil:
 		hb := m.Heartbeat
-		if err := s.store.AgentHeartbeat(ctx, d.ID, *hb); err != nil {
+		if err := s.store.AgentHeartbeatAt(ctx, d.ID, *hb, at); err != nil {
 			return err
 		}
 		if err := s.agentIsolation(ctx, d, hb.Isolation); err != nil {
 			return err
 		}
+		s.askLostInventory(ctx, c)
 		// At most one metrics sample every 30 seconds (heartbeats come every
 		// minute; more only from a broken or hostile agent).
-		if now := s.now(); hb.Metrics != nil && now.Sub(c.lastSample) >= 30*time.Second {
-			c.lastSample = now
-			return s.store.SaveMetrics(ctx, d.ID, hb.Metrics)
+		if hb.Metrics != nil && at.Sub(c.lastSample) >= 30*time.Second {
+			c.lastSample = at
+			return s.store.SaveMetricsAt(ctx, d.ID, hb.Metrics, at)
 		}
 		return nil
 	case m.Result != nil:
@@ -920,7 +1029,7 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 	case m.Patch != nil:
 		return s.savePatchReport(ctx, d, m.Patch)
 	case m.Inventory != nil:
-		if err := s.store.AgentSeen(ctx, d.ID, nil, ip); err != nil {
+		if err := s.store.AgentSeenAt(ctx, d.ID, nil, ip, at); err != nil {
 			return err
 		}
 		return s.store.SaveInventory(ctx, d.ID, m.Inventory)

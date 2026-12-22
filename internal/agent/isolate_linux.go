@@ -19,7 +19,8 @@ import (
 
 // Network isolation on Linux: one nftables table of the agent (see
 // nftRuleset), loaded atomically with "nft -f -". It does not survive a
-// restart of the computer; the agent sets it again at its start.
+// restart of the computer: a small systemd unit sets it again before the
+// network comes up (isolationAtBoot), and the agent at its own start.
 
 // nftPath finds nft (the service's PATH may lack the sbin folders).
 func nftPath() (string, error) {
@@ -205,4 +206,78 @@ func nftError(err error, out string, max int) error {
 		return fmt.Errorf("nft: %w", err)
 	}
 	return fmt.Errorf("nft: %v: %s", err, clipText(out, max))
+}
+
+// The unit that sets the recorded isolation early in the start of the
+// computer. It exists only while the computer is isolated. nftables.service
+// empties all rules when it starts, so this one comes after it.
+const (
+	agentProgram      = "/usr/local/bin/rmmzit-agent"
+	isolationUnitName = "rmmzit-agent-isolation.service"
+	isolationUnitPath = "/etc/systemd/system/" + isolationUnitName
+	isolationUnit     = `[Unit]
+Description=RMMZit network isolation
+Documentation=https://rmmzit.com
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=` + agentProgram + ` isolation restore
+
+[Install]
+WantedBy=sysinit.target
+`
+)
+
+// isolationAtBoot installs or removes that unit (only for the installed
+// agent on a computer with systemd).
+func isolationAtBoot(on bool) error {
+	if exe, err := os.Executable(); err != nil || exe != agentProgram {
+		return nil
+	}
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return nil
+	}
+	old, err := os.ReadFile(isolationUnitPath)
+	if !on {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		derr := runSystemctl("disable", isolationUnitName)
+		if err := os.Remove(isolationUnitPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return errors.Join(derr, runSystemctl("daemon-reload"))
+	}
+	if err != nil || string(old) != isolationUnit {
+		if err := os.WriteFile(isolationUnitPath, []byte(isolationUnit), 0o644); err != nil { // #nosec G306 -- a systemd unit is world-readable
+			return err
+		}
+		if err := runSystemctl("daemon-reload"); err != nil {
+			return err
+		}
+	}
+	return runSystemctl("enable", isolationUnitName)
+}
+
+func runSystemctl(args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "systemctl", args...).CombinedOutput(); err != nil { // #nosec G204 -- fixed arguments
+		return fmt.Errorf("systemctl %s: %w: %s", args[0], err, clipText(strings.TrimSpace(string(out)), 300))
+	}
+	return nil
+}
+
+// syncDir puts a rename in the folder on the disk.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- the data directory
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }

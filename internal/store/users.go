@@ -64,6 +64,10 @@ func ValidUsername(u string) error {
 	if !usernameRE.MatchString(u) {
 		return errors.New("the username must be 2–64 characters: letters, digits, dot, dash, underscore or @")
 	}
+	// Work and audit entries of the server itself carry this name.
+	if strings.EqualFold(u, "system") {
+		return errors.New("the username \"system\" is reserved")
+	}
 	return nil
 }
 

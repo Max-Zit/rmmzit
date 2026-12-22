@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"net/url"
@@ -103,10 +104,27 @@ func saveIsolation(dir string, st *isolationState) error {
 
 func writeIsolationFile(dir string, b []byte) error {
 	tmp := filepath.Join(dir, isolationFile+".tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil { // #nosec G703 -- fixed name in the data directory
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- fixed name in the data directory
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, isolationFile))
+	_, err = f.Write(b)
+	if err == nil {
+		// On the disk before the rename: a power cut must not leave an
+		// empty file, which would end the isolation at the next start.
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, isolationFile)); err != nil {
+		return err
+	}
+	syncDir(dir)
+	return nil
 }
 
 func removeIsolationFile(dir string) error {
@@ -163,10 +181,25 @@ type FirewallOps struct {
 	Remove func() error
 	// Active reports whether the agent's isolation rules are in place.
 	Active func() (bool, error)
+	// AtBoot makes the recorded isolation apply early in the start of the
+	// computer, before the network is up (on), or takes that back. Windows
+	// needs nothing: its filters are persistent.
+	AtBoot func(on bool) error
 }
 
 // Firewall is the operating system's firewall (tests replace it).
-var Firewall = FirewallOps{Apply: applyIsolation, Remove: removeIsolation, Active: isolationActive}
+var Firewall = FirewallOps{Apply: applyIsolation, Remove: removeIsolation, Active: isolationActive, AtBoot: isolationAtBoot}
+
+// atBoot calls Firewall.AtBoot; a failure is only logged (the agent sets the
+// rules at its own start anyway).
+func atBoot(on bool, log *slog.Logger) {
+	if Firewall.AtBoot == nil {
+		return
+	}
+	if err := Firewall.AtBoot(on); err != nil && log != nil {
+		log.Warn("isolation: cannot prepare the start of the computer; the rules come back when the agent starts", "err", err)
+	}
+}
 
 // The parts of the computer the isolation reads (tests replace them).
 var (
@@ -511,6 +544,7 @@ func (a *Agent) isolate(ctx context.Context, raw json.RawMessage) (any, error) {
 	a.iso.Store(st)
 	a.isoPending.Store(false)
 	a.isoErr.Store(nil)
+	atBoot(true, a.Log)
 	a.lastIso.Store(&proto.Isolation{Isolated: true, Since: since})
 	a.Log.Warn("the computer is isolated from the network; only the channel to the server stays open", "allowed", p.Allowed())
 	if len(p.NTP) == 0 {
@@ -556,6 +590,7 @@ func releaseRules(dir string) error {
 		}
 		return fmt.Errorf("the isolation could not be removed: %w", err)
 	}
+	atBoot(false, slog.Default())
 	return nil
 }
 
@@ -597,8 +632,10 @@ func (a *Agent) keepIsolation(ctx context.Context, resolve, force bool) bool {
 	defer isoMu.Unlock()
 	st, err := loadIsolation(a.Dir)
 	if err != nil {
-		a.Log.Error("isolation: cannot read the state file", "err", err)
-		return true
+		// The file is there only while an isolation is wanted, so a broken one
+		// (a power cut) means: isolated. The addresses are read again.
+		a.Log.Error("isolation: cannot read the state file; the isolation is set again with the addresses known now", "err", err)
+		st, force = &isolationState{Isolated: true, Since: time.Now().UTC().Truncate(time.Second)}, true
 	}
 	if st == nil || !st.Isolated {
 		a.iso.Store(nil)
@@ -639,6 +676,7 @@ func (a *Agent) keepIsolation(ctx context.Context, resolve, force bool) bool {
 	}
 	if force {
 		a.Log.Warn("the computer is isolated from the network; only the channel to the server is open", "since", st.Since)
+		atBoot(true, a.Log)
 	}
 	a.isoPending.Store(false)
 	a.isoErr.Store(nil)
@@ -716,6 +754,21 @@ func (a *Agent) releaseUnknown() {
 		return
 	}
 	a.Log.Warn("isolation: the server does not know this agent any more (device removed); the network isolation is released")
+}
+
+// RestoreIsolation sets the rules of a recorded isolation with the addresses
+// allowed so far (the start of the computer, before the network and the
+// agent; see FirewallOps.AtBoot). Without one it does nothing.
+func RestoreIsolation(dir string) error {
+	st, err := loadIsolation(dir)
+	if err != nil || st == nil || !st.Isolated {
+		return err
+	}
+	p := st.policy()
+	if len(p.Servers) == 0 {
+		return errors.New("no address of the RMMZit server is recorded")
+	}
+	return Firewall.Apply(p)
 }
 
 // ReleaseIsolation removes the agent's isolation rules and its state file

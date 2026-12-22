@@ -281,8 +281,20 @@ func (a *Agent) waitRetry(ctx context.Context, wait time.Duration, err error) bo
 
 var errUnknownAgent = errors.New("unknown agent")
 
+// serverSilent ends a read: the server says little, so this only catches
+// a connection the pings did not find dead.
+const serverSilent = 24 * time.Hour
+
 // pingWait is how long the server has to answer a ping.
 const pingWait = 20 * time.Second
+
+// sendIdle: a message is given up when nothing moves for this long. For
+// lateAfterSend after a part of a large one went out, the answer to a ping
+// may be late: it comes after what the network still holds.
+const (
+	sendIdle      = time.Minute
+	lateAfterSend = time.Minute
+)
 
 // sent notes when a part of a large message went out: while that goes on, a
 // late answer to a ping does not mean the server is gone (one connection at
@@ -295,9 +307,9 @@ func sendMsg(ctx context.Context, ws *websocket.Conn, typ string, v any) error {
 		return err
 	}
 	b, _ := json.Marshal(proto.Envelope{Type: typ, Data: raw})
-	wctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	return wsmsg.Write(wctx, ws, b, sent)
+	return wsmsg.Write(wctx, ws, b, sent, sendIdle)
 }
 
 // session is one connection: hello, then heartbeats and inventory.
@@ -356,7 +368,7 @@ func (a *Agent) session(ctx context.Context) error {
 	readErr := make(chan error, 1)
 	go func() {
 		for {
-			typ, data, err := wsmsg.Read(sctx, ws, received)
+			typ, data, err := wsmsg.Read(sctx, ws, received, serverSilent)
 			if err != nil {
 				readErr <- err
 				return
@@ -386,12 +398,18 @@ func (a *Agent) session(ctx context.Context) error {
 				return
 			case <-t.C:
 			}
+			// A large message is on its way: the connection is in use, and an
+			// answer would wait behind it.
+			busy := func() bool { return sent.Within(lateAfterSend) || received.Within(pingWait) }
+			if busy() {
+				continue
+			}
 			pctx, pcancel := context.WithTimeout(sctx, pingWait)
 			err := ws.Ping(pctx)
 			pcancel()
 			if err != nil && sctx.Err() == nil {
-				if sent.Within(pingWait) || received.Within(pingWait) {
-					continue // a large message is on its way on a slow line
+				if busy() {
+					continue
 				}
 				a.Log.Warn("the server does not answer pings; reconnecting", "err", err)
 				_ = ws.CloseNow()
@@ -525,11 +543,11 @@ func (a *Agent) session(ctx context.Context) error {
 			patchTimer.Reset(30 * time.Minute)
 		case inv := <-invDone:
 			collecting = false
+			if err := sendMsg(ctx, ws, proto.TypeInventory, inv); err != nil {
+				return err // sent after the reconnect
+			}
 			a.lastInventory = time.Now()
 			nextInventory = a.lastInventory.Add(inventoryEvery)
-			if err := sendMsg(ctx, ws, proto.TypeInventory, inv); err != nil {
-				return err
-			}
 			a.Log.Info("inventory sent", "software", len(inv.Software), "errors", len(inv.Errors))
 		}
 	}

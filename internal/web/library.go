@@ -29,8 +29,10 @@ func (h *hub) connectedIDs() []int64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make([]int64, 0, len(h.conns))
-	for id := range h.conns {
-		out = append(out, id)
+	for id, c := range h.conns {
+		if !c.gone.Load() {
+			out = append(out, id)
+		}
 	}
 	return out
 }
@@ -106,8 +108,14 @@ func (s *Server) runJob(jr store.JobRun) {
 	}
 	// A schedule runs as the server; other jobs only while their creator
 	// may still manage the device.
-	if ok, err := s.creatorMayRun(ctx, jr.CreatedBy, d); !jr.Scheduled && (err != nil || !ok) {
-		status, result := "expired", errCreatorGone.Error()
+	ok, err := s.creatorMayRun(ctx, jr.CreatedBy, d)
+	gone := errCreatorGone
+	if ok && err == nil {
+		ok, err = s.workTokenStill(ctx, jr.TokenID)
+		gone = errTokenGone
+	}
+	if !jr.Scheduled && (err != nil || !ok) {
+		status, result := "expired", gone.Error()
 		if err != nil {
 			status, result = "failed", err.Error()
 		}

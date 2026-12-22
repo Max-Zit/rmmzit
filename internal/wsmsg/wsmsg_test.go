@@ -88,8 +88,8 @@ func TestRoundTrip(t *testing.T) {
 			for _, b := range [][]byte{noise(n), []byte(strings.Repeat("a", n))} {
 				for _, way := range [][2]*websocket.Conn{{c, s}, {s, c}} {
 					errc := make(chan error, 1)
-					go func() { errc <- Write(ctx, way[0], b, nil) }()
-					typ, got, err := Read(ctx, way[1], nil)
+					go func() { errc <- Write(ctx, way[0], b, nil, time.Minute) }()
+					typ, got, err := Read(ctx, way[1], nil, time.Minute)
 					if err != nil || typ != websocket.MessageText || string(got) != string(b) {
 						t.Fatalf("compression %v, %d bytes: got %d bytes, %v", comp, n, len(got), err)
 					}
@@ -112,7 +112,7 @@ func TestPingDuringLargeMessage(t *testing.T) {
 	defer cancel()
 	go func() { // the client answers pings only while it reads
 		for {
-			if _, _, err := Read(ctx, c, nil); err != nil {
+			if _, _, err := Read(ctx, c, nil, time.Minute); err != nil {
 				return
 			}
 		}
@@ -121,7 +121,7 @@ func TestPingDuringLargeMessage(t *testing.T) {
 	var sent, received Progress
 	werr := make(chan error, 1)
 	start := time.Now()
-	go func() { werr <- Write(ctx, c, b, &sent) }()
+	go func() { werr <- Write(ctx, c, b, &sent, time.Minute) }()
 	var pings atomic.Int64
 	pctx, pstop := context.WithCancel(ctx)
 	defer pstop()
@@ -135,7 +135,7 @@ func TestPingDuringLargeMessage(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}()
-	_, got, err := Read(ctx, s, &received)
+	_, got, err := Read(ctx, s, &received, time.Minute)
 	if err != nil || string(got) != string(b) {
 		t.Fatalf("message: %d bytes, %v", len(got), err)
 	}
@@ -166,5 +166,40 @@ func TestProgress(t *testing.T) {
 	p.at.Store(time.Now().Add(-time.Minute).UnixNano())
 	if p.Within(30 * time.Second) {
 		t.Fatal("old progress counts")
+	}
+}
+
+// The time limit is for a standstill, not for the whole message: a steady
+// slow one takes several times the limit and arrives; without any movement
+// the write and the read end.
+func TestIdleLimit(t *testing.T) {
+	c, s := pair(t, 200<<10, websocket.CompressionDisabled)
+	b := noise(400 << 10) // about 2 seconds
+	var sent, received Progress
+	werr := make(chan error, 1)
+	start := time.Now()
+	go func() { werr <- Write(context.Background(), c, b, &sent, 700*time.Millisecond) }()
+	_, got, err := Read(context.Background(), s, &received, 700*time.Millisecond)
+	if err != nil || len(got) != len(b) {
+		t.Fatalf("slow but steady: %d bytes, %v", len(got), err)
+	}
+	if err := <-werr; err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 1400*time.Millisecond {
+		t.Fatal("the line was not slow: the test proves nothing")
+	}
+	if _, _, err := Read(context.Background(), s, new(Progress), 200*time.Millisecond); err != errIdle {
+		t.Fatalf("read without data: %v", err)
+	}
+	// Nobody reads: once the buffers are full nothing moves.
+	c, _ = pair(t, 0, websocket.CompressionDisabled)
+	if err := Write(context.Background(), c, noise(64<<20), new(Progress), 500*time.Millisecond); err != errIdle {
+		t.Fatalf("write into a standstill: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Write(ctx, c, []byte("x"), nil, time.Minute); err == nil || err == errIdle {
+		t.Fatalf("a cancelled write: %v", err)
 	}
 }

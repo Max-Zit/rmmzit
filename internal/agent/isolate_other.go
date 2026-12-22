@@ -22,3 +22,9 @@ func showUserMessage(string)                         {}
 
 // IsAdmin: the local isolation commands need root.
 func IsAdmin() bool { return os.Geteuid() == 0 }
+
+// isolationAtBoot: nothing to do here (see FirewallOps.AtBoot).
+func isolationAtBoot(bool) error { return nil }
+
+// syncDir: a folder cannot be synced here.
+func syncDir(string) {}

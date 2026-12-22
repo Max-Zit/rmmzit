@@ -201,11 +201,18 @@ func run(args []string) error {
 // shows it, "release" removes exactly the agent's rules and its state file
 // (a running service notices it at its next check).
 func isolationCmd(dir string, args []string) error {
-	if len(args) != 1 || (args[0] != "status" && args[0] != "release") {
+	if len(args) != 1 || (args[0] != "status" && args[0] != "release" && args[0] != "restore") {
 		return errors.New("usage: rmmzit-agent isolation status|release")
 	}
 	if !agent.IsAdmin() {
 		return errors.New("run it as administrator (Windows) or root (Linux)")
+	}
+	if args[0] == "restore" { // the start of an isolated Linux computer
+		if err := agent.RestoreIsolation(dir); err != nil {
+			logLine(dir, "isolation at the start of the computer: "+err.Error())
+			return err
+		}
+		return nil
 	}
 	if args[0] == "status" {
 		fmt.Print(agent.IsolationStatus(dir))

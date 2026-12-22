@@ -563,3 +563,9 @@ func showUserMessage(msg string) {
 			uintptr(unsafe.Pointer(&resp)), 0) // #nosec G103 -- Windows Filtering Platform / IP Helper structures passed to the system
 	}
 }
+
+// isolationAtBoot: nothing to do here (see FirewallOps.AtBoot).
+func isolationAtBoot(bool) error { return nil }
+
+// syncDir: a folder cannot be synced here.
+func syncDir(string) {}
