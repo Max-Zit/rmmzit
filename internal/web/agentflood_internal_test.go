@@ -47,7 +47,7 @@ func TestAgentMessageBudget(t *testing.T) {
 // the server waits for (1 MB file chunks) all pass, however many.
 func TestAgentResultFlood(t *testing.T) {
 	c := &agentConn{calls: newCallSet()}
-	srv := &Server{}
+	srv := &Server{now: time.Now}
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	result := func(id string, size int) proto.Envelope {
@@ -108,7 +108,7 @@ func TestAgentResultFlood(t *testing.T) {
 // nothing (no store, no welcome, no update check, no dispatch).
 func TestAgentHelloOnce(t *testing.T) {
 	c := &agentConn{helloed: true}
-	srv := &Server{} // no store: handling the hello would panic
+	srv := &Server{now: time.Now} // no store: handling the hello would panic
 	data, _ := json.Marshal(proto.Hello{AgentVersion: "0.21.0", Hostname: "again"})
 	if err := srv.agentMessage(context.Background(), c, nil, "", proto.Envelope{Type: proto.TypeHello, Data: data}); err != nil {
 		t.Fatal(err)
