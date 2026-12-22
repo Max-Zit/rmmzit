@@ -234,10 +234,10 @@ WantedBy=sysinit.target
 `
 )
 
-// isolationAtBoot installs or removes that unit (only for the installed
-// agent on a computer with systemd).
+// isolationAtBoot installs (only the installed agent on a computer with
+// systemd) or removes that unit.
 func isolationAtBoot(on bool) error {
-	if exe, err := os.Executable(); err != nil || exe != agentProgram {
+	if exe, err := os.Executable(); on && (err != nil || exe != agentProgram) {
 		return nil
 	}
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
@@ -245,8 +245,8 @@ func isolationAtBoot(on bool) error {
 	}
 	old, err := os.ReadFile(isolationUnitPath)
 	if !on {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
+		if err != nil {
+			return nil // no unit
 		}
 		derr := runSystemctl("disable", isolationUnitName)
 		if err := os.Remove(isolationUnitPath); err != nil && !errors.Is(err, os.ErrNotExist) {

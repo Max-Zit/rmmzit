@@ -77,3 +77,19 @@ func TestIsolationAtBoot(t *testing.T) {
 		t.Fatal("restored without a server address")
 	}
 }
+
+// A state file that cannot be read now (here: a folder has its name) says
+// nothing about an isolation: a computer that is not isolated stays so.
+func TestIsolationReadErrorKeepsState(t *testing.T) {
+	f, _ := fakeIsolation(t)
+	a := testAgent(t)
+	if err := os.Mkdir(filepath.Join(a.Dir, isolationFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a.restoreIsolation(context.Background())
+	a.keepIsolation(context.Background(), true, false)
+	a.refreshIsolation()
+	if r := a.isolationReport(); len(f.applied) != 0 || r == nil || r.Isolated {
+		t.Fatalf("isolated by a read error: %d rules, %+v", len(f.applied), r)
+	}
+}

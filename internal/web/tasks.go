@@ -137,7 +137,7 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	switch {
 	case errors.Is(context.Cause(ctx), errTaskCancelled):
 		status, out.Result, out.Args = "cancelled", "stopped from the console", nil
-	case errors.Is(err, errCreatorGone):
+	case errors.Is(err, errCreatorGone), errors.Is(err, errTokenGone):
 		status, out.Result, out.Args = "expired", err.Error(), nil
 	case err != nil:
 		status, out.Result, out.Args = "failed", clip(err.Error(), 2000), nil
@@ -163,6 +163,7 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 	if ok, err := s.workTokenStill(ctx, t.TokenID); err != nil {
 		return taskOutcome{}, err
 	} else if !ok {
+		s.taskAudit(ctx, t, d, "task.refused", "%s on %q not run: the API token was deleted", taskText("en", t.Title, t.TitleArgs), d.Hostname)
 		return taskOutcome{}, errTokenGone
 	}
 	return taskKinds[t.Kind](s, ctx, d, t)

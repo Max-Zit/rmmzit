@@ -247,3 +247,24 @@ func TestMsgQueue(t *testing.T) {
 		t.Fatal("a message was handed out after the channel was cancelled")
 	}
 }
+
+// The mark of a lost inventory stays until the device was really asked.
+func TestLostInventoryMark(t *testing.T) {
+	now := time.Now()
+	s := &Server{hub: newHub(), now: func() time.Time { return now }}
+	s.hub.inventoryLost(5, false)
+	gone := &agentConn{deviceID: 5}
+	gone.gone.Store(true)
+	s.askLostInventory(context.Background(), gone) // must not touch the closed channel
+	if !s.hub.takeLostInventory(5, now) {
+		t.Fatal("the mark was used up by a channel that ended")
+	}
+	s.hub.inventoryLost(5, false)
+	if s.hub.takeLostInventory(5, now) {
+		t.Fatal("asked twice within the hour")
+	}
+	s.hub.inventoryLost(5, true)
+	if !s.hub.takeLostInventory(5, now) {
+		t.Fatal("a request that did not go out counts as asked")
+	}
+}

@@ -518,11 +518,15 @@ func (h *hub) registered(id int64) *agentConn {
 	return h.conns[id]
 }
 
-// inventoryLost records that an inventory a device sent was not stored.
-func (h *hub) inventoryLost(id int64) {
+// inventoryLost records that an inventory a device sent was not stored;
+// notAsked: the request for it did not go out.
+func (h *hub) inventoryLost(id int64, notAsked bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lostInv[id] = true
+	if notAsked {
+		delete(h.askedInv, id)
+	}
 }
 
 // takeLostInventory reports whether to ask a device for its inventory again
@@ -587,8 +591,11 @@ func (s *Server) requestInventory(ctx context.Context, id int64) bool {
 // askLostInventory asks for the inventory again when one the device sent was
 // not stored.
 func (s *Server) askLostInventory(ctx context.Context, c *agentConn) {
-	if s.hub.takeLostInventory(c.deviceID, s.now()) {
-		_ = c.send(ctx, proto.TypeInventoryRequest, nil)
+	if c.gone.Load() || !s.hub.takeLostInventory(c.deviceID, s.now()) {
+		return
+	}
+	if c.send(ctx, proto.TypeInventoryRequest, nil) != nil {
+		s.hub.inventoryLost(c.deviceID, true) // not asked: again at the next chance
 	}
 }
 
@@ -684,7 +691,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		_ = ws.CloseNow()
 		for m := range q.ch {
 			if bytes.HasPrefix(m.data, inventoryPrefix) {
-				s.hub.inventoryLost(d.ID)
+				s.hub.inventoryLost(d.ID, false)
 			}
 		}
 		if s.hub.remove(c) {
@@ -707,6 +714,9 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !q.put(ctx, readMsg{typ: typ, data: data, at: s.now()}) {
+				if bytes.HasPrefix(data, inventoryPrefix) {
+					s.hub.inventoryLost(d.ID, false)
+				}
 				q.end(ctx.Err())
 				return
 			}
@@ -784,7 +794,7 @@ func (s *Server) handleRead(ctx context.Context, c *agentConn, d *store.Device, 
 	if err != nil {
 		s.log.Warn("agent message failed", "device", d.ID, "type", env.Type, "err", err)
 		if env.Type == proto.TypeInventory {
-			s.hub.inventoryLost(d.ID)
+			s.hub.inventoryLost(d.ID, false)
 		}
 	}
 	// A slow database or disk: named here, so it does not stay hidden.

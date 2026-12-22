@@ -79,6 +79,9 @@ func (st isolationState) with(p NetPolicy) *isolationState {
 	return &st
 }
 
+// errBrokenState: the state file is there but holds no valid state.
+var errBrokenState = errors.New("broken state file")
+
 func loadIsolation(dir string) (*isolationState, error) {
 	b, err := os.ReadFile(filepath.Join(dir, isolationFile)) // #nosec G304 -- fixed name in the data directory
 	if errors.Is(err, os.ErrNotExist) {
@@ -89,7 +92,7 @@ func loadIsolation(dir string) (*isolationState, error) {
 	}
 	st := &isolationState{}
 	if err := json.Unmarshal(b, st); err != nil {
-		return nil, fmt.Errorf("%s: %w", isolationFile, err)
+		return nil, fmt.Errorf("%s: %w: %w", isolationFile, errBrokenState, err)
 	}
 	return st, nil
 }
@@ -131,6 +134,9 @@ func removeIsolationFile(dir string) error {
 	err := os.Remove(filepath.Join(dir, isolationFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
+	}
+	if err == nil {
+		syncDir(dir) // a power cut must not bring it back
 	}
 	return err
 }
@@ -631,6 +637,12 @@ func (a *Agent) keepIsolation(ctx context.Context, resolve, force bool) bool {
 	isoMu.Lock()
 	defer isoMu.Unlock()
 	st, err := loadIsolation(a.Dir)
+	if err != nil && !errors.Is(err, errBrokenState) {
+		// Not readable now (too many open files, a disk error): that says
+		// nothing about an isolation; the state stays as it is.
+		a.Log.Error("isolation: cannot read the state file", "err", err)
+		return true
+	}
 	if err != nil {
 		// The file is there only while an isolation is wanted, so a broken one
 		// (a power cut) means: isolated. The addresses are read again.
@@ -780,6 +792,7 @@ func ReleaseIsolation(dir string) (string, error) {
 	_, statErr := os.Stat(filepath.Join(dir, isolationFile))
 	active, aErr := Firewall.Active()
 	if errors.Is(statErr, os.ErrNotExist) && aErr == nil && !active {
+		atBoot(false, slog.Default())
 		return "The computer is not isolated by RMMZit; nothing to do.", nil
 	}
 	if err := releaseRules(dir); err != nil {

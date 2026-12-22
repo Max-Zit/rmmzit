@@ -423,7 +423,7 @@ func TestScriptAsUser(t *testing.T) {
 		}
 	}
 	free2()
-	if res, _ := follow(out); !strings.HasPrefix(res, "failed") || !strings.Contains(res, "API token") {
+	if res, _ := follow(out); !strings.HasPrefix(res, "expired") || !strings.Contains(res, "API token") {
 		t.Fatalf("task of a deleted token: %s", res)
 	}
 	if a := last(); a.Script != "block2" {
@@ -432,7 +432,7 @@ func TestScriptAsUser(t *testing.T) {
 	es, _ = e.st.AuditEntries(ctx, store.AuditFilter{Limit: 100})
 	refused := false
 	for _, x := range es {
-		refused = refused || x.Action == "script.run" && strings.Contains(x.Detail, "script as user second") && strings.Contains(x.Detail, "API token was deleted")
+		refused = refused || x.Action == "task.refused" && strings.Contains(x.Detail, "API token was deleted")
 	}
 	if !refused {
 		t.Fatal("the refusal is not audited")

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -118,6 +119,9 @@ func (s *Server) runJob(jr store.JobRun) {
 		status, result := "expired", gone.Error()
 		if err != nil {
 			status, result = "failed", err.Error()
+		}
+		if err == nil && errors.Is(gone, errTokenGone) {
+			_ = s.store.Audit(context.Background(), jr.CreatedBy, "", "task.refused", deviceTarget(d), fmt.Sprintf("job #%d (%s) on %q not run: the API token was deleted", jobID, jr.Name, d.Hostname))
 		}
 		_ = s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, nil)
 		if task != nil {

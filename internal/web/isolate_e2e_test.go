@@ -168,7 +168,7 @@ func TestIsolation(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	if got := strings.Join(keys, " "); got != "agent_version customer customer_id hostname id isolated isolated_at last_seen locked name online os site site_id" {
+	if got := strings.Join(keys, " "); got != "agent_version customer customer_id hostname id isolated isolated_at last_seen locked name online os seen_from site site_id" {
 		t.Errorf("device JSON keys: %s", got)
 	}
 	_, b = apiCall(e, ro, "GET", "/api/v1/devices", "")
