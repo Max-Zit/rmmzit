@@ -1,0 +1,26 @@
+{{template "app" .}}
+{{define "content"}}
+<h1>{{.T "Settings"}}</h1>
+<div class="settings">
+{{template "settingstabs" .}}
+<div class="settings-body">
+<section class="panel">
+  <h2>{{template "icon" "network"}}{{.T "FullZit connections"}}</h2>
+  <p class="small muted">{{.T "FullZit, the central console, is connected with one click: choose Connect there and allow it here. No API token has to be copied."}}</p>
+  {{if .Data}}<div class="table-wrap"><table>
+    <thead><tr><th>{{.T "Address"}}</th><th>{{.T "Rights"}}</th><th class="hide-sm">{{.T "Approved by"}}</th><th class="hide-sm">{{.T "Since"}}</th><th>{{.T "Valid until"}}</th><th class="hide-sm">{{.T "Last used"}}</th><th></th></tr></thead>
+    <tbody>{{range .Data}}<tr>
+      <td><b class="mono">{{.Origin}}</b>{{with .Name}}<br><span class="small muted">{{.}}</span>{{end}}<br><span class="small muted">{{if .Address}}{{$.T "only from %s" .Address}}{{else}}{{$.T "from any address (the server sees only its proxy)"}}{{end}}</span></td>
+      <td>{{$.T "Read"}}{{if .Actions}}<br>{{$.T "Carry out actions"}}{{end}}{{if .RunAsUser}}<br>{{$.T "Scripts as the signed-in user"}}{{end}}{{if .ManageAD}}<br>{{$.T "Manage domain accounts"}}{{end}}</td>
+      <td class="hide-sm">{{.Approver}}</td>
+      <td class="hide-sm small">{{$.Time .CreatedAt}}</td>
+      <td class="small">{{$.Time .ExpiresAt}}</td>
+      <td class="hide-sm small">{{if .LastUsed}}{{$.Ago .LastUsed}}{{else}}—{{end}}</td>
+      <td class="actions"><form method="post" action="/settings/connections/{{.ID}}/end" data-confirm="{{$.T "End the connection to %s? Its access and everything it still has waiting ends at once." .Origin}}"><button class="danger sm">{{$.T "End"}}</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">{{.T "No FullZit is connected."}}</p>{{end}}
+</section>
+</div>
+</div>
+{{end}}

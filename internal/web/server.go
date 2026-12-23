@@ -40,6 +40,7 @@ type Server struct {
 	checks   scriptChecks   // the script checks that run now
 	// checksAtOnce: first runs of script checks are not spread (tests).
 	checksAtOnce bool
+	connects     connects // FullZit connections that wait for Allow or the exchange (connect.go)
 	policies     policyCache     // the policies of the background loops
 	forecast     forecasts       // disk-full forecasts of all devices
 	backups      backupRunner    // one console backup at a time
@@ -398,6 +399,10 @@ func (s *Server) Handler() http.Handler {
 
 	app := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
 	admin := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
+	mux.HandleFunc("GET /connect", s.handleConnectPage) // checks the request before the sign-in
+	admin("POST /connect", s.handleConnectAnswer)
+	admin("GET /settings/connections", s.handleConnections)
+	admin("POST /settings/connections/{cid}/end", s.handleConnectionEnd)
 	app("GET /{$}", s.handleOverview)
 	app("GET /customers", s.handleCustomers)
 	app("POST /customers", s.handleCustomerCreate)

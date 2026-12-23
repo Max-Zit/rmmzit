@@ -161,13 +161,13 @@ func (s *Store) CreateJob(ctx context.Context, j *ScriptJob, devices []int64) er
 	return tx.Commit(ctx)
 }
 
-const jobCols = `j.id, j.script_id, j.schedule_id, j.name, j.shell, j.body, j.timeout, j.created_by, j.created_at, j.expires_at,
+const jobCols = `j.id, j.script_id, j.schedule_id, j.name, j.shell, j.body, j.timeout, j.created_by, j.created_at, j.expires_at, j.token_id,
 	count(d.*), count(*) FILTER (WHERE d.status='pending'), count(*) FILTER (WHERE d.status='running'),
 	count(*) FILTER (WHERE d.status='done'), count(*) FILTER (WHERE d.status='failed'), count(*) FILTER (WHERE d.status='expired')`
 
 func scanJob(row interface{ Scan(...any) error }) (*ScriptJob, error) {
 	var j ScriptJob
-	if err := row.Scan(&j.ID, &j.ScriptID, &j.ScheduleID, &j.Name, &j.Shell, &j.Body, &j.Timeout, &j.CreatedBy, &j.CreatedAt, &j.ExpiresAt,
+	if err := row.Scan(&j.ID, &j.ScriptID, &j.ScheduleID, &j.Name, &j.Shell, &j.Body, &j.Timeout, &j.CreatedBy, &j.CreatedAt, &j.ExpiresAt, &j.TokenID,
 		&j.Total, &j.Pending, &j.Running, &j.Done, &j.Failed, &j.Expired); err != nil {
 		return nil, notFound(err)
 	}
@@ -398,6 +398,15 @@ func (s *Store) MarkScheduleFired(ctx context.Context, id int64, at time.Time) (
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// ScriptRunToken is the API token that started a script run, by its task or
+// its job (nil: none).
+func (s *Store) ScriptRunToken(ctx context.Context, runID int64) (*int64, error) {
+	var id *int64
+	err := s.db.QueryRow(ctx, `SELECT COALESCE((SELECT token_id FROM device_tasks WHERE run_id=$1 AND token_id IS NOT NULL LIMIT 1),
+		(SELECT j.token_id FROM script_runs r JOIN script_jobs j ON j.id=r.job_id WHERE r.id=$1))`, runID).Scan(&id)
+	return id, err
 }
 
 // ScriptStreak is the recent outcome of a library script on a device that

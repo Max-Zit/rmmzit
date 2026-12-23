@@ -1,0 +1,28 @@
+{{template "app" .}}
+{{define "content"}}{{$d := .Data}}
+<h1>{{.T "Connect FullZit"}}</h1>
+<section class="panel connect">
+  <p>{{.T "A FullZit console asks for access to this RMMZit server."}}</p>
+  {{if $d.Known}}<p class="connect-host mono">{{$d.Host}}</p>
+  <p class="small muted">{{.T "This address is connected already; allowing it renews the connection."}} {{.T "Approved by %s, valid until %s." $d.Known.Approver ($.Time $d.Known.ExpiresAt)}}</p>
+  {{else}}<div class="flash warn" role="note">{{template "icon" "alert"}}<span>{{.T "This FullZit is not known here. Go on only if you started this yourself in your own FullZit a moment ago."}}</span></div>{{end}}
+  {{with $d.Req.Name}}<p class="small muted">{{$.T "It calls itself:"}} “{{.}}”</p>{{end}}
+  <form method="post" action="/connect" class="stack">
+    <input type="hidden" name="form" value="{{$d.Form}}">
+    {{if not $d.Known}}<label>{{.T "Type the address of your FullZit"}}<input name="address" value="{{$d.Address}}" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="fullzit.example.com"><small>{{.T "As it stands in the address bar of your FullZit. It must be the address this request came from."}}</small></label>{{end}}
+    <fieldset class="box">
+      <legend>{{.T "It may"}}</legend>
+      <label class="check"><input type="checkbox" checked disabled>{{.T "Read: customers, devices, alerts, updates, vulnerabilities and the software list"}}</label>
+      {{if $d.Req.Actions}}<label class="check"><input type="checkbox" name="actions" value="1" {{if $d.Actions}}checked{{end}}>{{.T "Carry out actions: install updates and programs, control services, restart, shut down or isolate computers, and run scripts"}}</label>
+      <p class="small muted">{{.T "Scripts run with full rights on every computer of every customer."}}</p>
+      <label class="check"><input type="checkbox" name="run_as_user" value="1" {{if $d.RunAsUser}}checked{{end}}>{{.T "Also run scripts as the signed-in user"}}{{if and $d.Known $d.Known.RunAsUser}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
+      {{if not $d.AsUserOn}}<p class="small muted">{{.T "Works only while scripts as the signed-in user are allowed in Settings → Sign-in and security."}}</p>{{end}}
+      <label class="check"><input type="checkbox" name="manage_ad" value="1" {{if $d.ManageAD}}checked{{end}}>{{.T "Also manage domain accounts: find users, disable (waits for your approval), remove from groups, unlock"}}{{if and $d.Known $d.Known.ManageAD}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
+      <p class="small muted">{{.T "Only on domain controllers where an administrator switched it on; never for administrative accounts."}}</p>{{end}}
+    </fieldset>
+    <p class="small muted">{{.T "The access is valid for %d days, works only from the address of the FullZit server, and can be ended at any time in Settings → FullZit connections." $d.Days}}</p>
+    {{if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p class="small muted">{{.T "Confirmed by your recent sign-in (within 5 minutes); sign in again if it is older."}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
+    <div class="row"><button class="primary" name="answer" value="allow">{{.T "Allow"}}</button><button class="secondary" name="answer" value="cancel">{{.T "Cancel"}}</button></div>
+  </form>
+</section>
+{{end}}

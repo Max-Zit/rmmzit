@@ -105,6 +105,11 @@ func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, 
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
 		return nil, nil, false
 	}
+	if !tokenFromHere(r, tok.SourceAddress) {
+		s.log.Warn("API: token used from another address", "token", tok.ID, "ip", ip)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this token works only from the address it was made for"})
+		return nil, nil, false
+	}
 	return u, tok, true
 }
 
@@ -133,6 +138,10 @@ func (s *Server) apiRoute(role string, idem bool, h apiFunc) http.HandlerFunc {
 		}
 		if (role == store.RoleAdmin && !u.IsAdmin()) || (role == store.RoleTechnician && !u.CanWrite()) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the token's role does not allow this"})
+			return
+		}
+		if tok.ConnectionKind == store.ConnAction && !connectCalls[r.Pattern] {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the action token of a FullZit connection cannot do this"})
 			return
 		}
 		u.Username = u.Username + " (API token " + strconv.Quote(tok.Name) + ")"
@@ -246,7 +255,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "devices.stopped_services", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "devices.stopped_services", "connect.v1", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -312,6 +321,9 @@ func (s *Server) APIHandler() http.Handler {
 
 	// Works without a token too (the version and features only).
 	mux.HandleFunc("GET /api/v1/zit/info", s.apiZitInfo)
+	mux.HandleFunc("GET /api/v1/connect", s.apiConnectInfo)
+	mux.HandleFunc("POST /api/v1/connect/token", s.apiConnectToken)
+	read("DELETE /api/v1/connect", s.apiConnectEnd)
 	read("GET /api/v1/me", s.apiMe)
 	read("GET /api/v1/customers", s.apiCustomers)
 	read("GET /api/v1/customers/{id}/sites", s.apiSites)
@@ -586,6 +598,9 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 	if err := apiBody(r, &q); err != nil {
 		return 0, nil, err
 	}
+	if t := apiTokenFrom(r.Context()); t != nil && t.ConnectionKind == store.ConnAction && !connectKinds[q.Kind] {
+		return 0, nil, apiErr(http.StatusForbidden, "the action token of a FullZit connection cannot queue this kind of task")
+	}
 	kind, title, titleArgs, args, err := s.apiTaskArgs(r.Context(), d, q)
 	if err != nil {
 		return 0, nil, err
@@ -725,6 +740,9 @@ func (s *Server) apiTaskFor(r *http.Request, u *store.User) (*store.DeviceTask, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := ownWork(r.Context(), t.TokenID); err != nil {
+		return nil, nil, err
+	}
 	d, err := s.store.Device(r.Context(), t.DeviceID)
 	if err != nil || !u.SeesCustomer(d.CustomerID) {
 		return nil, nil, store.ErrNotFound
@@ -781,6 +799,13 @@ func (s *Server) apiScriptRun(r *http.Request, u *store.User) (int, any, error) 
 	}
 	run, err := s.store.ScriptRunByID(r.Context(), id)
 	if err != nil {
+		return 0, nil, err
+	}
+	by, err := s.store.ScriptRunToken(r.Context(), id)
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := ownWork(r.Context(), by); err != nil {
 		return 0, nil, err
 	}
 	d, err := s.store.Device(r.Context(), run.DeviceID)
@@ -866,6 +891,9 @@ func (s *Server) apiJob(r *http.Request, u *store.User) (int, any, error) {
 	}
 	j, err := s.store.Job(r.Context(), id)
 	if err != nil {
+		return 0, nil, err
+	}
+	if err := ownWork(r.Context(), j.TokenID); err != nil {
 		return 0, nil, err
 	}
 	devs, err := s.store.JobDevices(r.Context(), id)

@@ -24,6 +24,28 @@ type APIToken struct {
 	// RunAsUser: the token may run scripts as the user signed in on a
 	// Windows device (chosen when it is made, never changed later).
 	RunAsUser bool
+	// ConnectionID and ConnectionKind: the token belongs to a FullZit
+	// connection (connections.go); it ends when the account it acts as is
+	// no longer an administrator.
+	ConnectionID   *int64
+	ConnectionKind string
+	// SourceAddress: the token works only from this address (IPv6: its
+	// /64); "" = from everywhere.
+	SourceAddress string
+	// ManageAD: an action token of a connection that may manage domain
+	// accounts.
+	ManageAD bool
+}
+
+const tokenCols = `id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user, connection_id, connection_kind, source_address, manage_ad`
+
+func scanToken(row interface{ Scan(...any) error }) (*APIToken, error) {
+	var t APIToken
+	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser,
+		&t.ConnectionID, &t.ConnectionKind, &t.SourceAddress, &t.ManageAD); err != nil {
+		return nil, notFound(err)
+	}
+	return &t, nil
 }
 
 // APITokenOptions are the choices made when a token is created.
@@ -75,24 +97,29 @@ func (s *Store) CreateAPITokenWith(ctx context.Context, u *User, name, role stri
 
 // APITokens lists the tokens of a user.
 func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user FROM api_tokens WHERE user_id=$1 ORDER BY id`, userID)
+	rows, err := s.db.Query(ctx, `SELECT `+tokenCols+` FROM api_tokens WHERE user_id=$1 ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []APIToken
 	for rows.Next() {
-		var t APIToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser); err != nil {
+		t, err := scanToken(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, t)
+		out = append(out, *t)
 	}
 	return out, rows.Err()
 }
 
-// DeleteAPIToken removes a token of a user.
+// DeleteAPIToken removes a token of a user. A token of a FullZit connection
+// ends the whole connection.
 func (s *Store) DeleteAPIToken(ctx context.Context, userID, id int64) error {
+	conn, err := s.db.Exec(ctx, `DELETE FROM fullzit_connections WHERE id=(SELECT connection_id FROM api_tokens WHERE id=$1 AND user_id=$2)`, id, userID)
+	if err != nil || conn.RowsAffected() > 0 {
+		return err
+	}
 	tag, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE id=$1 AND user_id=$2`, id, userID)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
@@ -118,18 +145,16 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 	if !strings.HasPrefix(secret, TokenPrefix) || len(secret) > 200 {
 		return nil, nil, ErrNotFound
 	}
-	var t APIToken
-	err := s.db.QueryRow(ctx, `UPDATE api_tokens SET last_used_at=$2 WHERE token_hash=$1 AND (expires_at IS NULL OR expires_at > $2)
-		RETURNING id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user`, auth.HashToken("api", secret), s.now()).
-		Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser)
+	t, err := scanToken(s.db.QueryRow(ctx, `UPDATE api_tokens SET last_used_at=$2 WHERE token_hash=$1 AND (expires_at IS NULL OR expires_at > $2)
+		RETURNING `+tokenCols, auth.HashToken("api", secret), s.now()))
 	if err != nil {
-		return nil, nil, notFound(err)
+		return nil, nil, err
 	}
 	u, err := s.UserByID(ctx, t.UserID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, nil, err // the database, not the token
 	}
-	if err != nil || u.Disabled {
+	if err != nil || u.Disabled || (t.ConnectionID != nil && !u.IsAdmin()) {
 		return nil, nil, ErrNotFound
 	}
 	if roleRank[t.Role] < roleRank[u.Role] {
@@ -139,7 +164,7 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 		}
 		u.Role = t.Role
 	}
-	return u, &t, nil
+	return u, t, nil
 }
 
 // TokenExists reports whether the API token id is not deleted (it may have
@@ -158,14 +183,17 @@ func (s *Store) TokenExists(ctx context.Context, id int64) (bool, error) {
 func (s *Store) RunAsUserTokenValid(ctx context.Context, id int64) (bool, error) {
 	var tokRole, userRole string
 	var expires *time.Time
-	var runAsUser, disabled bool
-	err := s.db.QueryRow(ctx, `SELECT t.role, t.expires_at, t.run_as_user, u.role, u.disabled FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1`, id).
-		Scan(&tokRole, &expires, &runAsUser, &userRole, &disabled)
+	var runAsUser, disabled, conn bool
+	err := s.db.QueryRow(ctx, `SELECT t.role, t.expires_at, t.run_as_user, u.role, u.disabled, t.connection_id IS NOT NULL FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=$1`, id).
+		Scan(&tokRole, &expires, &runAsUser, &userRole, &disabled, &conn)
 	if errors.Is(notFound(err), ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	if conn && userRole != RoleAdmin {
+		return false, nil
 	}
 	role := min(roleRank[tokRole], roleRank[userRole])
 	return runAsUser && !disabled && role >= roleRank[RoleTechnician] && (expires == nil || expires.After(s.now())), nil
