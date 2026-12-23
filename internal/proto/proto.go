@@ -96,6 +96,9 @@ type Hello struct {
 	// connection (see KeepsResult): still running, or finished with their
 	// result kept (agents 0.25+).
 	Resume []string `json:"resume,omitempty"`
+	// DomainController: the computer is an Active Directory domain
+	// controller (agents 0.28+; nil: not known).
+	DomainController *bool `json:"domain_controller,omitempty"`
 }
 
 // Welcome tells the agent how often to report.

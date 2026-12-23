@@ -16,7 +16,7 @@ type DeviceTask struct {
 	Title      string // a translation key; TitleArgs fill its %s
 	TitleArgs  []string
 	Args       json.RawMessage
-	Status     string // queued, running, done, failed, cancelled, expired
+	Status     string // pending_approval, queued, running, done, failed, cancelled, expired, refused
 	CreatedBy  string
 	CreatedAt  time.Time
 	StartedAt  *time.Time
@@ -29,17 +29,25 @@ type DeviceTask struct {
 	RunID      *int64 // the stored script run of a script or job task
 	// TokenID is the API token that queued it (nil: none).
 	TokenID *int64
+	// Note is what the API client says about the task (shown to people).
+	Note string
+	// ApprovedBy: the administrator who let it run (API tasks that waited).
+	ApprovedBy string
+	ApprovedAt *time.Time
+	Data       json.RawMessage // what it found out, for the API
 }
 
-// Active reports whether the task is still queued or running.
-func (t *DeviceTask) Active() bool { return t.Status == "queued" || t.Status == "running" }
+// Active reports whether the task still waits or runs.
+func (t *DeviceTask) Active() bool {
+	return t.Status == "queued" || t.Status == "running" || t.Status == StatusPending
+}
 
-const taskCols = `id, device_id, kind, title, title_args, args, status, created_by, created_at, started_at, finished_at, expires_at, result, result_args, link, job_id, run_id, token_id`
+const taskCols = `id, device_id, kind, title, title_args, args, status, created_by, created_at, started_at, finished_at, expires_at, result, result_args, link, job_id, run_id, token_id, note, approved_by, approved_at, data`
 
 func scanTask(row interface{ Scan(...any) error }) (*DeviceTask, error) {
 	var t DeviceTask
 	if err := row.Scan(&t.ID, &t.DeviceID, &t.Kind, &t.Title, &t.TitleArgs, &t.Args, &t.Status, &t.CreatedBy, &t.CreatedAt, &t.StartedAt, &t.FinishedAt,
-		&t.ExpiresAt, &t.Result, &t.ResultArgs, &t.Link, &t.JobID, &t.RunID, &t.TokenID); err != nil {
+		&t.ExpiresAt, &t.Result, &t.ResultArgs, &t.Link, &t.JobID, &t.RunID, &t.TokenID, &t.Note, &t.ApprovedBy, &t.ApprovedAt, &t.Data); err != nil {
 		return nil, notFound(err)
 	}
 	return &t, nil
@@ -62,14 +70,18 @@ func (s *Store) tasks(ctx context.Context, q string, args ...any) ([]DeviceTask,
 	return out, rows.Err()
 }
 
-// AddTask queues a task.
+// AddTask queues a task; with Status StatusPending it waits for an
+// administrator first.
 func (s *Store) AddTask(ctx context.Context, t *DeviceTask) error {
-	t.Status, t.CreatedAt = "queued", s.now()
+	if t.Status != StatusPending {
+		t.Status = "queued"
+	}
+	t.CreatedAt = s.now()
 	if len(t.Args) == 0 {
 		t.Args = json.RawMessage("{}")
 	}
-	return s.db.QueryRow(ctx, `INSERT INTO device_tasks(device_id, kind, title, title_args, args, status, created_by, created_at, expires_at, token_id)
-		VALUES($1,$2,$3,$9,$4,$5,$6,$7,$8,$10) RETURNING id`, t.DeviceID, t.Kind, t.Title, t.Args, t.Status, t.CreatedBy, t.CreatedAt, t.ExpiresAt, nonNil(t.TitleArgs), t.TokenID).Scan(&t.ID)
+	return s.db.QueryRow(ctx, `INSERT INTO device_tasks(device_id, kind, title, title_args, args, status, created_by, created_at, expires_at, token_id, note)
+		VALUES($1,$2,$3,$9,$4,$5,$6,$7,$8,$10,$11) RETURNING id`, t.DeviceID, t.Kind, t.Title, t.Args, t.Status, t.CreatedBy, t.CreatedAt, t.ExpiresAt, nonNil(t.TitleArgs), t.TokenID, t.Note).Scan(&t.ID)
 }
 
 // AddRunningTask records a task that starts at once (a job run).
@@ -91,8 +103,8 @@ func (s *Store) Task(ctx context.Context, id int64) (*DeviceTask, error) {
 // DeviceTasks lists the tasks of a device: all active ones and the newest
 // finished ones.
 func (s *Store) DeviceTasks(ctx context.Context, deviceID int64, finished int) ([]DeviceTask, error) {
-	return s.tasks(ctx, `(SELECT `+taskCols+` FROM device_tasks WHERE device_id=$1 AND status IN ('queued', 'running'))
-		UNION ALL (SELECT `+taskCols+` FROM device_tasks WHERE device_id=$1 AND status NOT IN ('queued', 'running') ORDER BY id DESC LIMIT $2)
+	return s.tasks(ctx, `(SELECT `+taskCols+` FROM device_tasks WHERE device_id=$1 AND status IN ('pending_approval', 'queued', 'running'))
+		UNION ALL (SELECT `+taskCols+` FROM device_tasks WHERE device_id=$1 AND status NOT IN ('pending_approval', 'queued', 'running') ORDER BY id DESC LIMIT $2)
 		ORDER BY id DESC`, deviceID, finished)
 }
 
@@ -115,7 +127,7 @@ func (s *Store) ClaimTasks(ctx context.Context, devices []int64) ([]DeviceTask, 
 		  AND NOT EXISTS (SELECT 1 FROM device_tasks r WHERE r.device_id=t.device_id AND r.status='running' AND r.job_id IS NULL)
 		ORDER BY t.device_id, t.id)
 		UPDATE device_tasks x SET status='running', started_at=$2 FROM c WHERE x.id=c.id AND x.status='queued'
-		RETURNING x.id, x.device_id, x.kind, x.title, x.title_args, x.args, x.status, x.created_by, x.created_at, x.started_at, x.finished_at, x.expires_at, x.result, x.result_args, x.link, x.job_id, x.run_id, x.token_id`,
+		RETURNING x.id, x.device_id, x.kind, x.title, x.title_args, x.args, x.status, x.created_by, x.created_at, x.started_at, x.finished_at, x.expires_at, x.result, x.result_args, x.link, x.job_id, x.run_id, x.token_id, x.note, x.approved_by, x.approved_at, x.data`,
 		devices, now)
 }
 
@@ -145,7 +157,7 @@ func (s *Store) SetTaskRun(ctx context.Context, taskID, runID int64) error {
 // CancelQueuedTask cancels a task that has not started; it reports whether
 // the task was still queued.
 func (s *Store) CancelQueuedTask(ctx context.Context, id int64, by string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='cancelled', result='cancelled by %s', result_args=ARRAY[$2::text], finished_at=$3 WHERE id=$1 AND status='queued'`,
+	tag, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='cancelled', result='cancelled by %s', result_args=ARRAY[$2::text], finished_at=$3 WHERE id=$1 AND status IN ('queued', 'pending_approval')`,
 		id, by, s.now())
 	return tag.RowsAffected() == 1, err
 }
@@ -154,7 +166,7 @@ func (s *Store) CancelQueuedTask(ctx context.Context, id int64, by string) (bool
 // failRunning (server start) also ends tasks that were in flight.
 func (s *Store) ExpireTasks(ctx context.Context, failRunning bool) error {
 	now := s.now()
-	if _, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status='queued' AND expires_at <= $1`, now); err != nil {
+	if _, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status IN ('queued', 'pending_approval') AND expires_at <= $1`, now); err != nil {
 		return err
 	}
 	if failRunning {

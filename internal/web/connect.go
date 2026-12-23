@@ -650,11 +650,16 @@ var connectCalls = map[string]bool{
 	"GET /api/v1/script-runs/{id}":       true,
 	"GET /api/v1/jobs/{id}":              true,
 	"GET /api/v1/software":               true,
+	"GET /api/v1/devices/{id}/ad/users":  true, // only with the right to manage domain accounts (apiADUsers)
 }
 
 // connectKinds are the task kinds the action token may queue.
 var connectKinds = map[string]bool{"patch.scan": true, "patch.install": true, "power": true, "isolate": true, "release": true,
 	"winget": true, "choco": true, "service": true, "script": true}
+
+// connectADKinds are the ones it may queue too when it may manage domain
+// accounts.
+var connectADKinds = map[string]bool{"ad.user.disable": true, "ad.user.remove_groups": true, "ad.user.unlock": true}
 
 // ownWork refuses the action token of a connection what it did not start.
 func ownWork(ctx context.Context, tokenID *int64) error {

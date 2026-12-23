@@ -154,7 +154,7 @@ func TestStoppedServicesAPI(t *testing.T) {
 	if list, _, _ = e.st.StoppedServices(ctx, d.ID); len(list) != 1 || !list["Spooler"].Equal(t0.Add(10*time.Hour)) {
 		t.Fatalf("after a long pause: %v", list)
 	}
-	save(t0.Add(10*time.Hour+5*time.Minute))
+	save(t0.Add(10*time.Hour + 5*time.Minute))
 	if list, _, _ = e.st.StoppedServices(ctx, d.ID); len(list) != 0 {
 		t.Fatalf("not cleared: %v", list)
 	}

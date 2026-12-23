@@ -1,0 +1,77 @@
+{{template "app" .}}
+{{define "content"}}
+{{$d := .Data.D}}
+<p class="back"><a href="/customers/{{$d.CustomerID}}">{{$d.Customer}}</a> / <a href="/sites/{{$d.SiteID}}">{{$d.Site}}</a> / <a href="/devices/{{$d.ID}}">{{$d.Hostname}}</a></p>
+<h1>{{template "icon" "users"}}Active Directory <span class="muted h1-sub">{{$d.Hostname}}</span></h1>
+{{template "devtabs" (devtabs . $d "ad")}}
+{{with .Data.Err}}<div class="flash err" role="alert">{{template "icon" "alert"}}<span>{{.}}</span></div>{{end}}
+{{with .Data.Shown}}<section class="panel">
+  <h2>{{template "icon" "key"}}{{$.T "Password of %s" .Account}}</h2>
+  <p><code class="secret" id="adpw">{{.Password}}</code> <button type="button" class="secondary sm" data-copy="#adpw">{{$.T "Copy"}}</button></p>
+  <p class="small muted">{{$.T "It is shown only now and is no longer stored. The user must choose an own password at the next sign-in."}}</p>
+  <p><a href="/devices/{{$d.ID}}/ad">{{$.T "Back"}}</a></p>
+</section>{{else}}
+{{if .Data.Off}}<section class="panel">
+  <h2>{{.T "Domain accounts"}}</h2>
+  <p>{{.T "This computer is a domain controller. RMMZit can find, create, disable and unlock domain accounts here, set a new password, remove an account from its groups and move it. It never changes administrative, built-in or service accounts."}}</p>
+  {{if .User.IsAdmin}}<form method="post" action="/devices/{{$d.ID}}/ad/switch" class="stack">
+    <input type="hidden" name="on" value="1">
+    {{if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p>{{template "freshnote" .}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" required autocomplete="current-password"></label>{{end}}
+    <div><button class="primary">{{.T "Switch on for this domain controller"}}</button></div>
+  </form>{{else}}<p class="muted">{{.T "An administrator can switch it on here."}}</p>{{end}}
+</section>{{else}}
+{{range .Data.Passwords}}<section class="panel">
+  <form method="post" action="/devices/{{$d.ID}}/ad/password/{{.TaskID}}" class="row">
+    <span>{{template "icon" "key"}} {{$.T "The password of %s is ready. It is shown once, until %s." .Account ($.Time .ExpiresAt)}}</span>
+    {{template "confirmfield" $}}
+    <button class="primary sm">{{$.T "Show the password"}}</button>
+  </form>
+</section>{{end}}
+<section class="panel">
+  <h2>{{.T "Find an account"}}{{with .Data.Domain}} <span class="muted small mono">{{.}}</span>{{end}}</h2>
+  <form method="get" action="/devices/{{$d.ID}}/ad" class="row filter">
+    <input type="search" name="q" value="{{.Data.Q}}" minlength="2" maxlength="256" placeholder="{{.T "Name, user name or email"}}" aria-label="{{.T "Name, user name or email"}}">
+    <button class="secondary">{{.T "Search"}}</button>
+  </form>
+  {{if .Data.Users}}<div class="table-wrap mt"><table>
+    <thead><tr><th>{{.T "Account"}}</th><th>{{.T "Status"}}</th><th class="hide-sm">{{.T "Unit and groups"}}</th><th class="hide-sm">{{.T "Last sign-in"}}</th><th></th></tr></thead>
+    <tbody>{{range .Data.Users}}{{$u := .}}<tr>
+      <td><b>{{or .DisplayName .SAM}}</b><br><span class="small mono">{{.SAM}}</span>{{with .Mail}}<br><span class="small muted">{{.}}</span>{{end}}</td>
+      <td>{{if .Enabled}}<span class="badge ok"><i></i>{{$.T "enabled"}}</span>{{else}}<span class="badge"><i></i>{{$.T "disabled"}}</span>{{end}}{{if .Locked}} <span class="badge bad"><i></i>{{$.T "locked out"}}</span>{{end}}{{if .Privileged}} <span class="badge warn"><i></i>{{$.T "protected"}}</span>{{end}}</td>
+      <td class="hide-sm small">{{.OU}}{{with .Groups}}<br><span class="muted">{{join . ", "}}</span>{{end}}</td>
+      <td class="hide-sm small">{{if .LastLogon}}{{$.Ago .LastLogon}}{{else}}—{{end}}</td>
+      <td class="actions">{{if .Privileged}}<span class="small muted">{{$.T "RMMZit changes nothing on this account."}}</span>{{else}}
+        <form method="post" action="/devices/{{$d.ID}}/ad" class="stack"><input type="hidden" name="guid" value="{{.GUID}}">
+          <div class="row">{{if .Locked}}<button class="primary sm" name="action" value="unlock">{{$.T "Unlock"}}</button>{{end}}
+          <button class="secondary sm" name="action" value="reset_password" data-confirm="{{$.T "Set a new password for %s? The old one stops working at once." .SAM}}">{{$.T "New password"}}</button>
+          {{if .Enabled}}<button class="danger sm" name="action" value="disable" data-confirm="{{$.T "Disable the account %s? The user cannot sign in any more." .SAM}}">{{$.T "Disable"}}</button>{{else}}<button class="secondary sm" name="action" value="enable" data-confirm="{{$.T "Enable the account %s?" .SAM}}">{{$.T "Enable"}}</button>{{end}}
+          {{if .Groups}}<button class="secondary sm" name="action" value="remove_groups" data-confirm="{{$.T "Remove %s from all its groups (%d)? The list of groups stays in the activity." .SAM (len .Groups)}}">{{$.T "Remove from groups"}}</button>{{end}}</div>
+          {{if $.Data.OUs}}<div class="row"><select name="ou" aria-label="{{$.T "Unit"}}">{{range $.Data.OUs}}<option value="{{.DN}}" {{if eq .DN $u.OU}}selected{{end}}>{{.Name}}</option>{{end}}</select><button class="ghost sm" name="action" value="move_ou">{{$.T "Move"}}</button></div>{{end}}
+        </form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>{{if .Data.More}}<p class="small muted">{{.T "More accounts match; search for more of the name."}}</p>{{end}}
+  {{else if .Data.Searched}}<p class="muted mt">{{.T "No account matches."}}</p>{{end}}
+</section>
+{{if .Data.OUs}}<section class="panel">
+  <h2>{{.T "New account"}}</h2>
+  {{$n := .Data.New}}<form method="post" action="/devices/{{$d.ID}}/ad" class="stack" autocomplete="off">
+    <div class="cols">
+      <label>{{.T "First name"}}<input name="given_name" value="{{$n.GivenName}}" maxlength="64"></label>
+      <label>{{.T "Last name"}}<input name="surname" value="{{$n.Surname}}" maxlength="64"></label>
+    </div>
+    <div class="cols">
+      <label>{{.T "User name"}}<input name="sam" value="{{$n.SAM}}" required maxlength="20" autocapitalize="none" spellcheck="false" class="mono"></label>
+      <label>{{.T "User principal name"}}<input name="upn" value="{{$n.UPN}}" required maxlength="300" autocapitalize="none" spellcheck="false" placeholder="name@example.com" class="mono"></label>
+      <label>{{.T "Email"}} <small>{{.T "optional"}}</small><input type="email" name="mail" value="{{$n.Mail}}" maxlength="300"></label>
+    </div>
+    <label>{{.T "Unit"}}<select name="ou" required>{{range .Data.OUs}}<option value="{{.DN}}" {{if eq .DN $n.OU}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label>{{.T "Groups"}} <small>{{.T "optional, one per line; administrative groups are refused"}}</small><textarea name="groups" rows="2" spellcheck="false">{{.Data.NewGroups}}</textarea></label>
+    <p class="small muted">{{.T "RMMZit makes a random first password and shows it once. The user must change it at the first sign-in."}}</p>
+    <div><button class="primary" name="action" value="create">{{.T "Create the account"}}</button></div>
+  </form>
+</section>{{end}}
+{{if .User.IsAdmin}}<section class="panel">
+  <form method="post" action="/devices/{{$d.ID}}/ad/switch" data-confirm="{{.T "Switch the Active Directory actions off for this domain controller?"}}"><input type="hidden" name="on" value="0"><button class="ghost sm">{{.T "Switch the Active Directory actions off"}}</button></form>
+</section>{{end}}
+{{end}}{{end}}
+{{end}}

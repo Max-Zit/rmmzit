@@ -14,7 +14,7 @@
     <tbody>
     {{range .Data.Tasks}}{{if .Active}}<tr>
       <td><b>{{$.TaskText .Title .TitleArgs}}</b></td>
-      <td class="nowrap">{{if eq .Status "running"}}<span class="badge warn"><i></i>{{$.T "running"}}</span>{{else}}<span class="badge"><i></i>{{$.T "waiting"}}</span>{{end}}</td>
+      <td class="nowrap">{{if eq .Status "running"}}<span class="badge warn"><i></i>{{$.T "running"}}</span>{{else if eq .Status "pending_approval"}}<span class="badge warn"><i></i>{{$.T "waits for approval"}}</span>{{else}}<span class="badge"><i></i>{{$.T "waiting"}}</span>{{end}}</td>
       <td class="hide-sm small">{{.CreatedBy}}</td>
       <td class="hide-sm small nowrap">{{if .StartedAt}}{{$.Ago .StartedAt}}{{else}}{{$.Ago .CreatedAt}}{{end}}</td>
       <td class="nowrap actions">{{if $.User.CanWrite}}
@@ -50,7 +50,7 @@
     <thead><tr><th>{{.T "Task"}}</th><th>{{.T "Result"}}</th><th class="hide-sm">{{.T "Started by"}}</th><th class="hide-sm">{{.T "Ended"}}</th></tr></thead>
     <tbody>{{range .Data.Tasks}}{{if not .Active}}<tr>
       <td>{{if .Link}}<a href="{{.Link}}">{{$.TaskText .Title .TitleArgs}}</a>{{else}}{{$.TaskText .Title .TitleArgs}}{{end}}</td>
-      <td>{{if eq .Status "done"}}<span class="badge ok"><i></i>{{$.T "succeeded"}}</span>{{else if eq .Status "cancelled"}}<span class="badge"><i></i>{{$.T "cancelled"}}</span>{{else if eq .Status "expired"}}<span class="badge"><i></i>{{$.T "expired"}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "failed"}}</span>{{end}}
+      <td>{{if eq .Status "done"}}<span class="badge ok"><i></i>{{$.T "succeeded"}}</span>{{else if eq .Status "cancelled"}}<span class="badge"><i></i>{{$.T "cancelled"}}</span>{{else if eq .Status "expired"}}<span class="badge"><i></i>{{$.T "expired"}}</span>{{else if eq .Status "refused"}}<span class="badge"><i></i>{{$.T "refused"}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "failed"}}</span>{{end}}
         {{if .Result}}<span class="small">{{$.TaskResult .}}</span>{{end}}</td>
       <td class="hide-sm small">{{.CreatedBy}}</td>
       <td class="hide-sm small nowrap">{{$.Time .FinishedAt}}</td>

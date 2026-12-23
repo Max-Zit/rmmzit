@@ -1,0 +1,17 @@
+{{template "app" .}}
+{{define "content"}}
+<h1>{{.T "Approvals"}}</h1>
+<p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: disabling an account, a new password, scripts and new programs."}}</p>
+{{range .Data}}{{$t := .T}}<section class="panel">
+  <h2>{{$.TaskText $t.Title $t.TitleArgs}}</h2>
+  <p>{{$.T "Device"}}: <a href="/devices/{{.D.ID}}">{{.D.Hostname}}</a> <span class="muted">({{.D.Customer}} / {{.D.Site}})</span><br>
+  {{$.T "Asked by"}}: {{$t.CreatedBy}}, {{$.Time $t.CreatedAt}} · {{$.T "waits until %s" ($.Time $t.ExpiresAt)}}
+  {{with $t.Note}}<br>{{$.T "Note"}}: {{.}}{{end}}{{with .As}}<br>{{$.T "Runs as"}}: {{.}}{{end}}</p>
+  {{if .Script}}<details open><summary>{{$.T "Script"}} ({{shell .Shell}})</summary><pre class="output">{{.Script}}</pre></details>{{end}}
+  <form method="post" action="/approvals/{{$t.ID}}" class="row">
+    {{if $.User.TOTPEnabled}}<label>{{$.T "Your code from the app, to confirm"}}<input name="confirm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq $.User.Source "sso"}}<p>{{template "freshnote" $}}</p>{{else}}<label>{{$.T "Your password, to confirm"}}<input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
+    <button class="primary" name="answer" value="approve">{{$.T "Approve"}}</button>
+    <button class="secondary" name="answer" value="refuse">{{$.T "Refuse"}}</button>
+  </form>
+</section>{{else}}<section class="panel"><p class="muted">{{.T "Nothing waits for your approval."}}</p></section>{{end}}
+{{end}}

@@ -40,7 +40,7 @@ type Server struct {
 	checks   scriptChecks   // the script checks that run now
 	// checksAtOnce: first runs of script checks are not spread (tests).
 	checksAtOnce bool
-	connects     connects // FullZit connections that wait for Allow or the exchange (connect.go)
+	connects     connects        // FullZit connections that wait for Allow or the exchange (connect.go)
 	policies     policyCache     // the policies of the background loops
 	forecast     forecasts       // disk-full forecasts of all devices
 	backups      backupRunner    // one console backup at a time
@@ -444,6 +444,12 @@ func (s *Server) Handler() http.Handler {
 	app("GET /devices/{id}/activity", s.handleActivity)
 	app("POST /devices/{id}/activity/{tid}/cancel", s.handleTaskCancel)
 	app("POST /devices/{id}/activity/jobs/{jid}/cancel", s.handleJobRunCancel)
+	app("GET /devices/{id}/ad", s.handleAD)
+	app("POST /devices/{id}/ad", s.handleADAction)
+	admin("POST /devices/{id}/ad/switch", s.handleADSwitch)
+	app("POST /devices/{id}/ad/password/{tid}", s.handleADPassword)
+	admin("GET /approvals", s.handleApprovals)
+	admin("POST /approvals/{tid}", s.handleApproval)
 	app("GET /devices/{id}/scripts", s.handleScripts)
 	app("GET /devices/{id}/scripts/{rid}", s.handleScripts)
 	app("POST /devices/{id}/scripts", s.handleScriptRun)

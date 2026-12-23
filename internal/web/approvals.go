@@ -1,0 +1,169 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/store"
+)
+
+// Approvals: what an API token asks for on a domain controller and could
+// take over or harm the whole domain waits until an administrator allows it
+// in the console with their own code or password. People who work in the
+// console are not held up.
+
+// approvalLife is how long a request waits for an administrator.
+const approvalLife = 24 * time.Hour
+
+// needsApproval reports whether a task of the API waits. Code that runs with
+// full rights on a domain controller counts whichever way it gets there: as
+// a script, or as a program of a public catalogue (remote control programs
+// are there too). Packages of the software library do not wait: an
+// administrator put them there with their arguments.
+func needsApproval(ctx context.Context, d *store.Device, kind string, args any) bool {
+	if apiTokenFrom(ctx) == nil {
+		return false
+	}
+	switch kind {
+	case "ad.user.disable", "ad.user.reset_password":
+		return true
+	case "script":
+		return isDC(d)
+	case "winget":
+		a, ok := args.(wingetTask)
+		return isDC(d) && (!ok || a.Action != proto.WingetUpgrade)
+	case "choco":
+		a, ok := args.(chocoTask)
+		return isDC(d) && (!ok || a.Action != proto.ChocoUpgrade)
+	}
+	return false
+}
+
+// noteApproval tells the administrators by email that something waits, at
+// most every five minutes.
+func (s *Server) noteApproval(ctx context.Context, d *store.Device, t *store.DeviceTask) {
+	ctx = context.WithoutCancel(ctx)
+	if ok, err := s.store.MarkOnce(ctx, "approval.mail", s.now().Truncate(5*time.Minute)); err != nil || !ok {
+		return
+	}
+	s.mailAdmins(ctx, "RMMZit: a request waits for your approval",
+		fmt.Sprintf("%s asks on %s:\n\n%s\n\nIt waits for an administrator in RMMZit → Approvals, for up to 24 hours.\n", t.CreatedBy, d.Hostname, taskText("en", t.Title, t.TitleArgs)))
+}
+
+type approvalRow struct {
+	T      store.DeviceTask
+	D      *store.Device
+	Script string
+	Shell  string
+	As     string
+}
+
+func (s *Server) approvalRows(ctx context.Context) ([]approvalRow, error) {
+	list, err := s.store.PendingTasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []approvalRow
+	for _, t := range list {
+		d, err := s.store.Device(ctx, t.DeviceID)
+		if err != nil {
+			continue
+		}
+		row := approvalRow{T: t, D: d}
+		if t.Kind == "script" {
+			var a scriptTask
+			if json.Unmarshal(t.Args, &a) == nil {
+				row.Script, row.Shell = a.Script, a.Shell
+				if a.RunAs == proto.RunAsUser {
+					row.As = runAsWho(a.User)
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
+	s.showApprovals(w, r, http.StatusOK, "")
+}
+
+func (s *Server) showApprovals(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
+	rows, err := s.approvalRows(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, status, "approvals", &Page{Title: "Approvals", Nav: "approvals", Data: rows, Error: errMsg})
+}
+
+func (s *Server) handleApproval(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	id, ok := pathID(r, "tid")
+	t, err := s.store.Task(r.Context(), id)
+	if !ok || err != nil || t.Status != store.StatusPending {
+		s.redirect(w, r, "/approvals", "This request does not wait any more.")
+		return
+	}
+	d, err := s.store.Device(r.Context(), t.DeviceID)
+	if err != nil {
+		s.redirect(w, r, "/approvals", "This request does not wait any more.")
+		return
+	}
+	title := taskText("en", t.Title, t.TitleArgs)
+	if r.FormValue("answer") != "approve" {
+		done, err := s.store.RefuseTask(r.Context(), t.ID, u.Username)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if done {
+			s.audit(r, "approval.refuse", deviceTarget(d), "refused %s on %q (task #%d, asked by %s)", title, d.Hostname, t.ID, t.CreatedBy)
+		}
+		s.redirect(w, r, "/approvals", "The request was refused.")
+		return
+	}
+	wrong := errWrongCode
+	if !u.TOTPEnabled {
+		wrong = errWrongPassword
+	}
+	if !s.stepUp(w, r, "approval", wrong, func() (stepResult, error) {
+		return s.checkOwnFactor(r, u, r.FormValue("confirm"))
+	}, func(err error) { s.showApprovals(w, r, http.StatusBadRequest, s.errText(r, err)) }) {
+		return
+	}
+	done, err := s.store.ApproveTask(r.Context(), t.ID, u.Username, taskLifetime)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if !done {
+		s.redirect(w, r, "/approvals", "This request does not wait any more.")
+		return
+	}
+	detail := ""
+	if t.Kind == "script" {
+		var a scriptTask
+		if json.Unmarshal(t.Args, &a) == nil {
+			detail = "\n--- script ---\n" + clip(a.Script, auditScript)
+		}
+	}
+	s.audit(r, "approval.allow", deviceTarget(d), "approved %s on %q (task #%d, asked by %s)%s", title, d.Hostname, t.ID, t.CreatedBy, detail)
+	go s.dispatchTasks(context.Background(), []int64{d.ID}) // #nosec G118 -- the task outlives this request
+	s.redirect(w, r, "/approvals", "Approved. It runs as soon as the computer is online.")
+}
+
+// cleanNote is the note of an API client about a task: one line of
+// printable text.
+func cleanNote(s string) string {
+	s = oneLine(strings.ToValidUTF8(s, ""), 100000)
+	if r := []rune(s); len(r) > 300 {
+		s = string(r[:300])
+	}
+	return s
+}

@@ -28,6 +28,7 @@
     <a href="/docs" class="{{if eq .Nav "docs"}}on{{end}}">{{template "icon" "book"}}{{.T "Documentation"}}</a>
     {{if .User.IsAdmin}}
     <span class="navlabel">{{.T "Administration"}}</span>
+    <a href="/approvals" class="{{if eq .Nav "approvals"}}on{{end}}">{{template "icon" "check"}}{{.T "Approvals"}}{{if .Approvals}} <span class="navcount">{{.Approvals}}</span>{{end}}</a>
     <a href="/users" class="{{if eq .Nav "users"}}on{{end}}">{{template "icon" "users"}}{{.T "Users"}}</a>
     <a href="/audit" class="{{if eq .Nav "audit"}}on{{end}}">{{template "icon" "audit"}}{{.T "Audit log"}}</a>
     <a href="/settings/network" class="{{if eq .Nav "settings"}}on{{end}}">{{template "icon" "settings"}}{{.T "Settings"}}</a>
@@ -150,6 +151,7 @@
   {{if .D.IsWindows}}<a href="/devices/{{$id}}/events" class="{{if eq .Cur "events"}}on{{end}}">{{template "icon" "audit"}}{{.P.T "Events"}}</a>
   <a href="/devices/{{$id}}/software" class="{{if eq .Cur "software"}}on{{end}}">{{template "icon" "plus"}}{{.P.T "Programs"}}</a>
   <a href="/devices/{{$id}}/registry" class="{{if eq .Cur "registry"}}on{{end}}">{{template "icon" "key"}}{{.P.T "Registry"}}</a>
+  {{if .P.IsDC .D}}<a href="/devices/{{$id}}/ad" class="{{if eq .Cur "ad"}}on{{end}}">{{template "icon" "users"}}Active Directory</a>{{end}}
   <a href="/devices/{{$id}}/tasks" class="{{if eq .Cur "tasks"}}on{{end}}">{{template "icon" "clock"}}{{.P.T "Scheduled tasks"}}</a>{{end}}
   {{end}}
   <a href="/devices/{{$id}}/history" class="{{if eq .Cur "history"}}on{{end}}">{{template "icon" "online"}}{{.P.T "History"}}</a>

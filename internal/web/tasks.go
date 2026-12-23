@@ -86,6 +86,12 @@ var taskKinds = map[string]taskKind{}
 // queueTask adds a task for a device and starts it if the device is online.
 // title is a translation key, titleArgs fill its %s.
 func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any) (*store.DeviceTask, error) {
+	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false)
+}
+
+// queueTaskWith is queueTask with the note of an API client; wait: the task
+// waits for an administrator first (approvals.go).
+func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, note string, wait bool) (*store.DeviceTask, error) {
 	if taskKinds[kind] == nil {
 		return nil, fmt.Errorf("unknown task %q", kind)
 	}
@@ -93,9 +99,16 @@ func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title
 	if err != nil {
 		return nil, err
 	}
-	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx)}
+	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx), Note: note}
+	if wait {
+		t.Status, t.ExpiresAt = store.StatusPending, s.now().Add(approvalLife)
+	}
 	if err := s.store.AddTask(ctx, t); err != nil {
 		return nil, err
+	}
+	if wait {
+		go s.noteApproval(ctx, d, t) // #nosec G118 -- outlives the request; own timeout
+		return t, nil
 	}
 	go s.dispatchTasks(context.Background(), []int64{d.ID}) // #nosec G118 -- the task outlives the request that queued it
 	return t, nil
@@ -107,6 +120,9 @@ func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title
 func (s *Server) DispatchTasks(ctx context.Context) {
 	if err := s.store.ExpireTasks(ctx, false); err != nil {
 		s.log.Warn("tasks: cannot expire", "err", err)
+	}
+	if err := s.store.PurgeADPasswords(ctx); err != nil {
+		s.log.Warn("cannot delete old first passwords", "err", err)
 	}
 	s.dispatchTasks(ctx, s.hub.connectedIDs())
 }
@@ -300,7 +316,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		switch t.Status {
 		case "running":
 			ad.Running++
-		case "queued":
+		case "queued", store.StatusPending:
 			ad.Queued++
 		}
 	}

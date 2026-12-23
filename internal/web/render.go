@@ -86,6 +86,7 @@ type Page struct {
 	DevNo2FA   bool
 	Asset      string
 	AlertCount int
+	Approvals  int // requests that wait for an administrator (administrators only)
 	Path       string
 	Data       any
 	// Update: the notice of a new version (administrators, see updatenotice.go).
@@ -110,6 +111,9 @@ func (p *Page) ActiveTasks(deviceID int64) int {
 	}
 	return p.activeTasks(deviceID)
 }
+
+// IsDC reports a domain controller (the Active Directory tab).
+func (p *Page) IsDC(d *store.Device) bool { return isDC(d) }
 
 // TaskText translates the title or result of a task.
 func (p *Page) TaskText(key string, args []string) string { return taskText(p.Lang, key, args) }
@@ -200,6 +204,7 @@ var funcs = template.FuncMap{
 		return *p
 	},
 	"add":   func(a, b int) int { return a + b },
+	"shell": shellName,
 	"div":   func(a, b int) int { return a / b },
 	"clock": func(m int) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) },
 	"firstLine": func(s string) string {
@@ -280,6 +285,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	if p.User != nil && p.User.IsAdmin() {
 		p.DevNo2FAIgnored = s.DevNo2FAIgnored
 		p.TwoFAMode = s.twoFABanner(r)
+		p.Approvals, _ = s.store.PendingTaskCount(r.Context())
 	}
 	p.Asset = assetVersion
 	p.Path = r.URL.RequestURI()

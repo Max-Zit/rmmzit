@@ -46,6 +46,10 @@ type Device struct {
 	// server, since IsolatedAt.
 	Isolated   bool
 	IsolatedAt *time.Time
+	// DomainController as the agent reports it (nil: an agent before 0.28);
+	// ADEnabled: an administrator switched the Active Directory actions on.
+	DomainController *bool
+	ADEnabled        bool
 }
 
 // Locked reports a locked device.
@@ -127,7 +131,7 @@ const DeviceLabel = `COALESCE(NULLIF(d.name, ''), d.hostname)`
 
 const deviceCols = `d.id, d.site_id, x.name, x.customer_id, c.name, d.agent_id::text, ` + DeviceLabel + `, d.name, d.hostname, d.os, d.os_version, d.os_build,
 	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.remote_ip_since, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
-	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at`
+	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at, d.domain_controller, d.ad_enabled`
 
 const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
 
@@ -135,7 +139,7 @@ func scanDevice(row interface{ Scan(...any) error }, extra ...any) (*Device, err
 	d := &Device{}
 	dst := []any{&d.ID, &d.SiteID, &d.Site, &d.CustomerID, &d.Customer, &d.AgentID, &d.Hostname, &d.Name, &d.RealHostname, &d.OS, &d.OSVersion, &d.OSBuild,
 		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.RemoteIPSince, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
-		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt}
+		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt, &d.DomainController, &d.ADEnabled}
 	return d, row.Scan(append(dst, extra...)...)
 }
 
@@ -234,9 +238,9 @@ func (s *Store) AgentSeenAt(ctx context.Context, id int64, h *proto.Hello, ip st
 	}
 	_, err := s.db.Exec(ctx, `WITH d AS (UPDATE devices SET last_seen_at=$2, connected=true, remote_ip=$3,
 		remote_ip_since=CASE WHEN remote_ip=$3 AND remote_ip_since IS NOT NULL THEN remote_ip_since ELSE $2 END, hostname=CASE WHEN $4<>'' THEN $4 ELSE hostname END,
-		os=CASE WHEN $5<>'' THEN $5 ELSE os END, os_version=$6, os_build=$7, agent_version=$8, last_user=$9, boot_time=COALESCE($10, boot_time) WHERE id=$1 RETURNING id)
+		os=CASE WHEN $5<>'' THEN $5 ELSE os END, os_version=$6, os_build=$7, agent_version=$8, last_user=$9, boot_time=COALESCE($10, boot_time), domain_controller=$11 WHERE id=$1 RETURNING id)
 		`+noteUser("$9", "$2"),
-		id, at, ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot)
+		id, at, ip, cleanHostname(h.Hostname), clip(h.OS, 200), clip(h.OSVersion, 60), clip(h.OSBuild, 60), clip(h.AgentVersion, 40), clip(h.LoggedOnUser, 200), boot, h.DomainController)
 	return err
 }
 

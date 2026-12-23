@@ -350,7 +350,7 @@ func (a *Agent) session(ctx context.Context) error {
 	a.refreshIsolation()
 	// The commands offered here; the welcome says which results to send.
 	resume := a.kept.ids()
-	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, AgentVersion: Version, Hostname: host,
+	if err := sendMsg(ctx, ws, proto.TypeHello, proto.Hello{Protocol: proto.Version, DomainController: domainController(), AgentVersion: Version, Hostname: host,
 		OS: si.OS, OSVersion: si.OSVersion, OSBuild: si.OSBuild, BootTime: si.BootTime, LoggedOnUser: si.LoggedOnUser, Isolation: a.isolationReport(), Resume: resume}); err != nil {
 		return err
 	}
