@@ -22,6 +22,7 @@ import (
 type MonitorPolicy struct {
 	Events    []EventRule   `json:"events,omitempty"`
 	Processes []ProcessRule `json:"processes,omitempty"`
+	Scripts   []ScriptRule  `json:"scripts,omitempty"` // scriptchecks.go
 }
 
 // EventRule alerts when at least Count events match within Minutes.
@@ -70,6 +71,9 @@ func (m *MonitorPolicy) validate() error {
 	}
 	if len(m.Processes) > proto.MaxProcessMonitors {
 		return fmt.Errorf("at most %d process rules", proto.MaxProcessMonitors)
+	}
+	if err := validScriptRules(m.Scripts); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for _, e := range m.Events {
@@ -271,6 +275,7 @@ type monitorRow struct {
 	Count   int
 	Error   string
 	Checked *time.Time
+	State   string // of a script check
 }
 
 // deviceMonitors lists the monitors of a device with their last results.
@@ -305,5 +310,5 @@ func (s *Server) deviceMonitors(ctx context.Context, pr *policyResolver, d *stor
 		}
 		rows = append(rows, row)
 	}
-	return rows
+	return append(rows, s.deviceScriptChecks(ctx, m, d)...)
 }

@@ -398,6 +398,9 @@ func CollectMetrics(ctx context.Context) *proto.Metrics {
 	if time.Since(lastFailed) >= 5*time.Minute && have("systemctl") {
 		lastFailed = time.Now()
 		m.StoppedAuto = failedUnits(ctx)
+		if m.StoppedAuto != nil {
+			m.StoppedServices = stoppedList(m.StoppedAuto)
+		}
 		m.Security = &proto.SecurityState{PendingReboot: rebootRequired(), CheckedAt: time.Now().UTC()}
 	}
 	return m

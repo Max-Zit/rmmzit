@@ -218,7 +218,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 					}
 					done[id+p.name] = true
 					d := details[id]
-					fix := d.Fixed[p.eco]
+					fix := d.Fixed[osvFixKey(p.eco, p.name)]
 					if fix == "" && d.Ranges {
 						fix = "none"
 					}
@@ -627,16 +627,21 @@ type osvDetail struct {
 	Summary  string            `json:"summary"`
 	Score    float64           `json:"score"`
 	Severity string            `json:"severity"`
-	Fixed    map[string]string `json:"fixed,omitempty"`  // by ecosystem: the version that fixes it
+	Fixed    map[string]string `json:"fixed,omitempty"`  // by osvFixKey: the version that fixes it
 	Ranges   bool              `json:"ranges"`           // Fixed was read (older cache entries lack it)
 	Vector   string            `json:"vector,omitempty"` // the CVSS vector of the score
 	Vec      bool              `json:"vec"`              // Vector was read (older cache entries lack it)
+	Pkg      bool              `json:"pkg"`              // Fixed is by package too (older cache entries mixed the packages of an advisory)
 }
 
 // osvDetailMax is how many details one scan fetches (the rest next time).
 const osvDetailMax = 3000
 
 // osvDetails returns the details of vulnerabilities, from the cache or OSV.
+// osvFixKey is the key of osvDetail.Fixed: one advisory often lists several
+// packages of an ecosystem, each fixed in a version of its own or not at all.
+func osvFixKey(ecosystem, name string) string { return ecosystem + "|" + name }
+
 func (s *Server) osvDetails(ctx context.Context, ids []string) (map[string]osvDetail, error) {
 	out := map[string]osvDetail{}
 	cached, err := s.store.VulnDetails(ctx, ids, s.now().Add(-7*24*time.Hour))
@@ -647,11 +652,16 @@ func (s *Server) osvDetails(ctx context.Context, ids []string) (map[string]osvDe
 	for _, id := range ids {
 		var d osvDetail
 		if raw, ok := cached[id]; ok && json.Unmarshal(raw, &d) == nil && d.Ranges {
+			if !d.Pkg {
+				// The fixed version may be another package's: not known until
+				// it is fetched again.
+				d.Fixed, d.Ranges = nil, false
+			}
 			out[id] = d
-			if d.Vec {
+			if d.Vec && d.Pkg {
 				continue
 			}
-			// Fetched again for its vector; until then as it was.
+			// Fetched again for what it lacks; until then as it was.
 		} else {
 			out[id] = osvDetail{Severity: "unknown"}
 		}
@@ -713,6 +723,7 @@ func (s *Server) fetchOSVDetail(ctx context.Context, id string) (osvDetail, erro
 		Affected []struct {
 			Package struct {
 				Ecosystem string `json:"ecosystem"`
+				Name      string `json:"name"`
 			} `json:"package"`
 			Ranges []struct {
 				Events []map[string]string `json:"events"`
@@ -722,12 +733,12 @@ func (s *Server) fetchOSVDetail(ctx context.Context, id string) (osvDetail, erro
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&v); err != nil {
 		return osvDetail{}, err
 	}
-	d := osvDetail{Summary: v.Summary, Fixed: map[string]string{}, Ranges: true, Vec: true}
+	d := osvDetail{Summary: v.Summary, Fixed: map[string]string{}, Ranges: true, Vec: true, Pkg: true}
 	for _, a := range v.Affected {
 		for _, r := range a.Ranges {
 			for _, e := range r.Events {
 				if f := e["fixed"]; f != "" {
-					d.Fixed[a.Package.Ecosystem] = f
+					d.Fixed[osvFixKey(a.Package.Ecosystem, a.Package.Name)] = f
 				}
 			}
 		}

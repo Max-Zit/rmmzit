@@ -10,6 +10,24 @@
   var t = storedTheme();
   if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
 
+  // The sidebar as icons only (data-side="mini"), kept in this browser.
+  function storedSide() {
+    try { return localStorage.getItem("cz-side"); } catch (e) { return null; }
+  }
+  function setSide(mini) {
+    if (mini) root.setAttribute("data-side", "mini"); else root.removeAttribute("data-side");
+    Array.prototype.forEach.call(document.querySelectorAll(".side nav a, .side-foot a, .side .brand"), function (a) {
+      if (!a.hasAttribute("data-title")) a.setAttribute("data-title", a.getAttribute("title") || "");
+      var name = a.textContent.replace(/\s+/g, " ").trim();
+      var t = mini ? name : a.getAttribute("data-title");
+      if (t) a.setAttribute("title", t); else a.removeAttribute("title");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-side-toggle]"), function (b) {
+      b.setAttribute("aria-expanded", mini ? "false" : "true");
+    });
+  }
+  setSide(storedSide() === "mini");
+
   function currentTheme() {
     var a = root.getAttribute("data-theme");
     if (a) return a;
@@ -49,12 +67,17 @@
   });
 
   document.addEventListener("click", function (ev) {
-    var el = ev.target.closest("[data-theme-toggle],[data-toggle],[data-close],[data-copy]");
+    var el = ev.target.closest("[data-theme-toggle],[data-side-toggle],[data-toggle],[data-close],[data-copy]");
     if (!el) return;
     if (el.hasAttribute("data-theme-toggle")) {
       var next = currentTheme() === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       try { localStorage.setItem("cz-theme", next); } catch (e) { /* private mode */ }
+    } else if (el.hasAttribute("data-side-toggle")) {
+      var mini = root.getAttribute("data-side") !== "mini";
+      setSide(mini);
+      try { localStorage.setItem("cz-side", mini ? "mini" : "full"); } catch (e) { /* private mode */ }
+      placePops();
     } else if (el.hasAttribute("data-toggle")) {
       var target = document.querySelector(el.getAttribute("data-toggle"));
       if (target) target.classList.toggle("open");
@@ -114,12 +137,32 @@ document.addEventListener("DOMContentLoaded", function () {
   }, 1000);
 });
 
+// An open popup stays inside the content: not under the sidebar and not
+// past the edge of the window, wherever its button is (issue #40).
+function placePops() {
+  "use strict";
+  var main = document.querySelector(".shell");
+  var left = (main ? main.getBoundingClientRect().left : 0) + 8;
+  var right = document.documentElement.clientWidth - 8;
+  document.querySelectorAll("details.pop[open] > .pop-body, details.pop[open] > form").forEach(function (b) {
+    b.style.transform = "";
+    if (getComputedStyle(b).position !== "absolute") return; // opens inside its table row
+    var r = b.getBoundingClientRect();
+    var move = 0;
+    if (r.right > right) move = right - r.right;
+    if (r.left + move < left) move = left - r.left;
+    if (move) b.style.transform = "translateX(" + Math.round(move) + "px)";
+  });
+}
+window.addEventListener("resize", placePops);
+
 // Only one action menu open at a time.
 document.addEventListener("toggle", function (ev) {
   "use strict";
   var d = ev.target;
   if (!(d instanceof HTMLDetailsElement) || !d.open || !d.classList.contains("pop")) return;
   document.querySelectorAll("details.pop[open]").forEach(function (o) { if (o !== d) o.open = false; });
+  placePops();
 }, true);
 
 // Settings on a narrow screen: the side tabs scroll sideways; show the current one.

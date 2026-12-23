@@ -58,6 +58,10 @@ type policyData struct {
 	NewEvent    EventRule
 	Procs       []ProcessRule
 	NewProc     ProcessRule
+	Checks      []ScriptRule // script checks, with an empty row to add
+	NewCheck    ScriptRule
+	CheckEvery  []int  // the intervals to choose, minutes
+	Ignored     string // services left out of the rule for every service
 	Logs        []string
 	Required    []RequiredApp // with empty rows to add
 	NewApp      RequiredApp   // the row "Add a program" adds
@@ -136,6 +140,10 @@ func (s *Server) showPolicy(w http.ResponseWriter, r *http.Request, p *store.Pol
 		d.Alerts = *d.S.Alerts
 	}
 	d.Services = strings.Join(d.Alerts.WatchServices, "\n")
+	d.Ignored = strings.Join(d.Alerts.IgnoreServices, "\n")
+	if !d.Alerts.AnyService && len(d.Alerts.IgnoreServices) == 0 {
+		d.Ignored = strings.Join(defaultIgnoreServices, "\n")
+	}
 	d.Apps = AppUpdatePolicy{Winget: true, Days: []int{3}, Hour: 12}
 	if d.S.AppUpdates != nil {
 		d.Apps = *d.S.AppUpdates
@@ -164,12 +172,17 @@ func (s *Server) showPolicy(w http.ResponseWriter, r *http.Request, p *store.Pol
 	if d.S.Monitors != nil {
 		d.Events = append(d.Events, d.S.Monitors.Events...)
 		d.Procs = append(d.Procs, d.S.Monitors.Processes...)
+		d.Checks = append(d.Checks, d.S.Monitors.Scripts...)
 	}
 	if len(d.Events) == 0 {
 		d.Events = append(d.Events, d.NewEvent)
 	}
 	if len(d.Procs) == 0 {
 		d.Procs = append(d.Procs, d.NewProc)
+	}
+	d.NewCheck, d.CheckEvery = ScriptRule{Minutes: 5, After: 1}, scriptCheckEvery
+	if len(d.Checks) == 0 {
+		d.Checks = append(d.Checks, d.NewCheck)
 	}
 	if d.S.Software != nil {
 		d.Required = append(d.Required, d.S.Software.Required...)
@@ -278,7 +291,7 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 	}
 	if r.FormValue("apps_set") == "1" {
 		a := &AppUpdatePolicy{Winget: r.FormValue("apps_winget") == "1", Choco: r.FormValue("apps_choco") == "1",
-			InWindow: r.FormValue("apps_when") == "window", DelayDays: formInt(r, "apps_delay"), Exclude: lines(r.FormValue("apps_exclude"))}
+			InWindow: r.FormValue("apps_when") == "window", DelayDays: formInt(r, "apps_delay"), Exclude: textLines(r.FormValue("apps_exclude"))}
 		a.Hour, _ = strconv.Atoi(r.FormValue("apps_hour"))
 		a.Days = formDays(r, "apps_day")
 		ps.AppUpdates = a
@@ -330,6 +343,20 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 				m.Processes = append(m.Processes, ProcessRule{Name: n, Severity: psevs[i]})
 			}
 		}
+		scripts, every, after := r.Form["chk_script"], r.Form["chk_minutes"], r.Form["chk_after"]
+		for i := range scripts {
+			if i >= len(every) || i >= len(after) {
+				break
+			}
+			c := ScriptRule{}
+			var err error
+			if c.ScriptID, err = strconv.ParseInt(scripts[i], 10, 64); err != nil || c.ScriptID <= 0 {
+				continue
+			}
+			c.Minutes, _ = strconv.Atoi(every[i])
+			c.After, _ = strconv.Atoi(after[i])
+			m.Scripts = append(m.Scripts, c)
+		}
 		ps.Monitors = m
 	}
 	if r.FormValue("maint_set") == "1" {
@@ -377,7 +404,8 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 		ps.Alerts = &AlertRules{CPUPercent: formInt(r, "cpu_percent"), CPUMinutes: formInt(r, "cpu_minutes"), MemPercent: formInt(r, "mem_percent"),
 			MemMinutes: formInt(r, "mem_minutes"), DiskPercent: formInt(r, "disk_percent"), DiskMinFreeGB: formInt(r, "disk_min_free_gb"),
 			OfflineMinutes: formInt(r, "offline_minutes"), RebootDays: formInt(r, "reboot_days"), DefenderOff: r.FormValue("defender_off") == "1",
-			FirewallOff: r.FormValue("firewall_off") == "1", WatchServices: lines(r.FormValue("watch_services")), DiskHealthOff: r.FormValue("disk_health") != "1", VulnAlerts: r.FormValue("vuln_alerts") == "1",
+			FirewallOff: r.FormValue("firewall_off") == "1", WatchServices: serviceLines(r.FormValue("watch_services")),
+			AnyService: r.FormValue("any_service") == "1", IgnoreServices: serviceLines(r.FormValue("ignore_services")), DiskHealthOff: r.FormValue("disk_health") != "1", VulnAlerts: r.FormValue("vuln_alerts") == "1",
 			DiskFullDays: formInt(r, "disk_full_days"), ScriptFailed: r.FormValue("script_failed") == "1", ScriptRuns: formInt(r, "script_runs"),
 			ScriptExpired: r.FormValue("script_expired") == "1"}
 	}

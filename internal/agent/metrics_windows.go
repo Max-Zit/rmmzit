@@ -93,9 +93,7 @@ func CollectMetrics(ctx context.Context) *proto.Metrics {
 	if now.Sub(m.lastServices) >= 5*time.Minute {
 		m.lastServices = now
 		out.StoppedAuto = stoppedAutoServices()
-		if out.StoppedAuto == nil {
-			out.StoppedAuto = []string{}
-		}
+		out.StoppedServices = stoppedAutoInventory()
 	}
 	if now.Sub(m.lastSecurity) >= 15*time.Minute {
 		m.lastSecurity = now
@@ -116,7 +114,7 @@ func stoppedAutoServices() []string {
 	if err != nil {
 		return nil
 	}
-	var out []string
+	out := []string{} // nil means: could not look
 	for _, n := range names {
 		s, err := sm.OpenService(n)
 		if err != nil {

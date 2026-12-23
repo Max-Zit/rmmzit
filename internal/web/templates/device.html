@@ -146,7 +146,7 @@
     <thead><tr><th>{{.T "Rule"}}</th><th>{{.T "Status"}}</th><th class="hide-sm">{{.T "Checked"}}</th></tr></thead>
     <tbody>{{range .Data.Monitors}}<tr>
       <td><b>{{.Name}}</b>{{if .Detail}}<br><span class="small muted">{{.Detail}}</span>{{end}}</td>
-      <td>{{if not .Checked}}<span class="badge"><i></i>{{$.T "not checked yet"}}</span>{{else if .Error}}<span class="badge warn"><i></i>{{$.T "cannot check"}}</span> <span class="small muted">{{.Error}}</span>{{else if eq .Kind "process"}}{{if .OK}}<span class="badge ok"><i></i>{{$.T "running"}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "not running"}}</span>{{end}}{{else}}{{if .OK}}<span class="badge ok"><i></i>{{$.T "%d events" .Count}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "%d events" .Count}}</span>{{end}}{{end}}</td>
+      <td>{{if not .Checked}}<span class="badge"><i></i>{{$.T "not checked yet"}}</span>{{else if .State}}<span class="badge {{if .OK}}ok{{else if eq .State "critical"}}bad{{else}}warn{{end}}"><i></i>{{if .OK}}OK{{else}}{{$.T .State}}{{end}}</span>{{with .Error}} <span class="small muted">{{.}}</span>{{end}}{{else if .Error}}<span class="badge warn"><i></i>{{$.T "cannot check"}}</span> <span class="small muted">{{.Error}}</span>{{else if eq .Kind "process"}}{{if .OK}}<span class="badge ok"><i></i>{{$.T "running"}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "not running"}}</span>{{end}}{{else}}{{if .OK}}<span class="badge ok"><i></i>{{$.T "%d events" .Count}}</span>{{else}}<span class="badge bad"><i></i>{{$.T "%d events" .Count}}</span>{{end}}{{end}}</td>
       <td class="hide-sm small muted">{{with .Checked}}{{$.Ago .}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>

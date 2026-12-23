@@ -73,6 +73,8 @@ type AlertRules struct {
 	DefenderOff    bool     `json:"defender_off"`
 	FirewallOff    bool     `json:"firewall_off"`
 	WatchServices  []string `json:"watch_services"`
+	AnyService     bool     `json:"any_service,omitempty"`     // alert on every automatic service that is not running
+	IgnoreServices []string `json:"ignore_services,omitempty"` // ... except these
 	DiskHealthOff  bool     `json:"disk_health_off,omitempty"` // no alerts for disk and RAID problems
 	VulnAlerts     bool     `json:"vuln_alerts,omitempty"`     // alert on critical vulnerabilities
 	DiskFullDays   int      `json:"disk_full_days,omitempty"`  // alert when a disk will be full within this many days
@@ -84,7 +86,7 @@ type AlertRules struct {
 func alertRulesOf(m MonitoringSettings) AlertRules {
 	return AlertRules{CPUPercent: m.CPUPercent, CPUMinutes: m.CPUMinutes, MemPercent: m.MemPercent, MemMinutes: m.MemMinutes,
 		DiskPercent: m.DiskPercent, DiskMinFreeGB: m.DiskMinFreeGB, OfflineMinutes: m.OfflineMinutes, RebootDays: m.RebootDays,
-		DefenderOff: m.DefenderOff, FirewallOff: m.FirewallOff, WatchServices: m.WatchServices, DiskHealthOff: m.DiskHealthOff, VulnAlerts: m.VulnAlerts,
+		DefenderOff: m.DefenderOff, FirewallOff: m.FirewallOff, WatchServices: m.WatchServices, AnyService: m.AnyService, IgnoreServices: m.IgnoreServices, DiskHealthOff: m.DiskHealthOff, VulnAlerts: m.VulnAlerts,
 		DiskFullDays: m.DiskFullDays, ScriptFailed: m.ScriptFailed, ScriptRuns: m.ScriptRuns, ScriptExpired: m.ScriptExpired}
 }
 
@@ -93,6 +95,7 @@ func (a AlertRules) apply(m MonitoringSettings) MonitoringSettings {
 	m.CPUPercent, m.CPUMinutes, m.MemPercent, m.MemMinutes = a.CPUPercent, a.CPUMinutes, a.MemPercent, a.MemMinutes
 	m.DiskPercent, m.DiskMinFreeGB, m.OfflineMinutes, m.RebootDays = a.DiskPercent, a.DiskMinFreeGB, a.OfflineMinutes, a.RebootDays
 	m.DefenderOff, m.FirewallOff, m.WatchServices, m.DiskHealthOff, m.VulnAlerts = a.DefenderOff, a.FirewallOff, a.WatchServices, a.DiskHealthOff, a.VulnAlerts
+	m.AnyService, m.IgnoreServices = a.AnyService, a.IgnoreServices
 	m.DiskFullDays = a.DiskFullDays
 	m.ScriptFailed, m.ScriptRuns, m.ScriptExpired = a.ScriptFailed, a.ScriptRuns, a.ScriptExpired
 	return m

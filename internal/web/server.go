@@ -28,30 +28,33 @@ import (
 
 // Server serves the console and the agent endpoint.
 type Server struct {
-	store       *store.Store
-	pkg         packageCache
-	jobs        jobRunner
-	tasks       taskRunner
-	alerts      sync.Mutex      // one alert check at a time
-	notices     restartNotices  // restart requests last sent to agents
-	collect     collectors      // network checks and disk health in the background
-	vulns       vulnScanner     // one vulnerability scan at a time
-	monitors    monitorRunner   // one round of monitor checks at a time
-	policies    policyCache     // the policies of the background loops
-	forecast    forecasts       // disk-full forecasts of all devices
-	backups     backupRunner    // one console backup at a time
-	isoErrs     isolationErrors // isolation errors the agents report
-	started     time.Time       // when the background work started (under alerts)
-	srcFails    map[string]int  // alert checks in a row a source failed (under alerts)
-	mailRetry   alertMailRetry  // alert emails sent again after a failure
-	chanQueue   channelQueues   // alert posts waiting per channel
-	log         *slog.Logger
-	tmpl        map[string]*template.Template
-	now         func() time.Time
-	guard       *loginGuard
-	knownMu     sync.Mutex
-	knownK      []byte // key of the known-browser cookies (loaded once)
-	patchAudits struct {
+	store    *store.Store
+	pkg      packageCache
+	jobs     jobRunner
+	tasks    taskRunner
+	alerts   sync.Mutex     // one alert check at a time
+	notices  restartNotices // restart requests last sent to agents
+	collect  collectors     // network checks and disk health in the background
+	vulns    vulnScanner    // one vulnerability scan at a time
+	monitors monitorRunner  // one round of monitor checks at a time
+	checks   scriptChecks   // the script checks that run now
+	// checksAtOnce: first runs of script checks are not spread (tests).
+	checksAtOnce bool
+	policies     policyCache     // the policies of the background loops
+	forecast     forecasts       // disk-full forecasts of all devices
+	backups      backupRunner    // one console backup at a time
+	isoErrs      isolationErrors // isolation errors the agents report
+	started      time.Time       // when the background work started (under alerts)
+	srcFails     map[string]int  // alert checks in a row a source failed (under alerts)
+	mailRetry    alertMailRetry  // alert emails sent again after a failure
+	chanQueue    channelQueues   // alert posts waiting per channel
+	log          *slog.Logger
+	tmpl         map[string]*template.Template
+	now          func() time.Time
+	guard        *loginGuard
+	knownMu      sync.Mutex
+	knownK       []byte // key of the known-browser cookies (loaded once)
+	patchAudits  struct {
 		sync.Mutex
 		m map[int64][]time.Time // installation outcomes audited per device, last hour
 	}

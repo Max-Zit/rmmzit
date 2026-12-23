@@ -74,6 +74,19 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .iconbtn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
 .iconbtn:hover { background: var(--panel); border-color: var(--line); color: var(--text); }
 .iconbtn.menu { display: none; }
+/* The sidebar as icons only (button in the top bar; wide windows). */
+@media (min-width: 901px) {
+  :root[data-side="mini"] .side { width: 64px; padding: 18px 8px; }
+  :root[data-side="mini"] .shell { margin-left: 64px; }
+  :root[data-side="mini"] .brand { justify-content: center; padding: 4px 0 18px; }
+  :root[data-side="mini"] .brand span, :root[data-side="mini"] .navlabel { display: none; }
+  :root[data-side="mini"] .side nav a { position: relative; justify-content: center; gap: 0; padding: 10px 0; font-size: 0; }
+  :root[data-side="mini"] .side nav a .navcount { position: absolute; top: 1px; right: 2px; margin: 0; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  :root[data-side="mini"] .side-foot { padding: 12px 0; font-size: 0; }
+  :root[data-side="mini"] .side-foot > :not(.support-link):not(.bug-link) { display: none; }
+  :root[data-side="mini"] .side-foot .support-link, :root[data-side="mini"] .side-foot .bug-link { justify-content: center; gap: 0; padding: 9px 0; font-size: 0; }
+}
+@media (max-width: 900px) { .iconbtn.sidefold { display: none; } }
 .langs { display: flex; gap: 2px; margin-right: 6px; }
 .langs select { width: auto; min-width: 0; height: 36px; padding: 0 30px 0 12px; font-size: 13.5px; background-color: transparent; color: var(--text); border-color: var(--line); }
 .topbar .user button.ghost { height: 36px; padding: 7px 10px; font-size: 13px; border-color: transparent; }

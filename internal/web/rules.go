@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +28,8 @@ type MonitoringSettings struct {
 	DefenderOff    bool     `json:"defender_off"`
 	FirewallOff    bool     `json:"firewall_off"`
 	WatchServices  []string `json:"watch_services"`
+	AnyService     bool     `json:"any_service,omitempty"`     // alert on every automatic service that is not running
+	IgnoreServices []string `json:"ignore_services,omitempty"` // ... except these (a * at the end stands for the rest)
 	DiskHealthOff  bool     `json:"disk_health_off,omitempty"`
 	VulnAlerts     bool     `json:"vuln_alerts,omitempty"`
 	DiskFullDays   int      `json:"disk_full_days,omitempty"` // alert when a disk will be full within this many days (0 = off)
@@ -59,8 +63,17 @@ func (m *MonitoringSettings) Validate() error {
 		return errors.New("the failed runs in a row must be 1–20")
 	case m.RebootDays < 0 || m.RebootDays > 365:
 		return errors.New("the restart days must be 0–365")
+	case len(m.IgnoreServices) > 200:
+		return errors.New("at most 200 services can be left out")
 	case len(m.WatchServices) > 100 || len(m.Recipients) > 50:
 		return errors.New("too many services or recipients")
+	}
+	for _, l := range [][]string{m.WatchServices, m.IgnoreServices} {
+		for _, n := range l {
+			if len(n) > 256 {
+				return errors.New("a service name is too long (one service per line)")
+			}
+		}
 	}
 	for _, r := range m.Recipients {
 		if _, err := mail.ParseAddress(r); err != nil {
@@ -98,6 +111,28 @@ var alertTitles = map[string]string{
 }
 
 func gb(b uint64) string { return fmt.Sprintf("%.1f GB", float64(b)/(1<<30)) }
+
+// anyServiceAfter is how long an automatic service must be stopped before
+// the rule for every service alerts: services that start late or are being
+// restarted do not count.
+const anyServiceAfter = 9 * time.Minute // the agent looks every 5 minutes: seen stopped three times
+
+// defaultIgnoreServices are automatic services that stop by themselves when
+// they have nothing to do.
+var defaultIgnoreServices = []string{"GoogleUpdater*", "gupdate*", "edgeupdate*", "MapsBroker", "sppsvc", "RemoteRegistry", "WbioSrvc", "clr_optimization*", "CDPSvc", "DoSvc", "BITS", "wuauserv", "TrustedInstaller", "ShellHWDetection"}
+
+// serviceIgnored reports whether a service is left out of the rule for
+// every service; a * at the end of an entry stands for the rest of the name.
+func serviceIgnored(list []string, name string) bool {
+	name = strings.ToLower(name)
+	for _, x := range list {
+		x = strings.ToLower(strings.TrimSpace(x))
+		if p, ok := strings.CutSuffix(x, "*"); ok && p != "" && strings.HasPrefix(name, p) || x == name {
+			return true
+		}
+	}
+	return false
+}
 
 // evaluate applies the rules to the devices. Offline devices keep their
 // other open alerts (the data is old, not good news); keep lists them.
@@ -173,9 +208,22 @@ func evaluate(m MonitoringSettings, states []store.MonitorState, now time.Time) 
 				}
 			}
 		}
+		named := map[string]bool{} // alerted already
 		for _, svc := range d.StoppedAuto {
 			if watch[strings.ToLower(svc)] {
+				named[strings.ToLower(svc)] = true
 				add(AlertService, svc, "critical", svc+" is not running")
+			}
+		}
+		if m.AnyService {
+			for _, svc := range slices.Sorted(maps.Keys(d.StoppedServices)) {
+				since := d.StoppedServices[svc]
+				// Counted to the last look of the agent, not to now: without a
+				// new look nothing is known about the time since.
+				if named[strings.ToLower(svc)] || serviceIgnored(m.IgnoreServices, svc) || d.StoppedAt == nil || d.StoppedAt.Sub(since) < anyServiceAfter {
+					continue
+				}
+				add(AlertService, svc, "warning", svc+" is not running since "+since.UTC().Format("2006-01-02 15:04 UTC"))
 			}
 		}
 	}

@@ -118,7 +118,9 @@
         <label>{{.T "Failed runs in a row before the alert"}}<input type="number" name="script_runs" value="{{if $m.ScriptRuns}}{{$m.ScriptRuns}}{{else}}1{{end}}" min="1" max="20"></label>
       </div>
       <label class="check"><input type="checkbox" name="script_expired" value="1" {{if $m.ScriptExpired}}checked{{end}}>{{.T "Count runs that expired because the device stayed offline as failed"}}</label>
-      <label>{{.T "Services that must run"}} <small>{{.T "optional"}}</small><textarea name="watch_services" rows="3" spellcheck="false" placeholder="Spooler&#10;MSSQLSERVER">{{.Data.Services}}</textarea></label>
+      <label>{{.T "Services that must run"}} <small>{{.T "optional"}}</small><textarea name="watch_services" rows="3" spellcheck="false" placeholder="Spooler&#10;MSSQLSERVER">{{.Data.Services}}</textarea><small>{{.T "The short service name, one per line (the small text under the name on the Services page of a device). Windows: only services that start automatically."}}</small></label>
+      <label class="check"><input type="checkbox" name="any_service" value="1" {{if $m.AnyService}}checked{{end}}>{{.T "Alert when any other automatic service is stopped for about 10 minutes (Linux: a failed unit)"}}</label>
+      <label>{{.T "Services left out of that rule"}} <small>{{.T "one per line; * at the end stands for the rest of the name"}}</small><textarea name="ignore_services" rows="4" spellcheck="false">{{.Data.Ignored}}</textarea></label>
       <p class="small muted">{{.T "Alert emails and chat channels stay those of Settings → Monitoring and alerts."}}</p>
     </div>
   </section>
@@ -155,6 +157,15 @@
       </table></div>
       <template id="proc-new">{{template "procrow" (rowctx $ .Data.NewProc)}}</template>
       <button type="button" class="secondary sm mt" data-add-row="proc-new" data-rows="proc-rows">{{template "icon" "plus"}}{{.T "Add a process"}}</button>
+      <h3 class="small mt">{{.T "Script checks"}}</h3>
+      <p class="small muted">{{.T "A script of the library runs on the devices every few minutes and its exit code is the state: 0 = OK, 1 = warning, 2 = critical, anything else = unknown. An alert opens once, shows the end of the output, and closes when the script reports OK again. These runs are not in the script history."}}</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>{{.T "Script"}}</th><th>{{.T "Every"}}</th><th>{{.T "Results in a row before the alert"}}</th><th></th></tr></thead>
+        <tbody id="chk-rows">{{range .Data.Checks}}{{template "chkrow" (rowctx $ .)}}{{end}}</tbody>
+      </table></div>
+      <template id="chk-new">{{template "chkrow" (rowctx $ .Data.NewCheck)}}</template>
+      <button type="button" class="secondary sm mt" data-add-row="chk-new" data-rows="chk-rows">{{template "icon" "plus"}}{{.T "Add a script check"}}</button>
+      {{if not .Data.Scripts}}<p class="small muted">{{.T "The script library is empty."}}{{if .User.IsAdmin}} <a href="/scripts/new">{{.T "New script"}}</a>{{end}}</p>{{end}}
     </div>
   </section>
 
@@ -284,6 +295,13 @@
   <td><input type="number" name="ev_count" value="{{$e.Count}}" min="1" max="10000" class="narrow"></td>
   <td><input type="number" name="ev_minutes" value="{{$e.Minutes}}" min="5" max="1440" class="narrow"></td>
   <td><select name="ev_severity"><option value="warning" {{if eq $e.Severity "warning"}}selected{{end}}>{{$p.T "warning"}}</option><option value="critical" {{if eq $e.Severity "critical"}}selected{{end}}>{{$p.T "critical"}}</option></select></td>
+  <td class="nowrap actions"><button type="button" class="ghost sm" data-remove-row aria-label="{{$p.T "Remove"}}">{{template "icon" "trash"}}</button></td>
+</tr>{{end}}
+
+{{define "chkrow"}}{{$p := .P}}{{$r := .Row}}<tr data-row>
+  <td><select name="chk_script" aria-label="{{$p.T "Script"}}"><option value="">—</option>{{range $p.Data.Scripts}}<option value="{{.ID}}" {{if eq .ID $r.ScriptID}}selected{{end}}>{{.Name}}</option>{{end}}</select></td>
+  <td><select name="chk_minutes" aria-label="{{$p.T "Every"}}">{{range $p.Data.CheckEvery}}<option value="{{.}}" {{if eq . $r.Minutes}}selected{{end}}>{{if ge . 60}}{{$p.T "%d h" (div . 60)}}{{else}}{{$p.T "%d min" .}}{{end}}</option>{{end}}</select></td>
+  <td><input type="number" name="chk_after" value="{{if $r.After}}{{$r.After}}{{else}}1{{end}}" min="1" max="20" class="narrow"></td>
   <td class="nowrap actions"><button type="button" class="ghost sm" data-remove-row aria-label="{{$p.T "Remove"}}">{{template "icon" "trash"}}</button></td>
 </tr>{{end}}
 

@@ -39,6 +39,7 @@
 <div class="shell">
   <header class="topbar">
     <button type="button" class="iconbtn menu" data-toggle="#side" aria-label="{{.T "Menu"}}">{{template "icon" "menu"}}</button>
+    <button type="button" class="iconbtn sidefold" data-side-toggle aria-expanded="true" aria-controls="side" aria-label="{{.T "Show only the icons of the menu"}}" title="{{.T "Show only the icons of the menu"}}">{{template "icon" "menu"}}</button>
     <div class="crumb">{{.T .Title}}</div>
     <form method="get" action="/search" class="topsearch" role="search"><input type="search" name="q" placeholder="{{.T "Search…"}} (Ctrl+K)" aria-label="{{.T "Search"}}" data-hotkey autocomplete="off"></form>
     {{template "langswitch" .}}

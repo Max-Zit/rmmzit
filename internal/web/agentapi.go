@@ -922,6 +922,9 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 			if len(mt.StoppedAuto) > maxStoppedAuto {
 				mt.StoppedAuto = mt.StoppedAuto[:maxStoppedAuto]
 			}
+			if len(mt.StoppedServices) > proto.MaxInventoryStopped {
+				mt.StoppedServices = mt.StoppedServices[:proto.MaxInventoryStopped]
+			}
 		}
 	case proto.TypeResult:
 		m.Result = new(proto.Result)

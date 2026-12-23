@@ -184,3 +184,7 @@ func SetAPIVulnMaxForTest(n int) func() {
 	apiVulnMax = n
 	return func() { apiVulnMax = old }
 }
+
+// ChecksAtOnceForTest starts the first runs of script checks without
+// spreading them.
+func (s *Server) ChecksAtOnceForTest() { s.checksAtOnce = true }

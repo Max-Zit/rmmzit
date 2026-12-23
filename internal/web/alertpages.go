@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,6 +100,25 @@ func formInt(r *http.Request, k string) int {
 	return n
 }
 
+// textLines reads a text area with one entry per line; entries may hold
+// spaces, commas and # (names of programs do).
+func textLines(s string) []string {
+	var out []string
+	for _, f := range strings.Split(s, "\n") {
+		if f = strings.TrimSpace(f); f != "" && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// serviceLines reads a list of service names: one per line, or separated by
+// commas or semicolons. A name may hold spaces (issue #42).
+func serviceLines(s string) []string {
+	return textLines(strings.NewReplacer(",", "\n", ";", "\n").Replace(s))
+}
+
+// lines reads a list of addresses, separated by lines, commas or spaces.
 func lines(s string) []string {
 	var out []string
 	for _, f := range netacl.Split(s) {

@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -244,7 +246,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "devices.stopped_services", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -504,7 +506,23 @@ func (s *Server) apiDevice(r *http.Request, u *store.User) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	return http.StatusOK, map[string]any{"device": j, "inventory": d.Inventory, "recent_users": users}, nil
+	out := map[string]any{"device": j, "inventory": d.Inventory, "recent_users": users}
+	stopped, at, err := s.store.StoppedServices(r.Context(), d.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	if at != nil { // agents from 0.28; the inventory's list is up to 12 hours old
+		type service struct {
+			Name  string    `json:"name"`
+			Since time.Time `json:"since"`
+		}
+		list := []service{}
+		for _, n := range slices.Sorted(maps.Keys(stopped)) {
+			list = append(list, service{Name: n, Since: stopped[n]})
+		}
+		out["stopped_services"] = map[string]any{"checked_at": at, "services": list}
+	}
+	return http.StatusOK, out, nil
 }
 
 // apiDevicePatches is the device's last Windows Update report as the agent

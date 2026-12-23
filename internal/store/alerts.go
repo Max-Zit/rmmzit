@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/max-zit/rmmzit/internal/proto"
 )
 
@@ -36,6 +38,11 @@ func (s *Store) SaveMetricsAt(ctx context.Context, id int64, m *proto.Metrics, n
 			return err
 		}
 	}
+	if m.StoppedServices != nil {
+		if err := saveStoppedServices(ctx, tx, id, m.StoppedServices, now); err != nil {
+			return err
+		}
+	}
 	if m.Security != nil {
 		sec, _ := json.Marshal(m.Security)
 		if _, err := tx.Exec(ctx, `UPDATE devices SET security=$2 WHERE id=$1`, id, sec); err != nil {
@@ -50,6 +57,54 @@ func (s *Store) SaveMetricsAt(ctx context.Context, id int64, m *proto.Metrics, n
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// saveStoppedServices keeps the services that are stopped now, each with the
+// time since when: a service that was in the last list too keeps its time,
+// unless that list is old (the computer was off: services start again now).
+func saveStoppedServices(ctx context.Context, tx pgx.Tx, id int64, names []string, now time.Time) error {
+	old := map[string]time.Time{}
+	var raw []byte
+	var last *time.Time
+	if err := tx.QueryRow(ctx, `SELECT stopped_services, stopped_services_at FROM devices WHERE id=$1`, id).Scan(&raw, &last); err != nil {
+		return notFound(err)
+	}
+	if raw != nil && last != nil && now.Sub(*last) < 15*time.Minute {
+		_ = json.Unmarshal(raw, &old)
+	}
+	list := map[string]time.Time{}
+	for _, n := range names {
+		t, ok := old[n]
+		if !ok || t.After(now) {
+			t = now
+		}
+		list[n] = t
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE devices SET stopped_services=$2, stopped_services_at=$3 WHERE id=$1`, id, b, now)
+	return err
+}
+
+// StoppedServices returns the automatic services of a device that are not
+// running, each with the time since when, and when the agent looked last
+// (nil: the agent does not report them, older than 0.28).
+func (s *Store) StoppedServices(ctx context.Context, id int64) (map[string]time.Time, *time.Time, error) {
+	var raw []byte
+	var at *time.Time
+	if err := s.db.QueryRow(ctx, `SELECT stopped_services, stopped_services_at FROM devices WHERE id=$1`, id).Scan(&raw, &at); err != nil {
+		return nil, nil, notFound(err)
+	}
+	if raw == nil {
+		return nil, nil, nil
+	}
+	list := map[string]time.Time{}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, nil, err
+	}
+	return list, at, nil
 }
 
 // PurgeSamples deletes history older than keep.
@@ -71,6 +126,10 @@ type MonitorState struct {
 	Metrics     *proto.Metrics
 	Security    *proto.SecurityState
 	StoppedAuto []string
+	// StoppedServices are the automatic services that are not running, with
+	// the time since when (agents from 0.28), as of StoppedAt.
+	StoppedServices map[string]time.Time
+	StoppedAt       *time.Time
 	// AvgCPU and AvgMem over the rule window, with the number of samples.
 	AvgCPU, AvgMem float64
 	Samples        int
@@ -102,7 +161,7 @@ func (s *Store) MonitorStates(ctx context.Context, def LoadWindow, windows map[i
 			$1::timestamptz - make_interval(mins => COALESCE(w.mem, $6)) AS mem_from
 			FROM devices d LEFT JOIN w ON w.id=d.id)
 		SELECT d.id, x.customer_id, COALESCE(NULLIF(d.name, ''), d.hostname), c.name, x.name, d.connected, d.last_seen_at, d.boot_time,
-		d.metrics, d.security, d.stopped_auto, COALESCE(l.cpu, 0), COALESCE(l.n, 0), COALESCE(l.mem, 0), d.isolated, d.isolated_at
+		d.metrics, d.security, d.stopped_auto, d.stopped_services, d.stopped_services_at, COALESCE(l.cpu, 0), COALESCE(l.n, 0), COALESCE(l.mem, 0), d.isolated, d.isolated_at
 		FROM d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id
 		LEFT JOIN LATERAL (SELECT avg(cpu) FILTER (WHERE at > d.cpu_from) AS cpu, count(*) FILTER (WHERE at > d.cpu_from) AS n,
 			avg(mem) FILTER (WHERE at > d.mem_from) AS mem
@@ -116,14 +175,17 @@ func (s *Store) MonitorStates(ctx context.Context, def LoadWindow, windows map[i
 	var out []MonitorState
 	for rows.Next() {
 		var m MonitorState
-		var mraw, sraw []byte
+		var mraw, sraw, stopped []byte
 		if err := rows.Scan(&m.ID, &m.CustomerID, &m.Hostname, &m.Customer, &m.Site, &m.Connected, &m.LastSeen, &m.BootTime,
-			&mraw, &sraw, &m.StoppedAuto, &m.AvgCPU, &m.Samples, &m.AvgMem, &m.Isolated, &m.IsolatedAt); err != nil {
+			&mraw, &sraw, &m.StoppedAuto, &stopped, &m.StoppedAt, &m.AvgCPU, &m.Samples, &m.AvgMem, &m.Isolated, &m.IsolatedAt); err != nil {
 			return nil, err
 		}
 		if mraw != nil {
 			m.Metrics = &proto.Metrics{}
 			_ = json.Unmarshal(mraw, m.Metrics)
+		}
+		if stopped != nil {
+			_ = json.Unmarshal(stopped, &m.StoppedServices)
 		}
 		if sraw != nil {
 			m.Security = &proto.SecurityState{}
@@ -160,6 +222,9 @@ type Condition struct {
 	Key      string
 	Severity string
 	Message  string
+	// Escalates: when this alert was open as a warning and is critical now,
+	// it counts as opened again (new notification, not acknowledged).
+	Escalates bool
 }
 
 // SyncAlerts opens alerts for new conditions, refreshes the ones that
@@ -183,15 +248,23 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 	for _, c := range conds {
 		var id int64
 		var isNew bool
-		err := tx.QueryRow(ctx, `INSERT INTO alerts(device_id, kind, key, severity, message, opened_at, last_seen)
+		var before *string // the severity it was open with
+		err := tx.QueryRow(ctx, `WITH old AS (SELECT severity FROM alerts WHERE device_id=$1 AND kind=$2 AND key=$3 AND resolved_at IS NULL)
+			INSERT INTO alerts(device_id, kind, key, severity, message, opened_at, last_seen)
 			VALUES($1,$2,$3,$4,$5,$6,$6)
 			ON CONFLICT (device_id, kind, key) WHERE resolved_at IS NULL
 			DO UPDATE SET last_seen=EXCLUDED.last_seen, message=EXCLUDED.message, severity=EXCLUDED.severity
-			RETURNING id, (xmax = 0)`, c.DeviceID, c.Kind, c.Key, c.Severity, c.Message, now).Scan(&id, &isNew)
+			RETURNING id, (xmax = 0), (SELECT severity FROM old)`, c.DeviceID, c.Kind, c.Key, c.Severity, c.Message, now).Scan(&id, &isNew, &before)
 		if err != nil {
 			return nil, nil, err
 		}
 		seen[id] = true
+		if c.Escalates && before != nil && *before == "warning" && c.Severity == "critical" {
+			if _, err := tx.Exec(ctx, `UPDATE alerts SET acked_by=NULL, acked_at=NULL, notified=false WHERE id=$1`, id); err != nil {
+				return nil, nil, err
+			}
+			isNew = true
+		}
 		if isNew {
 			opened = append(opened, Alert{ID: id, DeviceID: c.DeviceID, Kind: c.Kind, Key: c.Key, Severity: c.Severity, Message: c.Message, OpenedAt: now})
 		}
