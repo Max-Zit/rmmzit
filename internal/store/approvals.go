@@ -14,7 +14,7 @@ const (
 )
 
 // TokenGoneText is the result of work whose API token was deleted.
-const TokenGoneText = "Not run: the API token that started it was deleted."
+const TokenGoneText = "Not run: the API token that started it was deleted." // #nosec G101 -- a message
 
 // livePending are the waiting tasks whose token still exists.
 const livePending = ` status='pending_approval' AND expires_at > $1 AND EXISTS (SELECT 1 FROM api_tokens a WHERE a.id=device_tasks.token_id)`

@@ -26,6 +26,10 @@ func TestScriptCheck(t *testing.T) {
 	var code atomic.Int32
 	var runs atomic.Int32
 	var limit atomic.Int32
+	// The runs are stored 5 minutes apart: the store runs behind the server.
+	var offset atomic.Int64
+	e.st.SetClock(func() time.Time { return time.Now().Add(-time.Duration(offset.Load())) })
+	behind := func(d time.Duration) { offset.Store(int64(d)) }
 	code.Store(1)
 	old := agent.SetHandler(proto.KindScriptRun, func(_ context.Context, raw json.RawMessage) (any, error) {
 		var q proto.ScriptRun
@@ -77,8 +81,6 @@ func TestScriptCheck(t *testing.T) {
 		}
 		return nil
 	}
-	// The runs are stored 5 minutes apart: the store runs behind the server.
-	behind := func(d time.Duration) { e.st.SetClock(func() time.Time { return time.Now().Add(-d) }) }
 	behind(15 * time.Minute)
 	round(1)
 	if open() != nil {
