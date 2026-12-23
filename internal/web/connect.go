@@ -109,7 +109,7 @@ var connectParams = map[string]bool{"client": true, "v": true, "name": true, "re
 func parseConnect(raw string) (connectRequest, error) {
 	var c connectRequest
 	bad := func(what string) (connectRequest, error) {
-		return connectRequest{}, errors.New("the link is not a valid FullZit connection request: " + what)
+		return connectRequest{}, fmt.Errorf("%w (%s)", errConnectLink, what)
 	}
 	if len(raw) > 2000 {
 		return bad("too long")
@@ -154,7 +154,7 @@ func parseConnect(raw string) (connectRequest, error) {
 // connectOrigin is the origin of a redirect_uri, which must be
 // https://host[:port]/connect/callback and nothing else.
 func connectOrigin(redirect string) (string, error) {
-	bad := errors.New("not a FullZit callback")
+	bad := fmt.Errorf("not a FullZit %s address", "callback")
 	if len(redirect) > 300 || !strings.HasPrefix(redirect, "https://") || !strings.HasSuffix(redirect, connectCallback) {
 		return "", bad
 	}
@@ -169,7 +169,7 @@ func connectOrigin(redirect string) (string, error) {
 // connectHost turns "host", "host:port" or "[v6]:port" (lower case,
 // punycode) into an origin; port 443 is left out.
 func connectHost(h string) (string, error) {
-	bad := errors.New("not a host name")
+	bad := fmt.Errorf("not a %s", "host name")
 	host, port := h, ""
 	if strings.HasPrefix(h, "[") {
 		i := strings.IndexByte(h, ']')
@@ -308,7 +308,7 @@ func (s *Server) connectFormFor(r *http.Request, req connectRequest) (*connectDa
 	defer s.connects.mu.Unlock()
 	s.connects.prune(now)
 	if len(s.connects.forms) >= maxConnectForms {
-		return nil, errors.New("too many open connection pages")
+		return nil, fmt.Errorf("%d connection pages are open", maxConnectForms)
 	}
 	if s.connects.forms == nil {
 		s.connects.forms = map[string]*connectForm{}
@@ -368,6 +368,7 @@ func connectAccess(actions, asUser, ad bool) string {
 }
 
 var (
+	errConnectLink  = uiErr("The link is not a valid FullZit connection request.")
 	errConnectGone  = uiErr("This page is too old or was already used. Start again in FullZit.")
 	errConnectTyped = uiErr("This is not the address the request came from. Check it: if you did not start this in your own FullZit, cancel.")
 	errConnectSSO   = uiErr("You signed in through the FullZit that asks, so your sign-in cannot confirm a new connection to it. Sign in with a local administrator account.")

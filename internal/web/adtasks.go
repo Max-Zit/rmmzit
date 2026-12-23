@@ -197,7 +197,7 @@ func taskAD(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask
 		// Kept sealed for the page that shows it once; it is not in the
 		// result, the audit log or an answer of the API.
 		if err := s.store.SaveADPassword(context.WithoutCancel(ctx), t.ID, account, s.store.SealSecret(sealADPassword, res.Password), adPasswordLife); err != nil {
-			return fail(errors.New("the password was set but could not be kept; set a new one"))
+			return fail(uiErr("the password was set but could not be kept; set a new one"))
 		}
 		out = outcome(true, link, "Done. The password is shown once on the Active Directory page of the device.")
 		if len(res.Failed) > 0 {

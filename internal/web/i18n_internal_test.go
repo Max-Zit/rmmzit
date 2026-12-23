@@ -45,6 +45,29 @@ func uiTexts(t *testing.T) map[string]bool {
 	}
 	// Composed in other packages.
 	out["the password must be between 12 and 256 characters"] = true
+	for _, k := range adTitles {
+		out[k] = true
+	}
+	for _, k := range alertTitles {
+		out[k] = true
+	}
+	for _, k := range []string{"Done.", "Nothing had to be changed.", "Removed from %s groups: %s", "Removed from %s groups: %s. Not removed from: %s",
+		"Done. The password is shown once on the Active Directory page of the device.", "Done, but not added to: %s. The password is shown once on the Active Directory page of the device.",
+		"refused by %s", "Cancelled. FullZit was not connected.", "The connection has ended.", "The password was shown already or is too old. Set a new one.",
+		"warning", "critical", "unknown"} {
+		out[k] = true
+	}
+	// The checks of the agent and its answers that people see.
+	texts := regexp.MustCompile(`(?:errors\.New\(|": +)"((?:[^"\\]|\\.)+)"`)
+	for _, f := range []string{"../proto/ad.go", "../agent/ad.go"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range texts.FindAllStringSubmatch(string(b), -1) {
+			out[unescapeText(m[1])] = true
+		}
+	}
 	for _, p := range DocPages {
 		out[p.Title] = true
 	}

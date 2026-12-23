@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,7 +51,7 @@ type ConnectionGrant struct {
 }
 
 // ErrNotAllowed: the approver may not (or no longer) connect a FullZit.
-var ErrNotAllowed = errors.New("the approver is not an active administrator")
+var ErrNotAllowed = fmt.Errorf("the approver is not an active %s", RoleAdmin)
 
 const connCols = `c.id, c.origin, c.name, c.user_id, u.username, c.created_at, c.renewed_at, c.expires_at, c.address,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.connection_id=c.id),
