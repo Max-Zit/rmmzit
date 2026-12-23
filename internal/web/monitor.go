@@ -21,6 +21,9 @@ func (s *Server) RunMonitor(ctx context.Context) {
 	if err := s.MigrateCustomerPolicies(ctx); err != nil {
 		s.log.Error("cannot add the Default policies of the customers", "err", err)
 	}
+	if err := s.store.RetryScriptChecks(ctx); err != nil {
+		s.log.Warn("script checks: cannot reset the interrupted ones", "err", err)
+	}
 	s.every(ctx, "alerts", time.Minute, s.CheckAlerts)
 	s.every(ctx, "patch schedule", time.Minute, s.RunPatchSchedule)
 	s.every(ctx, "script schedules", time.Minute, s.RunSchedules)

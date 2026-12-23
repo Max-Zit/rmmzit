@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender uit</td><td>het antivirus of de realtimebeveiliging uit staat (optioneel)</td></tr>
   <tr><td>Firewall uit</td><td>een Windows Firewall-profiel uit staat (optioneel)</td></tr>
   <tr><td>Service gestopt</td><td>een service uit uw lijst (servicenamen, geen weergavenamen) automatisch moet starten maar niet draait</td></tr>
+  <tr><td>Een automatische service gestopt</td><td>een andere service die automatisch start, is ongeveer 10 minuten gestopt (Linux: een unit is mislukt); standaard uit. Services die vanzelf stoppen als ze niets te doen hebben, kunt u uitzonderen, één naam per regel; een * aan het einde staat voor de rest van de naam. Agents 0.28 en nieuwer</td></tr>
   <tr><td>Schijf binnenkort vol</td><td>volgens de groei van de gebruikte ruimte in de laatste 14 dagen is een schijf binnen het opgegeven aantal dagen vol (0 = uit)</td></tr>
   <tr><td>Script mislukt</td><td>een bibliotheekscript mislukt in een taak of planning (afsluitcode anders dan 0, tijdslimiet of fout), na het gekozen aantal mislukte uitvoeringen op rij; desgewenst tellen ook uitvoeringen die verliepen omdat het apparaat offline bleef. De waarschuwing toont het script, de afsluitcode en het einde van de uitvoer, en sluit zodra het script op dat apparaat weer goed draait</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Processen die moeten draaien</b>: een programmanaam zoals <code>sqlservr.exe</code> (Windows) of <code>nginx</code> (Linux); een waarschuwing blijft open zolang het niet draait.</li>
 </ul>
 <p>De apparaatpagina toont elke regel met zijn laatste resultaat. De waarschuwing sluit vanzelf wanneer de voorwaarde weg is.</p>
+
+<h3 id="script-checks">Scriptcontroles</h3>
+<p>Een <b>scriptcontrole</b> voert een script uit de <a href="/scripts">scriptbibliotheek</a> uit op de apparaten van het beleid, van elke 5 minuten tot eenmaal per dag, bijvoorbeeld om fouten te zoeken in het logbestand van een programma. De afsluitcode is de status: <code>0</code> = OK, <code>1</code> = waarschuwing, <code>2</code> = kritiek; elke andere code, de tijdslimiet of een fout = onbekend (opent een waarschuwing van het niveau waarschuwing). De laatste regel van de uitvoer geeft uitleg.</p>
+<p>Per script en apparaat opent één waarschuwing, na zoveel resultaten op rij als u kiest. Ze blijft open zolang het probleem duurt en wordt niet opnieuw verzonden, behalve wanneer het niveau van waarschuwing naar kritiek gaat. Ze sluit wanneer het script OK meldt. Een controle die nog loopt, wordt niet een tweede keer gestart en wordt gestopt voordat de volgende aan de beurt is. Controles lopen ook terwijl andere taken van het apparaat wachten en staan niet in de scriptgeschiedenis; de apparaatpagina toont de laatste status. PowerShell- en cmd-scripts worden op Windows gecontroleerd, bash- en sh-scripts op Linux. Voorbeeld:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

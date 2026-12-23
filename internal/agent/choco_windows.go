@@ -112,6 +112,9 @@ func runChoco(ctx context.Context, raw json.RawMessage) (any, error) {
 			return nil, errors.New("bad package ID")
 		}
 		argv = append([]string{a.Action, id}, common...)
+		if a.Action == proto.ChocoUpgrade && id != "all" {
+			argv = append(argv, "--fail-on-not-installed") // an upgrade installs nothing new
+		}
 	default:
 		return nil, errors.New("unknown action")
 	}

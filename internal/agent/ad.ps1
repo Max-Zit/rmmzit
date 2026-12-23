@@ -24,6 +24,18 @@ function Get-Value($r, $name) { if ($r.Properties[$name].Count) { , $r.Propertie
 $builtin = 'S-1-5-32-544', 'S-1-5-32-548', 'S-1-5-32-549', 'S-1-5-32-550', 'S-1-5-32-551', 'S-1-5-32-552', 'S-1-5-32-557', 'S-1-5-32-578', 'S-1-5-9'
 $rids = 498, 500, 501, 502, 512, 516, 517, 518, 519, 520, 521, 526, 527
 $extra = @{}
+# Accounts and groups with rights of their own over the domain (for example
+# the account of Entra Connect, which may read all password hashes).
+foreach ($h in $base, "CN=AdminSDHolder,CN=System,$base", "OU=Domain Controllers,$base") {
+  $acl = (Get-Entry $h).psbase.ObjectSecurity.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+  foreach ($a in $acl) {
+    if ($a.AccessControlType -ne 'Allow') { continue }
+    $r = [int]$a.ActiveDirectoryRights; $t = $a.ObjectType.ToString()
+    $full = ($r -band 983551) -eq 983551 -or ($r -band 786432)
+    $repl = ($r -band 256) -and ($t -eq '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2' -or $t -eq [Guid]::Empty.ToString())
+    if ($full -or $repl) { $extra[$a.IdentityReference.Value] = $true }
+  }
+}
 $names = 'DnsAdmins', 'Organization Management', 'Exchange Trusted Subsystem', 'Exchange Windows Permissions', 'Hygiene Management', 'ADSyncAdmins'
 $f = '(&(objectCategory=group)(|' + (($names | ForEach-Object { "(sAMAccountName=$_)" }) -join '') + '))'
 foreach ($g in (Search-AD $f @('objectSid') 50)) {
@@ -31,10 +43,11 @@ foreach ($g in (Search-AD $f @('objectSid') 50)) {
 }
 # Why an account or group is administrative ('' when it is not).
 function Get-Why($e) {
-  $e.RefreshCache([string[]]('tokenGroups', 'objectSid', 'adminCount', 'isCriticalSystemObject', 'servicePrincipalName', 'objectClass'))
+  $e.RefreshCache([string[]]('tokenGroups', 'objectSid', 'adminCount', 'isCriticalSystemObject', 'servicePrincipalName', 'objectClass', 'sAMAccountName'))
   if ($e.Properties['adminCount'].Value -eq 1) { return 'adminCount' }
   if ($e.Properties['isCriticalSystemObject'].Value -eq $true) { return 'built-in' }
   if ($e.Properties['servicePrincipalName'].Count) { return 'service account' }
+  if ([string]$e.Properties['sAMAccountName'].Value -match '^(MSOL|AAD)_') { return 'service account' }
   $class = @($e.Properties['objectClass'])
   if ($class -contains 'computer' -or $class -contains 'msDS-GroupManagedServiceAccount' -or $class -contains 'msDS-ManagedServiceAccount') { return 'service account' }
   $sids = @($e.Properties['tokenGroups']) + , $e.Properties['objectSid'].Value
@@ -56,7 +69,7 @@ function Format-User($r) {
   try { $why = Get-Why (Get-Entry $dn) } catch { }
   $last = $null
   $t = Get-Value $r 'lastlogontimestamp'
-  if ($t -gt 0) { $last = [DateTime]::FromFileTimeUtc([int64]$t).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  if ($t -gt 0) { $last = [DateTime]::FromFileTimeUtc([int64]$t).ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
   [ordered]@{
     guid             = (New-Object Guid(, [byte[]](Get-Value $r 'objectguid'))).ToString()
     sam_account_name = [string](Get-Value $r 'samaccountname'); upn = [string](Get-Value $r 'userprincipalname')
@@ -76,7 +89,8 @@ function Get-OU($dn) {
   $dc = ',' + $base
   if (-not $dn.EndsWith($dc, 'OrdinalIgnoreCase')) { Stop-With 'ou' $dn }
   try { $o = Get-Entry $dn; $o.RefreshCache() } catch { Stop-With 'ou' $dn }
-  $isOU = $o.psbase.SchemaClassName -eq 'organizationalUnit' -and $dn -notmatch '^OU=Domain Controllers,DC='
+  # The name as the directory writes it: $dn may spell it in another way.
+  $isOU = $o.psbase.SchemaClassName -eq 'organizationalUnit' -and [string]$o.Properties['distinguishedName'].Value -notmatch '^OU=Domain Controllers,DC='
   if (-not $isOU -and $dn -ne ('CN=Users,' + $base)) { Stop-With 'ou' $dn }
   $o
 }

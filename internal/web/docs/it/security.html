@@ -10,6 +10,7 @@
   <li><b>Protezioni del browser.</b> Controlli CSRF a ogni modifica, una Content Security Policy rigorosa senza script inline, cookie di sessione <code>__Host-</code>.</li>
   <li><b>Privilegio minimo.</b> Ruoli e accesso per cliente; la console gira come utente non privilegiato, e le poche azioni root (aggiornamenti, rete, fuso orario) passano da un helper root separato che accetta solo richieste fisse e convalidate.</li>
   <li><b>Script come utente solo se consentito.</b> Gli script girano come SYSTEM o root. Eseguirne uno come l'utente connesso a un dispositivo Windows richiede un'impostazione disattivata per impostazione predefinita e un token API creato per questo, e usa solo il token limitato di quell'utente, mai uno elevato; vedi <a href="/docs/scripts#as-user">Script</a>.</li>
+  <li><b>Il dominio è protetto separatamente.</b> Ciò che un token API chiede su un controller di dominio e che potrebbe danneggiare l'intero dominio attende la conferma di un amministratore, e l'agent stesso non modifica mai gli account amministrativi; vedi <a href="/docs/devices#approvals">Approvazioni</a>.</li>
   <li><b>Audit.</b> Un log di audit concatenato con hash di ogni modifica e ogni azione remota.</li>
   <li><b>Release firmate.</b> Server, agent e <code>install.sh</code> installano solo release firmate con la chiave di release di RMMZit.</li>
   <li><b>Segreti.</b> Le password salvate (email, LDAP, canali, Cloudflare) sono cifrate con la chiave segreta del server; la diagnostica rimuove i segreti.</li>

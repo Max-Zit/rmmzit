@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender vypnutý</td><td>je antivirus nebo jeho ochrana v reálném čase vypnutá (volitelné)</td></tr>
   <tr><td>Firewall vypnutý</td><td>je některý profil brány Windows Firewall vypnutý (volitelné)</td></tr>
   <tr><td>Služba zastavena</td><td>služba z vašeho seznamu (názvy služeb, ne zobrazované názvy) má nastaveno automatické spuštění, ale neběží</td></tr>
+  <tr><td>Zastavená jakákoli automatická služba</td><td>jakákoli jiná služba, která se spouští automaticky, je zastavená asi 10 minut (Linux: jednotka selhala); ve výchozím stavu vypnuto. Služby, které se samy zastaví, když nemají co dělat, lze vynechat, jeden název na řádek; * na konci zastupuje zbytek názvu. Agenti 0.28 a novější</td></tr>
   <tr><td>Disk brzy plný</td><td>podle růstu využitého místa za posledních 14 dní bude disk plný do zadaného počtu dní (0 = vypnuto)</td></tr>
   <tr><td>Skript selhal</td><td>skript z knihovny selže v úloze nebo plánu (návratový kód jiný než 0, časový limit nebo chyba), po zvoleném počtu neúspěšných běhů za sebou; volitelně se počítají i běhy, které vypršely, protože zařízení zůstalo offline. Upozornění ukazuje skript, návratový kód a konec výstupu a zavře se, když skript na tom zařízení znovu proběhne úspěšně</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Procesy, které musí běžet</b>: název programu, např. <code>sqlservr.exe</code> (Windows) nebo <code>nginx</code> (Linux); upozornění je otevřené, dokud neběží.</li>
 </ul>
 <p>Stránka zařízení ukazuje každé pravidlo s posledním výsledkem. Upozornění se samo zavře, když podmínka zmizí.</p>
+
+<h3 id="script-checks">Kontroly skriptem</h3>
+<p><b>Kontrola skriptem</b> spouští skript z <a href="/scripts">knihovny skriptů</a> na zařízeních zásady v intervalu od 5 minut po jednou denně, například aby hledal chyby v protokolu nějakého programu. Návratový kód udává stav: <code>0</code> = OK, <code>1</code> = varování, <code>2</code> = kritický stav; jakýkoli jiný kód, časový limit nebo chyba = neznámý (otevře varování). Vysvětlení je na posledním řádku výstupu.</p>
+<p>Pro každý skript a zařízení se otevře jedno upozornění, a to po zvoleném počtu výsledků za sebou. Zůstává otevřené, dokud problém trvá, a neposílá se znovu, jen když se z varování stane kritický stav. Zavře se, když skript hlásí OK. Kontrola, která ještě běží, se nespustí podruhé a před termínem další se zastaví. Kontroly běží, i když jiné úlohy zařízení čekají, a nejsou v historii skriptů; poslední stav ukazuje stránka zařízení. Skripty PowerShell a cmd se kontrolují ve Windows, skripty bash a sh v Linuxu. Příklad:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

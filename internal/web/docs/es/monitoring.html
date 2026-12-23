@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender desactivado</td><td>el antivirus o su protección en tiempo real está desactivado (opcional)</td></tr>
   <tr><td>Cortafuegos desactivado</td><td>un perfil del Firewall de Windows está desactivado (opcional)</td></tr>
   <tr><td>Servicio detenido</td><td>un servicio de su lista (nombres de servicio, no nombres para mostrar) está en inicio automático pero no se ejecuta</td></tr>
+  <tr><td>Cualquier servicio automático detenido</td><td>cualquier otro servicio que se inicia automáticamente lleva detenido unos 10 minutos (Linux: una unidad ha fallado); desactivado de forma predeterminada. Los servicios que se detienen solos cuando no tienen nada que hacer se pueden excluir, un nombre por línea; un * al final representa el resto del nombre. Agentes 0.28 y posteriores</td></tr>
   <tr><td>Disco lleno pronto</td><td>según el crecimiento del espacio usado en los últimos 14 días, un disco se llenará dentro de los días indicados (0 = desactivado)</td></tr>
   <tr><td>El script falló</td><td>un script de la biblioteca falla en un trabajo o una programación (código de salida distinto de 0, límite de tiempo o error), tras el número elegido de ejecuciones fallidas seguidas; si lo desea, también cuentan las ejecuciones que caducaron porque el dispositivo siguió sin conexión. La alerta muestra el script, el código de salida y el final de la salida, y se cierra cuando el script vuelve a ejecutarse bien en ese dispositivo</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Procesos que deben ejecutarse</b>: un nombre de programa como <code>sqlservr.exe</code> (Windows) o <code>nginx</code> (Linux); hay una alerta abierta mientras no se ejecuta.</li>
 </ul>
 <p>La página del dispositivo muestra cada regla con su último resultado. La alerta se cierra sola cuando la condición desaparece.</p>
+
+<h3 id="script-checks">Comprobaciones con script</h3>
+<p>Una <b>comprobación con script</b> ejecuta un script de la <a href="/scripts">biblioteca de scripts</a> en los dispositivos de la directiva, desde cada 5 minutos hasta una vez al día, por ejemplo para buscar errores en el archivo de registro de un programa. El código de salida es el estado: <code>0</code> = OK, <code>1</code> = advertencia, <code>2</code> = crítico; cualquier otro código, el límite de tiempo o un error = desconocido (abre una advertencia). La última línea de la salida lo explica.</p>
+<p>Se abre una alerta por script y dispositivo, tras el número de resultados seguidos que elija. Sigue abierta mientras dure el problema y no se vuelve a enviar, salvo cuando una advertencia pasa a ser crítica. Se cierra cuando el script indica OK. Una comprobación que aún se está ejecutando no se inicia por segunda vez, y se detiene antes de que toque la siguiente. Las comprobaciones se ejecutan aunque otras tareas del dispositivo estén en espera y no aparecen en el historial de scripts; la página del dispositivo muestra el último estado. Los scripts de PowerShell y cmd se comprueban en Windows; los de bash y sh, en Linux. Ejemplo:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

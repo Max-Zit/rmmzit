@@ -643,7 +643,20 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 	if err != nil {
 		return 0, nil, err
 	}
-	wait := needsApproval(r.Context(), d, kind, args)
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return 0, nil, err
+	}
+	wait := needsApproval(d, kind, raw)
+	if tok := apiTokenFrom(r.Context()); wait && tok != nil {
+		n, err := s.store.PendingOfToken(r.Context(), tok.ID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if n >= maxPending {
+			return 0, nil, apiErr(http.StatusTooManyRequests, "%d tasks of this token wait for an administrator already", n)
+		}
+	}
 	note := cleanNote(q.Note)
 	t, err := s.queueTaskWith(r.Context(), d, u.Username, kind, title, titleArgs, args, note, wait)
 	if err != nil {

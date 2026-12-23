@@ -188,3 +188,6 @@ func SetAPIVulnMaxForTest(n int) func() {
 // ChecksAtOnceForTest starts the first runs of script checks without
 // spreading them.
 func (s *Server) ChecksAtOnceForTest() { s.checksAtOnce = true }
+
+// RunTaskForTest runs a claimed task to its end.
+func (s *Server) RunTaskForTest(t *store.DeviceTask) { s.runTask(t) }

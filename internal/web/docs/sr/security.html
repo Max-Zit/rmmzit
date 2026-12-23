@@ -10,6 +10,7 @@
   <li><b>Zaštite u pregledaču.</b> CSRF provera pri svakoj izmeni, stroga Content Security Policy bez umetnutih skripti, <code>__Host-</code> kolačići sesije.</li>
   <li><b>Najmanja prava.</b> Uloge i pristup po klijentu; konzola radi kao neprivilegovan korisnik, a retke root radnje (ažuriranja, mreža, vremenska zona) idu kroz poseban root pomoćnik koji prihvata samo fiksne, proverene zahteve.</li>
   <li><b>Skripte kao korisnik samo uz dozvolu.</b> Skripte rade kao SYSTEM ili root. Pokretanje skripte kao korisnik prijavljen na Windows uređaju traži podešavanje koje je podrazumevano isključeno i API token napravljen za to, i koristi samo ograničeni token tog korisnika, nikad povišeni; vidi <a href="/docs/scripts#as-user">Skripte</a>.</li>
+  <li><b>Domen je posebno zaštićen.</b> Ono što API token traži na kontroleru domena, a moglo bi da ugrozi ceo domen, čeka dok ga administrator ne potvrdi, a sam agent nikad ne menja administratorske naloge; vidi <a href="/docs/devices#approvals">Odobrenja</a>.</li>
   <li><b>Revizija.</b> Dnevnik izmena ulančan heševima za svaku izmenu i svaku udaljenu radnju.</li>
   <li><b>Potpisana izdanja.</b> Server, agenti i <code>install.sh</code> instaliraju samo izdanja potpisana RMMZit ključem za izdanja.</li>
   <li><b>Tajne.</b> Sačuvane lozinke (e-pošta, LDAP, kanali, Cloudflare) šifruju se tajnim ključem servera; dijagnostika uklanja tajne.</li>

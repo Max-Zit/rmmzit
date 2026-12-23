@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender kapalı</td><td>virüsten koruma veya gerçek zamanlı koruma kapalıysa (isteğe bağlı)</td></tr>
   <tr><td>Güvenlik duvarı kapalı</td><td>bir Windows Güvenlik Duvarı profili kapalıysa (isteğe bağlı)</td></tr>
   <tr><td>Hizmet durdu</td><td>listenizdeki bir hizmet (görünen adlar değil, hizmet adları) otomatik başlamaya ayarlı olduğu halde çalışmıyorsa</td></tr>
+  <tr><td>Herhangi bir otomatik hizmet durdu</td><td>otomatik başlayan başka bir hizmet yaklaşık 10 dakikadır durmuşsa (Linux: bir birim başarısız olmuşsa); varsayılan olarak kapalı. Yapacak işi kalmayınca kendiliğinden duran hizmetler, her satıra bir ad yazılarak dışarıda tutulabilir; sondaki * adın geri kalanının yerine geçer. Ajan 0.28 ve üstü</td></tr>
   <tr><td>Disk yakında dolacak</td><td>son 14 gündeki kullanılan alan artışına göre bir disk verilen gün içinde dolacak (0 = kapalı)</td></tr>
   <tr><td>Betik başarısız oldu</td><td>bir kitaplık betiği bir işte veya zamanlamada seçilen sayıda art arda başarısız olur (0 dışında çıkış kodu, zaman sınırı veya hata); isterseniz aygıt çevrimdışı kaldığı için süresi dolan çalıştırmalar da sayılır. Uyarı betiği, çıkış kodunu ve çıktının sonunu gösterir; betik o aygıtta yeniden başarılı olunca kapanır</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Çalışması gereken işlemler</b>: <code>sqlservr.exe</code> (Windows) veya <code>nginx</code> (Linux) gibi bir program adı; çalışmadığı sürece bir uyarı açık kalır.</li>
 </ul>
 <p>Cihaz sayfası her kuralı son sonucuyla gösterir. Koşul ortadan kalkınca uyarı kendiliğinden kapanır.</p>
+
+<h3 id="script-checks">Betik denetimleri</h3>
+<p><b>Betik denetimi</b>, <a href="/scripts">betik kitaplığındaki</a> bir betiği ilkenin cihazlarında 5 dakikada bir ile günde bir arasında bir sıklıkta çalıştırır; örneğin bir programın günlük dosyasında hata aramak için. Çıkış kodu durumu belirler: <code>0</code> = OK, <code>1</code> = uyarı, <code>2</code> = kritik; başka herhangi bir kod, zaman sınırı veya hata = bilinmiyor (uyarı düzeyinde açılır). Çıktının son satırı durumu açıklar.</p>
+<p>Her betik ve cihaz için, seçtiğiniz sayıda art arda sonuçtan sonra tek bir uyarı açılır. Sorun sürdükçe açık kalır ve uyarı düzeyinden kritiğe geçmesi dışında yeniden gönderilmez. Betik OK bildirince kapanır. Hâlâ çalışan bir denetim ikinci kez başlatılmaz ve sıradaki denetimin zamanı gelmeden durdurulur. Denetimler cihazın diğer görevleri beklerken de çalışır ve betik geçmişinde yer almaz; cihaz sayfası son durumu gösterir. PowerShell ve cmd betikleri Windows'ta, bash ve sh betikleri Linux'ta denetlenir. Örnek:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

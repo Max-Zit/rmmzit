@@ -71,6 +71,7 @@ func TestADLive(t *testing.T) {
 		"admin group":      {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"Domain Admins"}},
 		"nested admin":     {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{nested}},
 		"unknown group":    {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"no such group"}},
+		"other spelling":   {Action: "move_ou", GUID: u.GUID, OU: `OU=\44omain Controllers,` + ou[strings.Index(ou, "DC="):]},
 		"unit of the DCs":  {Action: "move_ou", GUID: u.GUID, OU: "OU=Domain Controllers," + ou[strings.Index(ou, "DC="):]},
 		"unknown unit":     {Action: "move_ou", GUID: u.GUID, OU: "OU=nothing," + ou[strings.Index(ou, "DC="):]},
 		"unknown account":  {Action: "disable", GUID: "0f8fad5b-d9cb-469f-a165-70867728950e"},
@@ -110,6 +111,9 @@ func TestADLive(t *testing.T) {
 	r := must(proto.ADRequest{Action: "find", Query: "rz.nested", Exact: true}) // made by the caller, member of nested
 	if len(r.Users) != 1 || !r.Users[0].Privileged || r.Users[0].Why != "administrative group" {
 		t.Errorf("nested administrator: %+v", r.Users)
+	}
+	if r := must(proto.ADRequest{Action: "find", Query: "rz.sync", Exact: true}); len(r.Users) != 1 || !r.Users[0].Privileged {
+		t.Errorf("account that may read all password hashes: %+v", r.Users)
 	}
 	if r := must(proto.ADRequest{Action: "find", Query: "rz.service", Exact: true}); len(r.Users) != 1 || r.Users[0].Why != "service account" {
 		t.Errorf("service account: %+v", r.Users)

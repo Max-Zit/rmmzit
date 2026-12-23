@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender aus</td><td>der Virenschutz oder sein Echtzeitschutz aus ist (optional)</td></tr>
   <tr><td>Firewall aus</td><td>ein Windows-Firewall-Profil aus ist (optional)</td></tr>
   <tr><td>Dienst gestoppt</td><td>ein Dienst aus Ihrer Liste (Dienstnamen, nicht Anzeigenamen) automatisch starten soll, aber nicht läuft</td></tr>
+  <tr><td>Beliebiger automatischer Dienst gestoppt</td><td>ein anderer Dienst, der automatisch startet, seit etwa 10 Minuten gestoppt ist (Linux: eine Unit ist fehlgeschlagen); standardmäßig aus. Dienste, die sich selbst beenden, wenn sie nichts zu tun haben, können ausgenommen werden, ein Name pro Zeile; ein * am Ende steht für den Rest des Namens. Agenten ab 0.28</td></tr>
   <tr><td>Datenträger bald voll</td><td>nach dem Wachstum des belegten Speichers in den letzten 14 Tagen ist ein Datenträger innerhalb der angegebenen Tage voll (0 = aus)</td></tr>
   <tr><td>Skript fehlgeschlagen</td><td>ein Bibliotheksskript schlägt in einem Auftrag oder Zeitplan fehl (Exitcode ungleich 0, Zeitlimit oder Fehler), nach der gewählten Zahl fehlgeschlagener Läufe in Folge; auf Wunsch zählen auch Läufe, die abliefen, weil das Gerät offline blieb. Die Warnung zeigt das Skript, den Exitcode und das Ende der Ausgabe und schließt sich, wenn das Skript auf diesem Gerät wieder gelingt</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Prozesse, die laufen müssen</b>: ein Programmname wie <code>sqlservr.exe</code> (Windows) oder <code>nginx</code> (Linux); eine Warnung bleibt offen, solange es nicht läuft.</li>
 </ul>
 <p>Die Geräteseite zeigt jede Regel mit ihrem letzten Ergebnis. Die Warnung schließt sich von selbst, wenn die Bedingung weg ist.</p>
+
+<h3 id="script-checks">Skriptprüfungen</h3>
+<p>Eine <b>Skriptprüfung</b> führt ein Skript aus der <a href="/scripts">Skriptbibliothek</a> auf den Geräten der Richtlinie aus, alle 5 Minuten bis einmal am Tag, zum Beispiel um in der Protokolldatei eines Programms nach Fehlern zu suchen. Der Exitcode ist der Zustand: <code>0</code> = OK, <code>1</code> = Warnung, <code>2</code> = kritisch; jeder andere Code, das Zeitlimit oder ein Fehler = unbekannt (öffnet eine Warnung). Die letzte Zeile der Ausgabe erklärt ihn.</p>
+<p>Pro Skript und Gerät öffnet sich ein Alarm, nach so vielen Ergebnissen in Folge, wie Sie wählen. Er bleibt offen, solange das Problem besteht, und wird nicht erneut gesendet, außer wenn aus einer Warnung ein kritischer Zustand wird. Er schließt sich, wenn das Skript OK meldet. Eine noch laufende Prüfung wird nicht ein zweites Mal gestartet, und sie wird beendet, bevor die nächste fällig ist. Prüfungen laufen auch, während andere Aufgaben des Geräts warten, und stehen nicht im Skriptverlauf; die Geräteseite zeigt den letzten Zustand. PowerShell- und cmd-Skripte werden unter Windows geprüft, bash- und sh-Skripte unter Linux. Beispiel:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

@@ -10,6 +10,7 @@
   <li><b>Browserbescherming.</b> CSRF-controles bij elke wijziging, een strikte Content Security Policy zonder inline-scripts, <code>__Host-</code>-sessiecookies.</li>
   <li><b>Minimale rechten.</b> Rollen en toegang per klant; de console draait als gebruiker zonder rechten, en de paar root-acties (updates, netwerk, tijdzone) gaan via een aparte root-helper die alleen vaste, gecontroleerde verzoeken aanneemt.</li>
   <li><b>Scripts als gebruiker alleen met toestemming.</b> Scripts draaien als SYSTEM of root. Er een uitvoeren als de gebruiker die op een Windows-apparaat is aangemeld, vereist een instelling die standaard uit staat en een API-token dat ervoor is gemaakt, en gebruikt alleen het beperkte token van die gebruiker, nooit een verhoogd token; zie <a href="/docs/scripts#as-user">Scripts</a>.</li>
+  <li><b>Het domein is apart beschermd.</b> Wat een API-token op een domeincontroller vraagt en het hele domein kan schaden, wacht tot een beheerder het bevestigt, en de agent zelf wijzigt nooit beheerdersaccounts; zie <a href="/docs/devices#approvals">Goedkeuringen</a>.</li>
   <li><b>Audit.</b> Een met hashes gekoppeld auditlogboek van elke wijziging en elke actie op afstand.</li>
   <li><b>Ondertekende releases.</b> De server, de agents en <code>install.sh</code> installeren alleen releases die zijn ondertekend met de RMMZit-releasesleutel.</li>
   <li><b>Geheimen.</b> Opgeslagen wachtwoorden (e-mail, LDAP, kanalen, Cloudflare) worden versleuteld met de geheime sleutel van de server; de diagnose verwijdert geheimen.</li>

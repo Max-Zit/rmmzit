@@ -10,6 +10,7 @@
   <li><b>Ochrany prohlížeče.</b> Kontroly CSRF při každé změně, přísná Content Security Policy bez vložených skriptů, cookies relace <code>__Host-</code>.</li>
   <li><b>Nejmenší oprávnění.</b> Role a přístup podle zákazníka; konzole běží jako neprivilegovaný uživatel a několik root akcí (aktualizace, síť, časové pásmo) jde přes samostatného root pomocníka, který přijímá jen pevné, ověřené požadavky.</li>
   <li><b>Skripty jako uživatel jen s povolením.</b> Skripty běží jako SYSTEM nebo root. Spuštění skriptu jako uživatel přihlášený na zařízení s Windows vyžaduje nastavení, které je ve výchozím stavu vypnuté, a token API vytvořený k tomuto účelu, a používá jen omezený token tohoto uživatele, nikdy zvýšený; viz <a href="/docs/scripts#as-user">Skripty</a>.</li>
+  <li><b>Doména je chráněna zvlášť.</b> O co token API požádá na řadiči domény a co by mohlo poškodit celou doménu, čeká, dokud to správce nepotvrdí, a samotný agent nikdy nemění účty správců; viz <a href="/docs/devices#approvals">Schvalování</a>.</li>
   <li><b>Audit.</b> Auditní protokol zřetězený haši pro každou změnu a každou vzdálenou akci.</li>
   <li><b>Podepsaná vydání.</b> Server, agenti a <code>install.sh</code> instalují jen vydání podepsaná klíčem vydání RMMZit.</li>
   <li><b>Tajemství.</b> Uložená hesla (e-mail, LDAP, kanály, Cloudflare) se šifrují tajným klíčem serveru; diagnostika tajemství odstraňuje.</li>

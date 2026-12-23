@@ -21,3 +21,7 @@ CREATE TABLE script_checks (
     checked_at timestamptz,
     PRIMARY KEY (device_id, script_id)
 );
+
+-- Since when the email of an open alert is due: when it opened, or when it
+-- became worse (NULL: when it opened).
+ALTER TABLE alerts ADD COLUMN notify_from timestamptz;

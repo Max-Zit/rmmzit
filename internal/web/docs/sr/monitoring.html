@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender isključen</td><td>je antivirus ili njegova zaštita u realnom vremenu isključena (po izboru)</td></tr>
   <tr><td>Zaštitni zid isključen</td><td>je neki profil Windows zaštitnog zida isključen (po izboru)</td></tr>
   <tr><td>Servis zaustavljen</td><td>servis sa vašeg spiska (imena servisa, ne prikazana imena) je podešen da se pokreće automatski, ali ne radi</td></tr>
+  <tr><td>Zaustavljen bilo koji automatski servis</td><td>je bilo koji drugi servis koji se pokreće automatski zaustavljen oko 10 minuta (Linux: jedinica je u stanju greške); podrazumevano isključeno. Servisi koji se sami zaustave kad nemaju šta da rade mogu da se izuzmu, po jedno ime u redu; * na kraju menja ostatak imena. Agenti 0.28 i noviji</td></tr>
   <tr><td>Disk će se uskoro napuniti</td><td>po rastu zauzetog prostora u poslednjih 14 dana, disk će biti pun za zadati broj dana (0 = isključeno)</td></tr>
   <tr><td>Skripta nije uspela</td><td>skripta iz biblioteke ne uspe u poslu ili rasporedu (izlazni kod različit od 0, isteklo vreme ili greška), posle izabranog broja neuspelih pokretanja zaredom; po želji se računaju i pokretanja koja su istekla jer je uređaj ostao van mreže. Upozorenje pokazuje skriptu, izlazni kod i kraj izlaza, a zatvara se kada se skripta na tom uređaju ponovo izvrši uspešno</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Procesi koji moraju da rade</b>: ime programa kao <code>sqlservr.exe</code> (Windows) ili <code>nginx</code> (Linux); uzbuna je otvorena dok ne radi.</li>
 </ul>
 <p>Stranica uređaja prikazuje svako pravilo sa poslednjim rezultatom. Uzbuna se sama zatvara kada uslov nestane.</p>
+
+<h3 id="script-checks">Provere skriptom</h3>
+<p><b>Provera skriptom</b> pokreće skriptu iz <a href="/scripts">biblioteke skripti</a> na uređajima polise, od svakih 5 minuta do jednom dnevno, na primer da potraži greške u log fajlu nekog programa. Izlazni kod je stanje: <code>0</code> = OK, <code>1</code> = upozorenje, <code>2</code> = kritično; svaki drugi kod, isteklo vreme ili greška = nepoznato (otvara upozorenje). Poslednji red izlaza to objašnjava.</p>
+<p>Za svaku skriptu i uređaj otvara se jedan alarm, posle onoliko rezultata zaredom koliko izaberete. Ostaje otvoren dok problem traje i ne šalje se ponovo, osim kad upozorenje postane kritično. Zatvara se kada skripta javi OK. Provera koja još traje ne pokreće se drugi put, a zaustavlja se pre nego što dođe vreme za sledeću. Provere rade i dok drugi zadaci uređaja čekaju i ne vide se u istoriji skripti; stranica uređaja prikazuje poslednje stanje. PowerShell i cmd skripte proveravaju se na Windowsu, bash i sh skripte na Linuxu. Primer:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

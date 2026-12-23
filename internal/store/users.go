@@ -287,6 +287,12 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, displayName, role stri
 			return err
 		}
 	}
+	if disabled || role != RoleAdmin {
+		// FullZit connections need an active administrator behind them.
+		if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connections WHERE user_id=$1`, id); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 

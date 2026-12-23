@@ -54,8 +54,10 @@ const (
 	// adPasswordLife is how long a first password waits to be shown.
 	adPasswordLife = 24 * time.Hour
 	adTimeout      = 2*time.Minute + 15*time.Second
-	// adDisablesPerHour is how many accounts one API token may disable in an
-	// hour: more looks like an attack or a mistake.
+	// adReadTimeout: a page or an API client waits for these.
+	adReadTimeout = 45 * time.Second
+	// adDisablesPerHour is how many accounts one API token may disable or take
+	// out of their groups in an hour: more looks like an attack or a mistake.
 	adDisablesPerHour = 20
 )
 
@@ -84,6 +86,15 @@ func isDC(d *store.Device) bool {
 	return has(88) && has(389)
 }
 
+// mayBeDC is isDC for the approval: a Windows Server whose agent says
+// nothing about it (older than 0.26, or no inventory yet) counts too.
+func mayBeDC(d *store.Device) bool {
+	if isDC(d) {
+		return true
+	}
+	return d.DomainController == nil && strings.Contains(d.OS, "Server") && d.IsWindows() && (d.Inventory == nil || d.Inventory.ListeningPorts == nil)
+}
+
 // adReady is why the Active Directory actions cannot be used on d, or nil.
 func adReady(d *store.Device) error {
 	switch {
@@ -102,8 +113,12 @@ func (s *Server) adCall(ctx context.Context, d *store.Device, by string, q proto
 	if err := q.Valid(); err != nil {
 		return nil, err
 	}
+	timeout := adTimeout
+	if q.Action == proto.ADFind || q.Action == proto.ADGet || q.Action == proto.ADOUs {
+		timeout = adReadTimeout
+	}
 	var res proto.ADResult
-	if err := s.call(ctx, d.ID, by, proto.KindAD, q, &res, adTimeout); err != nil {
+	if err := s.call(ctx, d.ID, by, proto.KindAD, q, &res, timeout); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -169,6 +184,13 @@ func taskAD(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask
 	// Switched off since the task was queued.
 	if err := adReady(d); err != nil {
 		return fail(err)
+	}
+	if t.TokenID != nil {
+		if ok, err := s.store.TokenManagesAD(ctx, *t.TokenID); err != nil {
+			return fail(err)
+		} else if !ok {
+			return fail(fmt.Errorf("the FullZit connection may no longer manage domain %s", "accounts"))
+		}
 	}
 	res, err := s.adCall(ctx, d, t.CreatedBy, a.ADRequest)
 	if err != nil {
@@ -434,14 +456,15 @@ func adAPIError(err error) error {
 // apiADTask checks an Active Directory task of the API.
 func (s *Server) apiADTask(ctx context.Context, d *store.Device, by string, q apiTaskRequest) (string, []string, any, error) {
 	t := apiTokenFrom(ctx)
-	if q.Kind == "ad.user.disable" && t != nil {
-		n, err := s.store.TasksSince(ctx, t.ID, q.Kind, s.now().Add(-time.Hour))
+	limited := []string{"ad.user.disable", "ad.user.remove_groups"}
+	if slices.Contains(limited, q.Kind) && t != nil {
+		n, err := s.store.TasksSince(ctx, t.ID, limited, s.now().Add(-time.Hour))
 		if err != nil {
 			return "", nil, nil, err
 		}
 		if n >= adDisablesPerHour {
 			s.adFlood(ctx, d, t, by)
-			return "", nil, nil, apiErr(http.StatusTooManyRequests, "at most %d domain accounts an hour can be disabled with one token", adDisablesPerHour)
+			return "", nil, nil, apiErr(http.StatusTooManyRequests, "at most %d domain accounts an hour can be disabled or taken out of their groups with one token", adDisablesPerHour)
 		}
 	}
 	title, a, err := s.adTaskFor(ctx, d, by, q.Kind, proto.ADRequest{GUID: q.GUID, SAM: q.SAM, UPN: q.UPN, GivenName: q.GivenName, Surname: q.Surname, Mail: q.Mail, Groups: q.Groups, OU: q.OU})
@@ -463,9 +486,9 @@ func (s *Server) adFlood(ctx context.Context, d *store.Device, t *store.APIToken
 	if ok, err := s.store.MarkOnce(ctx, "adflood:"+strconv.FormatInt(t.ID, 10), s.now().Truncate(time.Hour)); err != nil || !ok {
 		return
 	}
-	_ = s.store.Audit(ctx, by, "", "ad.flood", deviceTarget(d), fmt.Sprintf("more than %d domain accounts an hour asked to be disabled on %q; refused", adDisablesPerHour, d.Hostname))
-	go s.mailAdmins(ctx, "RMMZit: many domain accounts asked to be disabled", // #nosec G118 -- outlives the request; own timeout
-		fmt.Sprintf("%s asked to disable more than %d domain accounts within an hour on %s. RMMZit refuses more. Check this API token.\n", by, adDisablesPerHour, d.Hostname))
+	_ = s.store.Audit(ctx, by, "", "ad.flood", deviceTarget(d), fmt.Sprintf("more than %d domain accounts an hour asked to be disabled or taken out of their groups on %q; refused", adDisablesPerHour, d.Hostname))
+	go s.mailAdmins(ctx, "RMMZit: many domain accounts asked to be changed", // #nosec G118 -- outlives the request; own timeout
+		fmt.Sprintf("%s asked to disable or take out of their groups more than %d domain accounts within an hour on %s. RMMZit refuses more. Check this API token.\n", by, adDisablesPerHour, d.Hostname))
 }
 
 // taskData is what a task found out, for the API.

@@ -20,26 +20,29 @@ import (
 // approvalLife is how long a request waits for an administrator.
 const approvalLife = 24 * time.Hour
 
+// maxPending is how many tasks of one API token may wait at once.
+const maxPending = 50
+
+// errHold: the task needs an approval it does not have (the computer became
+// a domain controller since it was queued).
+var errHold = fmt.Errorf("waits for an %s", store.RoleAdmin)
+
 // needsApproval reports whether a task of the API waits. Code that runs with
 // full rights on a domain controller counts whichever way it gets there: as
 // a script, or as a program of a public catalogue (remote control programs
 // are there too). Packages of the software library do not wait: an
-// administrator put them there with their arguments.
-func needsApproval(ctx context.Context, d *store.Device, kind string, args any) bool {
-	if apiTokenFrom(ctx) == nil {
-		return false
-	}
+// administrator put them there with their arguments. args is the argument
+// of the task as it is stored. winget upgrades only what is installed;
+// Chocolatey would also install what is missing, so all of it waits.
+func needsApproval(d *store.Device, kind string, args json.RawMessage) bool {
 	switch kind {
-	case "ad.user.disable", "ad.user.reset_password":
+	case "ad.user.disable", "ad.user.reset_password", "ad.user.enable":
 		return true
-	case "script":
-		return isDC(d)
+	case "script", "choco":
+		return mayBeDC(d)
 	case "winget":
-		a, ok := args.(wingetTask)
-		return isDC(d) && (!ok || a.Action != proto.WingetUpgrade)
-	case "choco":
-		a, ok := args.(chocoTask)
-		return isDC(d) && (!ok || a.Action != proto.ChocoUpgrade)
+		var a wingetTask
+		return mayBeDC(d) && (json.Unmarshal(args, &a) != nil || a.Action != proto.WingetUpgrade)
 	}
 	return false
 }

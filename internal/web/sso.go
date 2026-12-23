@@ -584,10 +584,9 @@ func claimStrings(v any) []string {
 	return nil
 }
 
+// clipText cuts s to at most n bytes, never inside a character.
 func clipText(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
+	s, _ = capOutput(s, n)
 	return s
 }
 

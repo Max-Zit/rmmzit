@@ -77,7 +77,7 @@ func adRun(ctx context.Context, q proto.ADRequest) (*proto.ADResult, error) {
 		Detail string `json:"detail"`
 	}
 	if err := json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(out.Bytes(), []byte("\xef\xbb\xbf"))), &res); err != nil {
-		return nil, fmt.Errorf("unexpected answer of the directory: %v", err)
+		return nil, fmt.Errorf("unexpected answer of the directory: %v: %s", err, trim(out.String(), 400))
 	}
 	if res.Error != "" {
 		msg := adErrors[res.Error]

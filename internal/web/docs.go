@@ -259,7 +259,7 @@ func mayOpen(u *store.User, path string) bool {
 	switch {
 	case under("/docs"):
 		return true
-	case under("/settings"), under("/users"), under("/audit"):
+	case under("/settings"), under("/users"), under("/audit"), under("/approvals"):
 		return u.IsAdmin()
 	case under("/scripts"), under("/software"), under("/policies"):
 		return u.CanWrite()

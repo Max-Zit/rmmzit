@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender désactivé</td><td>l'antivirus ou sa protection en temps réel est désactivé (facultatif)</td></tr>
   <tr><td>Pare-feu désactivé</td><td>un profil du pare-feu Windows est désactivé (facultatif)</td></tr>
   <tr><td>Service arrêté</td><td>un service de votre liste (noms de service, pas noms d'affichage) est en démarrage automatique mais ne tourne pas</td></tr>
+  <tr><td>Un service automatique arrêté</td><td>un autre service à démarrage automatique est arrêté depuis environ 10 minutes (Linux : une unité est en échec) ; désactivé par défaut. Les services qui s'arrêtent d'eux-mêmes quand ils n'ont rien à faire peuvent être exclus, un nom par ligne ; un * à la fin remplace le reste du nom. Agents 0.28 et plus récents</td></tr>
   <tr><td>Disque bientôt plein</td><td>d'après la croissance de l'espace utilisé sur les 14 derniers jours, un disque sera plein d'ici le nombre de jours indiqué (0 = désactivé)</td></tr>
   <tr><td>Échec du script</td><td>un script de la bibliothèque échoue dans une tâche ou une planification (code de sortie différent de 0, délai dépassé ou erreur), après le nombre choisi d’exécutions en échec d’affilée ; si vous le souhaitez, les exécutions expirées parce que le périphérique est resté hors ligne comptent aussi. L’alerte montre le script, le code de sortie et la fin de la sortie, et se ferme quand le script réussit de nouveau sur ce périphérique</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Processus qui doivent tourner</b> : un nom de programme comme <code>sqlservr.exe</code> (Windows) ou <code>nginx</code> (Linux) ; une alerte reste ouverte tant qu'il ne tourne pas.</li>
 </ul>
 <p>La page de l'appareil montre chaque règle avec son dernier résultat. L'alerte se ferme d'elle-même quand la condition disparaît.</p>
+
+<h3 id="script-checks">Vérifications par script</h3>
+<p>Une <b>vérification par script</b> exécute un script de la <a href="/scripts">bibliothèque de scripts</a> sur les appareils de la stratégie, de toutes les 5 minutes à une fois par jour, par exemple pour chercher des erreurs dans le fichier journal d'un programme. Le code de sortie donne l'état : <code>0</code> = OK, <code>1</code> = avertissement, <code>2</code> = critique ; tout autre code, un délai dépassé ou une erreur = inconnu (ouvre un avertissement). La dernière ligne de la sortie l'explique.</p>
+<p>Une seule alerte s'ouvre par script et par appareil, après le nombre de résultats d'affilée que vous choisissez. Elle reste ouverte tant que le problème persiste et n'est pas renvoyée, sauf quand un avertissement devient critique. Elle se ferme quand le script signale OK. Une vérification encore en cours n'est pas lancée une deuxième fois, et elle est arrêtée avant l'échéance de la suivante. Les vérifications s'exécutent même quand d'autres tâches de l'appareil attendent, et elles ne figurent pas dans l'historique des scripts ; la page de l'appareil montre le dernier état. Les scripts PowerShell et cmd sont vérifiés sous Windows, les scripts bash et sh sous Linux. Exemple :</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

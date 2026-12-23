@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender desligado</td><td>o antivírus ou a proteção em tempo real está desligado (opcional)</td></tr>
   <tr><td>Firewall desligada</td><td>um perfil da Firewall do Windows está desligado (opcional)</td></tr>
   <tr><td>Serviço parado</td><td>um serviço da sua lista (nomes de serviço, não nomes a apresentar) está definido para arranque automático mas não está em execução</td></tr>
+  <tr><td>Qualquer serviço automático parado</td><td>qualquer outro serviço com arranque automático está parado há cerca de 10 minutos (Linux: uma unidade falhou); desativado por predefinição. Os serviços que param sozinhos quando não têm nada para fazer podem ser excluídos, um nome por linha; um * no fim substitui o resto do nome. Agentes 0.28 e mais recentes</td></tr>
   <tr><td>Disco cheio em breve</td><td>pelo crescimento do espaço usado nos últimos 14 dias, um disco ficará cheio dentro dos dias indicados (0 = desligado)</td></tr>
   <tr><td>O script falhou</td><td>um script da biblioteca falha numa tarefa ou agendamento (código de saída diferente de 0, limite de tempo ou erro), após o número escolhido de execuções falhadas seguidas; opcionalmente, contam também as execuções que expiraram porque o dispositivo ficou offline. O alerta mostra o script, o código de saída e o fim da saída, e fecha-se quando o script volta a correr bem nesse dispositivo</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Processos que devem estar em execução</b>: um nome de programa como <code>sqlservr.exe</code> (Windows) ou <code>nginx</code> (Linux); um alerta fica aberto enquanto não estiver em execução.</li>
 </ul>
 <p>A página do dispositivo mostra cada regra com o último resultado. O alerta fecha-se sozinho quando a condição desaparece.</p>
+
+<h3 id="script-checks">Verificações por script</h3>
+<p>Uma <b>verificação por script</b> executa um script da <a href="/scripts">biblioteca de scripts</a> nos dispositivos da política, desde a cada 5 minutos até uma vez por dia, por exemplo para procurar erros no ficheiro de registo de um programa. O código de saída indica o estado: <code>0</code> = OK, <code>1</code> = aviso, <code>2</code> = crítico; qualquer outro código, o limite de tempo ou um erro = desconhecido (abre um aviso). A última linha da saída explica-o.</p>
+<p>Abre-se um único alerta por script e dispositivo, após o número de resultados seguidos que escolher. Fica aberto enquanto o problema durar e não é enviado de novo, exceto quando um aviso passa a crítico. Fecha-se quando o script indica OK. Uma verificação ainda em execução não é iniciada uma segunda vez e é parada antes de chegar a hora da seguinte. As verificações são executadas mesmo enquanto outras tarefas do dispositivo aguardam e não aparecem no histórico de scripts; a página do dispositivo mostra o último estado. Os scripts PowerShell e cmd são verificados no Windows, os scripts bash e sh no Linux. Exemplo:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

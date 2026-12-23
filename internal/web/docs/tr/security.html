@@ -10,6 +10,7 @@
   <li><b>Tarayıcı korumaları.</b> Her değişiklikte CSRF denetimleri, satır içi betik içermeyen katı bir Content Security Policy, <code>__Host-</code> oturum çerezleri.</li>
   <li><b>En az yetki.</b> Roller ve müşteri başına erişim; konsol yetkisiz bir kullanıcı olarak çalışır ve az sayıdaki root işlemi (güncellemeler, ağ, saat dilimi) yalnızca sabit, doğrulanmış istekleri kabul eden ayrı bir root yardımcısından geçer.</li>
   <li><b>Kullanıcı olarak betikler yalnızca izin verildiğinde.</b> Betikler SYSTEM veya root olarak çalışır. Bir betiği Windows cihazında oturum açmış kullanıcı olarak çalıştırmak, varsayılan olarak kapalı bir ayar ve bunun için oluşturulmuş bir API belirteci gerektirir ve yalnızca o kullanıcının sınırlı belirtecini kullanır, asla yükseltilmiş olanı değil; bkz. <a href="/docs/scripts#as-user">Betikler</a>.</li>
+  <li><b>Etki alanı ayrıca korunur.</b> Bir API belirtecinin bir etki alanı denetleyicisinde istediği ve tüm etki alanına zarar verebilecek işler, bir yönetici onaylayana kadar bekler; ajanın kendisi de yönetici hesaplarını asla değiştirmez; bkz. <a href="/docs/devices#approvals">Onaylar</a>.</li>
   <li><b>Denetim.</b> Her değişikliğin ve her uzak işlemin karma zinciriyle bağlı denetim günlüğü.</li>
   <li><b>İmzalı sürümler.</b> Sunucu, ajanlar ve <code>install.sh</code> yalnızca RMMZit sürüm anahtarıyla imzalanmış sürümleri kurar.</li>
   <li><b>Gizli bilgiler.</b> Kayıtlı parolalar (e-posta, LDAP, kanallar, Cloudflare) sunucunun gizli anahtarıyla şifrelenir; tanılama gizli bilgileri çıkarır.</li>

@@ -61,15 +61,19 @@ func (s *Store) SaveMetricsAt(ctx context.Context, id int64, m *proto.Metrics, n
 
 // saveStoppedServices keeps the services that are stopped now, each with the
 // time since when: a service that was in the last list too keeps its time,
-// unless that list is old (the computer was off: services start again now).
+// unless the computer started again since (its services start again too).
 func saveStoppedServices(ctx context.Context, tx pgx.Tx, id int64, names []string, now time.Time) error {
 	old := map[string]time.Time{}
 	var raw []byte
-	var last *time.Time
-	if err := tx.QueryRow(ctx, `SELECT stopped_services, stopped_services_at FROM devices WHERE id=$1`, id).Scan(&raw, &last); err != nil {
+	var last, boot *time.Time
+	if err := tx.QueryRow(ctx, `SELECT stopped_services, stopped_services_at, boot_time FROM devices WHERE id=$1`, id).Scan(&raw, &last, &boot); err != nil {
 		return notFound(err)
 	}
-	if raw != nil && last != nil && now.Sub(*last) < 15*time.Minute {
+	sameRun := last != nil && (now.Sub(*last) < 15*time.Minute || boot != nil)
+	if last != nil && boot != nil && boot.After(*last) {
+		sameRun = false
+	}
+	if raw != nil && sameRun {
 		_ = json.Unmarshal(raw, &old)
 	}
 	list := map[string]time.Time{}
@@ -260,7 +264,7 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 		}
 		seen[id] = true
 		if c.Escalates && before != nil && *before == "warning" && c.Severity == "critical" {
-			if _, err := tx.Exec(ctx, `UPDATE alerts SET acked_by=NULL, acked_at=NULL, notified=false WHERE id=$1`, id); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE alerts SET acked_by=NULL, acked_at=NULL, notified=false, notify_from=$2 WHERE id=$1`, id, now); err != nil {
 				return nil, nil, err
 			}
 			isNew = true
@@ -366,7 +370,7 @@ func (s *Store) MarkNotified(ctx context.Context, ids []int64) error {
 // and returns how many there were, so each is counted once.
 func (s *Store) GiveUpAlertMail(ctx context.Context, from, before time.Time) (int64, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE alerts SET notified=true
-		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND opened_at >= $1 AND opened_at < $2`, from, before)
+		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND COALESCE(notify_from, opened_at) >= $1 AND COALESCE(notify_from, opened_at) < $2`, from, before)
 	if err != nil {
 		return 0, err
 	}
@@ -377,7 +381,7 @@ func (s *Store) GiveUpAlertMail(ctx context.Context, from, before time.Time) (in
 // from and to whose email did not go out (to send it again).
 func (s *Store) UnnotifiedAlerts(ctx context.Context, from, to time.Time) ([]Alert, error) {
 	rows, err := s.db.Query(ctx, `SELECT id, device_id, kind, key, severity, message, opened_at FROM alerts
-		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND opened_at >= $1 AND opened_at <= $2
+		WHERE resolved_at IS NULL AND acked_at IS NULL AND NOT notified AND COALESCE(notify_from, opened_at) >= $1 AND COALESCE(notify_from, opened_at) <= $2
 		ORDER BY opened_at, id LIMIT 500`, from, to)
 	if err != nil {
 		return nil, err

@@ -53,6 +53,20 @@ func (s *Store) StartScriptCheck(ctx context.Context, deviceID, scriptID int64, 
 	return err
 }
 
+// RetryScriptCheck makes a check that was interrupted due again at once
+// instead of after its whole interval.
+func (s *Store) RetryScriptCheck(ctx context.Context, deviceID, scriptID int64) error {
+	_, err := s.db.Exec(ctx, `UPDATE script_checks SET run_at='epoch' WHERE device_id=$1 AND script_id=$2`, deviceID, scriptID)
+	return err
+}
+
+// RetryScriptChecks does it for all that were running when the server
+// stopped.
+func (s *Store) RetryScriptChecks(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `UPDATE script_checks SET run_at='epoch' WHERE checked_at IS NULL OR run_at > checked_at`)
+	return err
+}
+
 // FinishScriptCheck stores the result of a check. A check that is gone in
 // the meantime (removed from the policy, the script deleted) stays gone.
 func (s *Store) FinishScriptCheck(ctx context.Context, c ScriptCheck) error {

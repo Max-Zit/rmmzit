@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -143,6 +144,14 @@ func (s *Store) UserByName(ctx context.Context, username string) (*User, error) 
 
 // FinishTask stores the outcome of a running task.
 func (s *Store) FinishTask(ctx context.Context, id int64, status, result string, resultArgs []string, link string) error {
+	// Text the database would refuse (broken UTF-8, NUL) must not leave the
+	// task running for ever: it would hold up the device's next tasks.
+	clean := func(s string) string { return strings.ReplaceAll(strings.ToValidUTF8(s, "?"), "\x00", "") }
+	args := make([]string, len(resultArgs))
+	for i, a := range resultArgs {
+		args[i] = clean(a)
+	}
+	result, resultArgs = clean(result), args
 	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET status=$2, result=$3, result_args=$6, link=$4, finished_at=$5 WHERE id=$1 AND status='running'`,
 		id, status, result, link, s.now(), nonNil(resultArgs))
 	return err
@@ -167,6 +176,11 @@ func (s *Store) CancelQueuedTask(ctx context.Context, id int64, by string) (bool
 func (s *Store) ExpireTasks(ctx context.Context, failRunning bool) error {
 	now := s.now()
 	if _, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status IN ('queued', 'pending_approval') AND expires_at <= $1`, now); err != nil {
+		return err
+	}
+	// Nobody has to decide about requests of a token that is gone.
+	if _, err := s.db.Exec(ctx, `UPDATE device_tasks t SET status='expired', result=$2, finished_at=$1
+		WHERE status='pending_approval' AND NOT EXISTS (SELECT 1 FROM api_tokens a WHERE a.id=t.token_id)`, now, TokenGoneText); err != nil {
 		return err
 	}
 	if failRunning {

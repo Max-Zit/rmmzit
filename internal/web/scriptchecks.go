@@ -61,18 +61,24 @@ func validScriptRules(list []ScriptRule) error {
 type scriptChecks struct {
 	mu      sync.Mutex
 	running map[[2]int64]bool
+	devices map[int64]int // how many run on a device
 }
+
+// maxDeviceChecks is how many checks run at once on one device: a computer
+// whose scripts hang must not take the slots of all the others.
+const maxDeviceChecks = 2
 
 func (c *scriptChecks) start(k [2]int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running[k] {
+	if c.running[k] || c.devices[k[0]] >= maxDeviceChecks {
 		return false
 	}
 	if c.running == nil {
-		c.running = map[[2]int64]bool{}
+		c.running, c.devices = map[[2]int64]bool{}, map[int64]int{}
 	}
 	c.running[k] = true
+	c.devices[k[0]]++
 	return true
 }
 
@@ -80,6 +86,9 @@ func (c *scriptChecks) end(k [2]int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.running, k)
+	if c.devices[k[0]]--; c.devices[k[0]] <= 0 {
+		delete(c.devices, k[0])
+	}
 }
 
 // maxScriptChecks is how many script checks run at once on all devices.
@@ -179,7 +188,11 @@ func (s *Server) scriptCheck(deviceID int64, x store.LibScript, every time.Durat
 	err := s.call(ctx, deviceID, "system", proto.KindScriptRun, proto.ScriptRun{Shell: x.Shell, Script: x.Body, Timeout: limit}, &res,
 		time.Duration(limit)*time.Second+actionTimeout)
 	if errors.Is(err, ErrOffline) || errors.Is(err, errInterrupted) {
-		return // says nothing about the computer's state; the next round asks again
+		// Says nothing about the computer's state: ask again when it is back.
+		if err := s.store.RetryScriptCheck(ctx, deviceID, x.ID); err != nil {
+			s.log.Warn("script checks: cannot store", "device", deviceID, "err", err)
+		}
+		return
 	}
 	c := store.ScriptCheck{DeviceID: deviceID, ScriptID: x.ID, Name: x.Name}
 	c.State, c.ExitCode, c.Detail = checkState(res, err, limit)

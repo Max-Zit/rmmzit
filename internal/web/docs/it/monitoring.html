@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender disattivato</td><td>l'antivirus o la protezione in tempo reale è disattivato (facoltativo)</td></tr>
   <tr><td>Firewall disattivato</td><td>un profilo di Windows Firewall è disattivato (facoltativo)</td></tr>
   <tr><td>Servizio arrestato</td><td>un servizio del tuo elenco (nomi dei servizi, non nomi visualizzati) è impostato per l'avvio automatico ma non è in esecuzione</td></tr>
+  <tr><td>Un servizio automatico arrestato</td><td>un altro servizio con avvio automatico è arrestato da circa 10 minuti (Linux: un'unità non è riuscita); disattivato per impostazione predefinita. I servizi che si arrestano da soli quando non hanno nulla da fare si possono escludere, un nome per riga; un * alla fine sostituisce il resto del nome. Agent 0.28 e successivi</td></tr>
   <tr><td>Disco presto pieno</td><td>in base alla crescita dello spazio usato negli ultimi 14 giorni, un disco sarà pieno entro i giorni indicati (0 = disattivato)</td></tr>
   <tr><td>Script non riuscito</td><td>uno script della libreria non riesce in un processo o in una pianificazione (codice di uscita diverso da 0, limite di tempo o errore), dopo il numero scelto di esecuzioni non riuscite di fila; se vuoi, contano anche le esecuzioni scadute perché il dispositivo è rimasto offline. L’avviso mostra lo script, il codice di uscita e la fine dell’output, e si chiude quando lo script riesce di nuovo su quel dispositivo</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Processi che devono essere in esecuzione</b>: un nome di programma come <code>sqlservr.exe</code> (Windows) o <code>nginx</code> (Linux); un avviso resta aperto finché non è in esecuzione.</li>
 </ul>
 <p>La pagina del dispositivo mostra ogni regola con l'ultimo risultato. L'avviso si chiude da solo quando la condizione scompare.</p>
+
+<h3 id="script-checks">Controlli con script</h3>
+<p>Un <b>controllo con script</b> esegue uno script della <a href="/scripts">libreria di script</a> sui dispositivi del criterio, da ogni 5 minuti a una volta al giorno, ad esempio per cercare errori nel file di log di un programma. Il codice di uscita indica lo stato: <code>0</code> = OK, <code>1</code> = avviso, <code>2</code> = critico; qualsiasi altro codice, il limite di tempo o un errore = sconosciuto (apre un avviso di livello Avvertenza). L'ultima riga dell'output lo spiega.</p>
+<p>Si apre un solo avviso per script e dispositivo, dopo il numero di risultati di fila che scegli. Resta aperto finché il problema persiste e non viene inviato di nuovo, tranne quando da avvertenza diventa critico. Si chiude quando lo script segnala OK. Un controllo ancora in corso non viene avviato una seconda volta e viene interrotto prima che tocchi al successivo. I controlli vengono eseguiti anche mentre altre attività del dispositivo sono in attesa e non compaiono nella cronologia degli script; la pagina del dispositivo mostra l'ultimo stato. Gli script PowerShell e cmd vengono controllati su Windows, quelli bash e sh su Linux. Esempio:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

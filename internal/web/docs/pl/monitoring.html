@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender wyłączony</td><td>antywirus lub ochrona w czasie rzeczywistym jest wyłączona (opcjonalnie)</td></tr>
   <tr><td>Zapora wyłączona</td><td>profil Zapory systemu Windows jest wyłączony (opcjonalnie)</td></tr>
   <tr><td>Usługa zatrzymana</td><td>usługa z Twojej listy (nazwy usług, nie nazwy wyświetlane) ma uruchamiać się automatycznie, ale nie działa</td></tr>
+  <tr><td>Dowolna usługa automatyczna zatrzymana</td><td>inna usługa uruchamiana automatycznie jest zatrzymana od około 10 minut (Linux: jednostka zakończyła się błędem); domyślnie wyłączone. Usługi, które same się zatrzymują, gdy nie mają nic do zrobienia, można pominąć, jedna nazwa w wierszu; * na końcu zastępuje resztę nazwy. Agenci 0.28 i nowsi</td></tr>
   <tr><td>Dysk wkrótce pełny</td><td>według przyrostu zajętego miejsca w ostatnich 14 dniach dysk zapełni się w podanej liczbie dni (0 = wyłączone)</td></tr>
   <tr><td>Skrypt się nie powiódł</td><td>skrypt z biblioteki nie powiedzie się w zadaniu lub harmonogramie (kod wyjścia inny niż 0, limit czasu lub błąd), po wybranej liczbie nieudanych uruchomień z rzędu; opcjonalnie liczą się też uruchomienia, które wygasły, bo urządzenie było offline. Ostrzeżenie pokazuje skrypt, kod wyjścia i koniec wyniku, a zamyka się, gdy skrypt znowu powiedzie się na tym urządzeniu</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Procesy, które muszą działać</b>: nazwa programu, np. <code>sqlservr.exe</code> (Windows) lub <code>nginx</code> (Linux); alert jest otwarty, dopóki nie działa.</li>
 </ul>
 <p>Strona urządzenia pokazuje każdą regułę z ostatnim wynikiem. Alert zamyka się sam, gdy warunek zniknie.</p>
+
+<h3 id="script-checks">Sprawdzenia skryptem</h3>
+<p><b>Sprawdzenie skryptem</b> uruchamia skrypt z <a href="/scripts">biblioteki skryptów</a> na urządzeniach zasady, od co 5 minut do raz dziennie, na przykład aby szukać błędów w pliku dziennika programu. Kod wyjścia oznacza stan: <code>0</code> = OK, <code>1</code> = ostrzeżenie, <code>2</code> = krytyczny; każdy inny kod, limit czasu lub błąd = nieznany (otwiera ostrzeżenie). Ostatni wiersz wyniku wyjaśnia przyczynę.</p>
+<p>Dla każdego skryptu i urządzenia otwiera się jeden alert, po wybranej liczbie wyników z rzędu. Pozostaje otwarty, dopóki trwa problem, i nie jest wysyłany ponownie, chyba że ostrzeżenie stanie się krytyczne. Zamyka się, gdy skrypt zgłosi OK. Sprawdzenie, które jeszcze trwa, nie jest uruchamiane po raz drugi i zostaje zatrzymane, zanim przyjdzie pora na następne. Sprawdzenia działają także wtedy, gdy inne zadania urządzenia czekają, i nie ma ich w historii skryptów; strona urządzenia pokazuje ostatni stan. Skrypty PowerShell i cmd są sprawdzane w Windows, a bash i sh w Linuksie. Przykład:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

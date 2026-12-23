@@ -482,13 +482,22 @@ func (s *Server) apiConnectInfo(w http.ResponseWriter, _ *http.Request) {
 // toward the block of the sign-in: the address is FullZit's.
 func (s *Server) connectFail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the code is not valid"})
-	ip, now := clientIP(r), s.now()
+	ip, now := failKey(r), s.now()
 	s.connects.mu.Lock()
 	defer s.connects.mu.Unlock()
 	if s.connects.fails == nil {
 		s.connects.fails = map[string][]time.Time{}
 	}
 	s.connects.fails[ip] = append(prune(s.connects.fails[ip], now.Add(-time.Minute)), now)
+}
+
+// failKey is what wrong codes count for: the address, or the /64 of an IPv6
+// address.
+func failKey(r *http.Request) string {
+	if a, ok := netacl.AddrOf(r.RemoteAddr); ok {
+		return sourceOf(a)
+	}
+	return clientIP(r)
 }
 
 // apiConnectToken exchanges a code for the tokens.
@@ -498,7 +507,7 @@ func (s *Server) apiConnectToken(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	s.connects.mu.Lock()
 	s.connects.prune(now)
-	l := prune(s.connects.fails[ip], now.Add(-time.Minute))
+	l := prune(s.connects.fails[failKey(r)], now.Add(-time.Minute))
 	s.connects.mu.Unlock()
 	if len(l) >= connectFailsMax {
 		w.Header().Set("Retry-After", strconv.Itoa(int(max(l[0].Add(time.Minute).Sub(now), time.Second)/time.Second)))

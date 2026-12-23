@@ -13,16 +13,36 @@ const (
 	StatusRefused = "refused"
 )
 
+// TokenGoneText is the result of work whose API token was deleted.
+const TokenGoneText = "Not run: the API token that started it was deleted."
+
+// livePending are the waiting tasks whose token still exists.
+const livePending = ` status='pending_approval' AND expires_at > $1 AND EXISTS (SELECT 1 FROM api_tokens a WHERE a.id=device_tasks.token_id)`
+
 // PendingTasks lists the tasks that wait for an administrator, oldest first.
 func (s *Store) PendingTasks(ctx context.Context) ([]DeviceTask, error) {
-	return s.tasks(ctx, `SELECT `+taskCols+` FROM device_tasks WHERE status='pending_approval' AND expires_at > $1 ORDER BY id LIMIT 500`, s.now())
+	return s.tasks(ctx, `SELECT `+taskCols+` FROM device_tasks WHERE`+livePending+` ORDER BY id LIMIT 200`, s.now())
 }
 
 // PendingTaskCount counts them.
 func (s *Store) PendingTaskCount(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks WHERE status='pending_approval' AND expires_at > $1`, s.now()).Scan(&n)
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks WHERE`+livePending, s.now()).Scan(&n)
 	return n, err
+}
+
+// PendingOfToken counts the waiting tasks of an API token.
+func (s *Store) PendingOfToken(ctx context.Context, tokenID int64) (int, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks WHERE status='pending_approval' AND token_id=$1`, tokenID).Scan(&n)
+	return n, err
+}
+
+// HoldTask puts a task that was about to run back: it needs an approval it
+// does not have.
+func (s *Store) HoldTask(ctx context.Context, id int64, life time.Duration) error {
+	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='pending_approval', started_at=NULL, expires_at=$2 WHERE id=$1 AND status='running'`, id, s.now().Add(life))
+	return err
 }
 
 // ApproveTask lets a waiting task run (within life); it reports whether the
@@ -51,10 +71,10 @@ func (s *Store) SetTaskData(ctx context.Context, id int64, v any) error {
 	return err
 }
 
-// TasksSince counts the tasks of a kind an API token queued since a time.
-func (s *Store) TasksSince(ctx context.Context, tokenID int64, kind string, since time.Time) (int, error) {
+// TasksSince counts the tasks of some kinds an API token queued since a time.
+func (s *Store) TasksSince(ctx context.Context, tokenID int64, kinds []string, since time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks WHERE token_id=$1 AND kind=$2 AND created_at > $3`, tokenID, kind, since).Scan(&n)
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks WHERE token_id=$1 AND kind = ANY($2) AND created_at > $3`, tokenID, kinds, since).Scan(&n)
 	return n, err
 }
 

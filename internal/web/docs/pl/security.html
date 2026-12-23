@@ -10,6 +10,7 @@
   <li><b>Ochrona przeglądarki.</b> Kontrole CSRF przy każdej zmianie, ścisła Content Security Policy bez skryptów inline, ciasteczka sesji <code>__Host-</code>.</li>
   <li><b>Najmniejsze uprawnienia.</b> Role i dostęp per klient; konsola działa jako użytkownik bez uprawnień, a nieliczne akcje root (aktualizacje, sieć, strefa czasowa) przechodzą przez osobnego pomocnika root, który przyjmuje tylko stałe, sprawdzone żądania.</li>
   <li><b>Skrypty jako użytkownik tylko za zgodą.</b> Skrypty działają jako SYSTEM lub root. Uruchomienie skryptu jako użytkownik zalogowany na urządzeniu z Windows wymaga ustawienia, które domyślnie jest wyłączone, i tokenu API utworzonego do tego celu, i używa tylko ograniczonego tokenu tego użytkownika, nigdy podniesionego; zobacz <a href="/docs/scripts#as-user">Skrypty</a>.</li>
+  <li><b>Domena jest chroniona osobno.</b> To, o co token API prosi na kontrolerze domeny i co mogłoby zaszkodzić całej domenie, czeka, aż administrator to potwierdzi, a sam agent nigdy nie zmienia kont administracyjnych; zobacz <a href="/docs/devices#approvals">Zatwierdzenia</a>.</li>
   <li><b>Audyt.</b> Dziennik audytu połączony łańcuchem skrótów dla każdej zmiany i każdej akcji zdalnej.</li>
   <li><b>Podpisane wydania.</b> Serwer, agenci i <code>install.sh</code> instalują tylko wydania podpisane kluczem wydań RMMZit.</li>
   <li><b>Sekrety.</b> Zapisane hasła (poczta, LDAP, kanały, Cloudflare) są szyfrowane kluczem tajnym serwera; diagnostyka usuwa sekrety.</li>

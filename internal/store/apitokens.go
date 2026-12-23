@@ -154,7 +154,12 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, nil, err // the database, not the token
 	}
-	if err != nil || u.Disabled || (t.ConnectionID != nil && !u.IsAdmin()) {
+	if err == nil && t.ConnectionID != nil && (u.Disabled || !u.IsAdmin()) {
+		// The approver may no longer allow it: the connection ends for good.
+		_ = s.EndConnection(ctx, *t.ConnectionID)
+		return nil, nil, ErrNotFound
+	}
+	if err != nil || u.Disabled {
 		return nil, nil, ErrNotFound
 	}
 	if roleRank[t.Role] < roleRank[u.Role] {
@@ -168,10 +173,21 @@ func (s *Store) TokenUser(ctx context.Context, secret string) (*User, *APIToken,
 }
 
 // TokenExists reports whether the API token id is not deleted (it may have
-// expired: work queued before that still runs).
+// expired: work queued before that still runs). A token of a FullZit
+// connection also needs an approver who is still an active administrator.
 func (s *Store) TokenExists(ctx context.Context, id int64) (bool, error) {
 	var ok bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens WHERE id=$1)`, id).Scan(&ok)
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens t JOIN users u ON u.id=t.user_id
+		WHERE t.id=$1 AND (t.connection_id IS NULL OR (u.role='admin' AND NOT u.disabled)))`, id).Scan(&ok)
+	return ok, err
+}
+
+// TokenManagesAD reports whether the token id may manage domain accounts
+// now: ordinary tokens may (their role decides), a token of a FullZit
+// connection only with that right.
+func (s *Store) TokenManagesAD(ctx context.Context, id int64) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT COALESCE((SELECT connection_id IS NULL OR manage_ad FROM api_tokens WHERE id=$1), false)`, id).Scan(&ok)
 	return ok, err
 }
 

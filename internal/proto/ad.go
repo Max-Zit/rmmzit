@@ -127,7 +127,7 @@ func (q *ADRequest) Valid() error {
 			return errors.New("the user principal name must look like name@example.com")
 		case q.GivenName == "" && q.Surname == "":
 			return errors.New("the user needs a first or last name")
-		case !adText(q.GivenName, 64), !adText(q.Surname, 64):
+		case !adText(q.GivenName, 64), !adText(q.Surname, 64), utf8.RuneCountInString(strings.TrimSpace(q.GivenName+" "+q.Surname)) > 64:
 			return errors.New("a name has at most 64 characters")
 		case q.Mail != "" && !upnRE.MatchString(q.Mail):
 			return errors.New("the email address is not valid")
