@@ -10,6 +10,7 @@
   <li><b>Browser protections.</b> CSRF checks on every change, a strict Content Security Policy without inline scripts, <code>__Host-</code> session cookies.</li>
   <li><b>Least privilege.</b> Roles and per-customer access; the console runs as an unprivileged user, and the few root actions (updates, network, time zone) go through a separate root helper that accepts only fixed, validated requests.</li>
   <li><b>Scripts as the user only when allowed.</b> Scripts run as SYSTEM or root. Running one as the user signed in on a Windows device needs a setting that is off by default and an API token created for it, and it uses only that user's limited token, never an elevated one; see <a href="/docs/scripts#as-user">Scripts</a>.</li>
+  <li><b>The domain is protected separately.</b> What an API token asks for on a domain controller and could harm the whole domain waits until an administrator confirms it, and the agent itself never changes administrative accounts; see <a href="/docs/devices#approvals">Approvals</a>.</li>
   <li><b>Audit.</b> A hash-chained audit log of every change and every remote action.</li>
   <li><b>Signed releases.</b> The server, the agents and <code>install.sh</code> install only releases signed with the RMMZit release key.</li>
   <li><b>Secrets.</b> Stored passwords (email, LDAP, channels, Cloudflare) are encrypted with the server's secret key; diagnostics remove secrets.</li>

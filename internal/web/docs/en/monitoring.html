@@ -13,6 +13,7 @@
   <tr><td>Microsoft Defender off</td><td>the antivirus or its real-time protection is off (optional)</td></tr>
   <tr><td>Firewall off</td><td>a Windows Firewall profile is off (optional)</td></tr>
   <tr><td>Service stopped</td><td>a service from your list (service names, not display names) is set to start automatically but is not running</td></tr>
+  <tr><td>Any automatic service stopped</td><td>any other service that starts automatically has been stopped for about 10 minutes (Linux: a unit has failed); off by default. Services that stop by themselves when they have nothing to do can be left out, one name per line; a * at the end stands for the rest of the name. Agents 0.28 and newer</td></tr>
   <tr><td>Disk full soon</td><td>by the growth of its used space over the last 14 days, a disk will be full within the given days (0 = off)</td></tr>
   <tr><td>Script failed</td><td>a library script fails in a job or schedule (exit code other than 0, time limit or error), after the chosen number of failed runs in a row; optionally runs that expired because the device stayed offline count too. The alert shows the script, the exit code and the end of the output, and closes when the script runs well on that device again</td></tr>
 </table>
@@ -55,3 +56,10 @@
   <li><b>Processes that must run</b>: a program name such as <code>sqlservr.exe</code> (Windows) or <code>nginx</code> (Linux); an alert opens while it is not running.</li>
 </ul>
 <p>The device page shows each rule with its last result. The alert closes by itself when the condition is gone.</p>
+
+<h3 id="script-checks">Script checks</h3>
+<p>A <b>script check</b> runs a script of the <a href="/scripts">script library</a> on the devices of the policy every 5 minutes up to once a day, for example to look for errors in the log file of a program. The exit code is the state: <code>0</code> = OK, <code>1</code> = warning, <code>2</code> = critical; any other code, the time limit or an error = unknown (opens a warning). The last line of the output explains it.</p>
+<p>One alert opens per script and device, after as many results in a row as you choose. It stays open while the problem lasts and is not sent again, except when a warning becomes critical. It closes when the script reports OK. A check that is still running is not started a second time, and it is stopped before the next one is due. Checks run even while other tasks of the device wait, and they are not in the script history; the device page shows the last state. PowerShell and cmd scripts are checked on Windows, bash and sh scripts on Linux. Example:</p>
+<pre><code>$n = @(Select-String -Path C:\App\app.log -Pattern 'print failed').Count
+"$n failed prints"
+if ($n -gt 20) { exit 2 } elseif ($n -gt 0) { exit 1 } else { exit 0 }</code></pre>

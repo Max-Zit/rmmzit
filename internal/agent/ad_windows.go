@@ -67,9 +67,9 @@ func adRun(ctx context.Context, q proto.ADRequest) (*proto.ADResult, error) {
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, errors.New("Active Directory did not answer in time")
+			return nil, fmt.Errorf("the directory did not answer within %d minutes", 2)
 		}
-		return nil, fmt.Errorf("Active Directory: %s", trim(psError(errb.String(), err), 300))
+		return nil, fmt.Errorf("the directory answered: %s", trim(psError(errb.String(), err), 300))
 	}
 	var res struct {
 		proto.ADResult
@@ -77,12 +77,12 @@ func adRun(ctx context.Context, q proto.ADRequest) (*proto.ADResult, error) {
 		Detail string `json:"detail"`
 	}
 	if err := json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(out.Bytes(), []byte("\xef\xbb\xbf"))), &res); err != nil {
-		return nil, fmt.Errorf("Active Directory answer: %v", err)
+		return nil, fmt.Errorf("unexpected answer of the directory: %v", err)
 	}
 	if res.Error != "" {
 		msg := adErrors[res.Error]
 		if msg == "" {
-			msg = "Active Directory: " + trim(res.Error, 300)
+			msg = "the directory answered: " + trim(res.Error, 300)
 		}
 		if res.Detail != "" {
 			msg += " (" + trim(res.Detail, 200) + ")"
@@ -91,4 +91,15 @@ func adRun(ctx context.Context, q proto.ADRequest) (*proto.ADResult, error) {
 	}
 	res.Password = password
 	return &res.ADResult, nil
+}
+
+// adErrors turns the codes of the script into texts.
+var adErrors = map[string]string{
+	"notfound":   "the account was not found",
+	"privileged": "this is an administrative, built-in or service account; RMMZit changes nothing on it",
+	"exists":     "an account with this user name or user principal name exists already",
+	"samename":   "the organizational unit has an account with this name already",
+	"nogroup":    "a group was not found",
+	"admingroup": "an administrative group cannot be given to a new user",
+	"ou":         "the organizational unit was not found or cannot be used",
 }

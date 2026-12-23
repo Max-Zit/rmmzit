@@ -90,14 +90,3 @@ func adPassword() (string, error) {
 		}
 	}
 }
-
-// adErrors turns the codes of the script into texts.
-var adErrors = map[string]string{
-	"notfound":   "the account was not found",
-	"privileged": "this is an administrative, built-in or service account; RMMZit changes nothing on it",
-	"exists":     "an account with this user name or user principal name exists already",
-	"samename":   "the organizational unit has an account with this name already",
-	"nogroup":    "a group was not found",
-	"admingroup": "an administrative group cannot be given to a new user",
-	"ou":         "the organizational unit was not found or cannot be used",
-}

@@ -37,7 +37,7 @@ type APIToken struct {
 	ManageAD bool
 }
 
-const tokenCols = `id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user, connection_id, connection_kind, source_address, manage_ad`
+const tokenCols = `id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user, connection_id, connection_kind, source_address, manage_ad` // #nosec G101 -- column names
 
 func scanToken(row interface{ Scan(...any) error }) (*APIToken, error) {
 	var t APIToken

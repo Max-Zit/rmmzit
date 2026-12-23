@@ -59,7 +59,7 @@ func uiTexts(t *testing.T) map[string]bool {
 	}
 	// The checks of the agent and its answers that people see.
 	texts := regexp.MustCompile(`(?:errors\.New\(|": +)"((?:[^"\\]|\\.)+)"`)
-	for _, f := range []string{"../proto/ad.go", "../agent/ad.go"} {
+	for _, f := range []string{"../proto/ad.go", "../agent/ad.go", "../agent/ad_windows.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
