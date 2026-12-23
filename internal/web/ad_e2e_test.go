@@ -347,6 +347,9 @@ func TestOldAgentOnDomainController(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &x)
 		return x.Status
 	}
+	if err := e.st.SaveInventory(ctx, d.ID, &proto.Inventory{OS: proto.OSInfo{Name: "Microsoft Windows Server 2022"}, ListeningPorts: []proto.ListenPort{{Proto: "tcp", Port: 443, Process: "w3wp.exe"}}}); err != nil {
+		t.Fatal(err)
+	}
 	if s := ask(); s != "queued" {
 		t.Fatal(s)
 	}
