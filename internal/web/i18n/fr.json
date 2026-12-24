@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "interrompu : l'appareil s'est déconnecté pendant l'exécution de la commande",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Un redémarrage est en attente ; l'utilisateur a été sollicité le %s. L'ordinateur a été redémarré automatiquement deux fois et a toujours besoin d'un redémarrage ; il n'est donc plus redémarré automatiquement. Redémarrez-le vous-même ou vérifiez ses mises à jour.",
   "the device disconnected while the command ran; its result did not arrive": "l'appareil s'est déconnecté pendant l'exécution de la commande ; son résultat n'est pas arrivé",
-
   "%d min": "%d min",
   "(the connection has this now)": "(la connexion actuelle a ce droit)",
   "A FullZit console asks for access to this RMMZit server.": "Une console FullZit demande l'accès à ce serveur RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "l'unité d'organisation est introuvable ou ne peut pas être utilisée",
   "the password was set but could not be kept; set a new one": "le mot de passe a été défini mais n'a pas pu être conservé ; définissez-en un nouveau",
   "the search needs an email address, a UPN or a user name": "la recherche demande une adresse e-mail, un UPN ou un nom d'utilisateur",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "le nom d'utilisateur compte 1–20 caractères, sans espace ni aucun de ces caractères : \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "le nom d'utilisateur compte 1–20 caractères, sans espace ni aucun de ces caractères : \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "l'utilisateur doit avoir un prénom ou un nom de famille",
   "the user principal name must look like name@example.com": "le nom d'utilisateur principal doit être de la forme name@example.com",
   "this computer is not a domain controller": "cet ordinateur n'est pas un contrôleur de domaine",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "c'est un compte d'administration, intégré ou de service ; RMMZit n'y modifie rien",
   "unknown Active Directory action": "action Active Directory inconnue",
   "waits for approval": "en attente d'approbation",
-  "waits until %s": "en attente jusqu'au %s"
+  "waits until %s": "en attente jusqu'au %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Appareils non vérifiés au cours des 7 derniers jours ou dont la vérification a échoué : %d. Ils ne comptent pas comme à jour.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Non exécuté : la stratégie qui l'a demandé ne s'applique plus à cet appareil.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "La dernière analyse des vulnérabilités (%s) était incomplète ou est ancienne ; les chiffres peuvent être trop bas.",
+  "The server was changed: enter its password or secret again.": "Le serveur a changé : saisissez à nouveau son mot de passe ou son secret.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Cette version a déjà été installée puis annulée. Elle ne sera plus installée automatiquement ; vous pouvez l'essayer à la main.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Les vulnérabilités n'ont pas été vérifiées : l'analyse des vulnérabilités est désactivée.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programmes mis à jour : %s, échecs : %s ; la fenêtre de maintenance est terminée, le reste attend la prochaine",
+  "the device is installing system updates; update the agent when that is done": "l'appareil installe des mises à jour du système ; mettez l'agent à jour ensuite"
 }

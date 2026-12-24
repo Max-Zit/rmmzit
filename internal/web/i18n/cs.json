@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "přerušeno: zařízení se odpojilo, zatímco příkaz běžel",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Čeká se na restart; uživatel byl požádán %s. Počítač byl dvakrát automaticky restartován a restart stále potřebuje, proto se už automaticky nerestartuje; restartujte ho sami nebo zkontrolujte jeho aktualizace.",
   "the device disconnected while the command ran; its result did not arrive": "zařízení se odpojilo, zatímco příkaz běžel; jeho výsledek nedorazil",
-
   "%d min": "%d min",
   "(the connection has this now)": "(připojení to už má povoleno)",
   "A FullZit console asks for access to this RMMZit server.": "Konzole FullZit žádá o přístup k tomuto serveru RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "organizační jednotka nebyla nalezena nebo ji nelze použít",
   "the password was set but could not be kept; set a new one": "heslo bylo nastaveno, ale nepodařilo se ho uchovat; nastavte nové",
   "the search needs an email address, a UPN or a user name": "hledání potřebuje e-mailovou adresu, UPN nebo uživatelské jméno",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "uživatelské jméno má 1–20 znaků, bez mezer a bez znaků \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "uživatelské jméno má 1–20 znaků, bez mezer a bez znaků \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "uživatel potřebuje jméno nebo příjmení",
   "the user principal name must look like name@example.com": "hlavní název uživatele musí vypadat jako jmeno@example.com",
   "this computer is not a domain controller": "tento počítač není řadič domény",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "toto je účet správce, vestavěný účet nebo účet služby; RMMZit na něm nic nemění",
   "unknown Active Directory action": "neznámá akce Active Directory",
   "waits for approval": "čeká na schválení",
-  "waits until %s": "čeká do %s"
+  "waits until %s": "čeká do %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Zařízení bez kontroly aktualizací za posledních 7 dní nebo s neúspěšnou kontrolou: %d. Nepočítají se jako aktuální.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Nespuštěno: zásada, která o to žádala, už pro toto zařízení neplatí.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Poslední kontrola zranitelností (%s) nebyla úplná nebo je stará; čísla mohou být příliš nízká.",
+  "The server was changed: enter its password or secret again.": "Server byl změněn: zadejte znovu jeho heslo nebo tajný klíč.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Tato verze už byla nainstalována a vrácena zpět. Automaticky se znovu nenainstaluje; můžete to zkusit ručně.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Zranitelnosti nebyly zkontrolovány: kontrola zranitelností je vypnutá.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Aktualizované programy: %s, neúspěšné: %s; okno údržby skončilo, zbytek čeká na další",
+  "the device is installing system updates; update the agent when that is done": "zařízení instaluje aktualizace systému; agenta aktualizujte až potom"
 }

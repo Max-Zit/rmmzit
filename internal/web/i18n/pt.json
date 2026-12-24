@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "interrompido: o dispositivo desligou-se enquanto o comando era executado",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Há um reinício pendente; o utilizador foi questionado em %s. O computador foi reiniciado automaticamente duas vezes e ainda precisa de reiniciar, por isso não volta a ser reiniciado automaticamente; reinicie-o você mesmo ou verifique as suas atualizações.",
   "the device disconnected while the command ran; its result did not arrive": "o dispositivo desligou-se enquanto o comando era executado; o resultado não chegou",
-
   "%d min": "%d min",
   "(the connection has this now)": "(a ligação atual tem este direito)",
   "A FullZit console asks for access to this RMMZit server.": "Uma consola FullZit pede acesso a este servidor RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "a unidade organizacional não foi encontrada ou não pode ser usada",
   "the password was set but could not be kept; set a new one": "a palavra-passe foi definida, mas não foi possível guardá-la; defina uma nova",
   "the search needs an email address, a UPN or a user name": "a pesquisa precisa de um endereço de e-mail, um UPN ou um nome de utilizador",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "o nome de utilizador tem 1–20 caracteres, sem espaços e sem nenhum destes: \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "o nome de utilizador tem 1–20 caracteres, sem espaços e sem nenhum destes: \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "o utilizador precisa de um nome próprio ou de um apelido",
   "the user principal name must look like name@example.com": "o nome principal de utilizador (UPN) tem de ter o formato name@example.com",
   "this computer is not a domain controller": "este computador não é um controlador de domínio",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "esta é uma conta administrativa, incorporada ou de serviço; o RMMZit não altera nada nela",
   "unknown Active Directory action": "ação do Active Directory desconhecida",
   "waits for approval": "aguarda aprovação",
-  "waits until %s": "aguarda até %s"
+  "waits until %s": "aguarda até %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Dispositivos não verificados nos últimos 7 dias ou cuja verificação falhou: %d. Não contam como atualizados.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Não executado: a política que o pediu já não se aplica a este dispositivo.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "A última análise de vulnerabilidades (%s) não foi completa ou é antiga; os números podem ser baixos demais.",
+  "The server was changed: enter its password or secret again.": "O servidor foi alterado: introduza novamente a senha ou o segredo.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Esta versão já foi instalada e revertida. Não volta a ser instalada automaticamente; pode tentar manualmente.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "As vulnerabilidades não foram verificadas: a análise de vulnerabilidades está desativada.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programas atualizados: %s, com falha: %s; a janela de manutenção terminou, o resto aguarda a próxima",
+  "the device is installing system updates; update the agent when that is done": "o dispositivo está a instalar atualizações do sistema; atualize o agente quando terminar"
 }

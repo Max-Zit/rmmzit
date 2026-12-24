@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "interrumpido: el dispositivo se desconectó mientras se ejecutaba el comando",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Hay un reinicio pendiente; se preguntó al usuario el %s. El equipo se reinició automáticamente dos veces y sigue necesitando un reinicio, así que ya no se reinicia automáticamente; reinícielo usted o revise sus actualizaciones.",
   "the device disconnected while the command ran; its result did not arrive": "el dispositivo se desconectó mientras se ejecutaba el comando; su resultado no llegó",
-
   "%d min": "%d min",
   "(the connection has this now)": "(la conexión ya lo tiene)",
   "A FullZit console asks for access to this RMMZit server.": "Una consola FullZit solicita acceso a este servidor RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "la unidad organizativa no se encontró o no se puede usar",
   "the password was set but could not be kept; set a new one": "la contraseña se estableció, pero no se pudo conservar; establezca una nueva",
   "the search needs an email address, a UPN or a user name": "la búsqueda necesita una dirección de correo, un UPN o un nombre de usuario",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "el nombre de usuario tiene de 1 a 20 caracteres, sin espacios y sin ninguno de \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "el nombre de usuario tiene de 1 a 20 caracteres, sin espacios y sin ninguno de \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "el usuario necesita un nombre o apellidos",
   "the user principal name must look like name@example.com": "el nombre principal de usuario debe tener la forma nombre@example.com",
   "this computer is not a domain controller": "este equipo no es un controlador de dominio",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "esta es una cuenta administrativa, integrada o de servicio; RMMZit no cambia nada en ella",
   "unknown Active Directory action": "acción de Active Directory desconocida",
   "waits for approval": "espera aprobación",
-  "waits until %s": "en espera hasta %s"
+  "waits until %s": "en espera hasta %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Dispositivos sin comprobar en los últimos 7 días o cuya comprobación falló: %d. No cuentan como actualizados.",
+  "Not run: the policy that asked for it no longer applies to this device.": "No ejecutado: la política que lo pidió ya no se aplica a este dispositivo.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "El último análisis de vulnerabilidades (%s) no fue completo o es antiguo; las cifras pueden ser demasiado bajas.",
+  "The server was changed: enter its password or secret again.": "El servidor ha cambiado: introduzca de nuevo su contraseña o secreto.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Esta versión ya se instaló y se revirtió. No se instalará de nuevo automáticamente; puede probarla a mano.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Las vulnerabilidades no se comprobaron: el análisis de vulnerabilidades está desactivado.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programas actualizados: %s, con errores: %s; la ventana de mantenimiento terminó, el resto espera a la siguiente",
+  "the device is installing system updates; update the agent when that is done": "el dispositivo está instalando actualizaciones del sistema; actualice el agente cuando termine"
 }

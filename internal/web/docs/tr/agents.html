@@ -31,6 +31,7 @@ sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…"</pre>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…" DEVICENAME="SERVER-MADRID-01"
 sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…" --name SERVER-MADRID-01</pre>
 <p>Ad yalnızca bilgisayar kaydolurken kullanılır (aracı ve sunucu 0.15 veya üstü). Kayıtlı bir aracının güncellemeleri ve yeniden kurulumları onu değiştirmez; bu yüzden konsolda değiştirilen ad kalır. Bkz. <a href="/docs/devices#name">Görünen ad ve konum</a>.</p>
+<p>Aracısı olan bir bilgisayarı başka bir yere veya sunucuya taşımak için yönetici olarak <code>rmmzit-agent enroll --force --code "RZ1-…"</code> komutunu çalıştırın (Windows: <code>"C:\Program Files\RMMZit Agent\rmmzit-agent.exe"</code>) ve aracı hizmetini yeniden başlatın. Eski kayıt, yenisi başarılı olana kadar korunur. Kurulu paketi onarmak kaydı asla değiştirmez.</p>
 <h2 id="updates">Ajan güncellemeleri</h2>
 <p>Sunucu kendi sürümünün ajan yükleyicilerini taşır. <a href="/settings/agents">Ayarlar → Ajan güncellemeleri</a> altında hangi ajanların eski olduğunu görür, hepsini tek seferde günceller veya eski ajanların bağlandıklarında kendilerini güncellemesine izin verirsiniz. Tek bir ajan cihaz sayfasında güncellenir. Ajan yükleyiciyi kendi şifreli bağlantısı üzerinden indirir ve yalnızca imzalı güncelleme komutundaki SHA-256 ile eşleşirse kurar. Orada başka bir yükleyici de yükleyebilirsiniz (bir MSI veya bir Linux ajanı).</p>
 

@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "已中断：命令运行期间设备断开了连接",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "有一个待处理的重启；已于 %s 询问用户。该计算机已自动重启两次，仍需要重启，因此不再自动重启；请自行重启或检查其更新。",
   "the device disconnected while the command ran; its result did not arrive": "命令运行期间设备断开了连接；其结果未送达",
-
   "%d min": "%d 分钟",
   "(the connection has this now)": "（此连接目前拥有该权限）",
   "A FullZit console asks for access to this RMMZit server.": "一个 FullZit 控制台请求访问此 RMMZit 服务器。",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "未找到该组织单位或无法使用",
   "the password was set but could not be kept; set a new one": "密码已设置，但无法保存；请设置新密码",
   "the search needs an email address, a UPN or a user name": "搜索需要电子邮件地址、UPN 或用户名",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "用户名为 1–20 个字符，不能包含空格以及 \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "用户名为 1–20 个字符，不能包含空格以及 \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "用户需要名字或姓氏",
   "the user principal name must look like name@example.com": "用户主体名称的格式应为 name@example.com",
   "this computer is not a domain controller": "此计算机不是域控制器",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "这是管理员账户、内置账户或服务账户；RMMZit 不会更改其任何内容",
   "unknown Active Directory action": "未知的 Active Directory 操作",
   "waits for approval": "等待批准",
-  "waits until %s": "等待至 %s"
+  "waits until %s": "等待至 %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "过去 7 天内未检查更新或检查失败的设备：%d。这些设备不计为最新。",
+  "Not run: the policy that asked for it no longer applies to this device.": "未运行：请求此操作的策略不再适用于该设备。",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "上次漏洞扫描（%s）不完整或已过时；数字可能偏低。",
+  "The server was changed: enter its password or secret again.": "服务器已更改：请重新输入其密码或密钥。",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "此版本曾安装过并已回滚。它不会再自动安装；您可以手动尝试。",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "未检查漏洞：漏洞扫描已关闭。",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "已更新程序：%s，失败：%s；维护时段已结束，其余等待下一次",
+  "the device is installing system updates; update the agent when that is done": "设备正在安装系统更新；完成后再更新代理"
 }

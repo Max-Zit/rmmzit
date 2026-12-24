@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "прервано: устройство отключилось во время выполнения команды",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Ожидается перезагрузка; пользователя спросили %s. Компьютер был дважды перезагружен автоматически и всё ещё требует перезагрузки, поэтому автоматически он больше не перезагружается; перезагрузите его сами или проверьте его обновления.",
   "the device disconnected while the command ran; its result did not arrive": "устройство отключилось во время выполнения команды; её результат не пришёл",
-
   "%d min": "%d мин",
   "(the connection has this now)": "(сейчас у подключения это есть)",
   "A FullZit console asks for access to this RMMZit server.": "Консоль FullZit запрашивает доступ к этому серверу RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "подразделение не найдено или его нельзя использовать",
   "the password was set but could not be kept; set a new one": "пароль задан, но сохранить его не удалось; задайте новый",
   "the search needs an email address, a UPN or a user name": "для поиска нужен адрес электронной почты, UPN или имя пользователя",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "имя пользователя содержит 1–20 символов, без пробелов и без \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "имя пользователя содержит 1–20 символов, без пробелов и без \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "пользователю нужно имя или фамилия",
   "the user principal name must look like name@example.com": "UPN должен иметь вид имя@example.com",
   "this computer is not a domain controller": "этот компьютер не является контроллером домена",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "это административная, встроенная или служебная учётная запись; RMMZit ничего в ней не меняет",
   "unknown Active Directory action": "неизвестное действие Active Directory",
   "waits for approval": "ждёт одобрения",
-  "waits until %s": "ждёт до %s"
+  "waits until %s": "ждёт до %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Устройства, которые не проверялись на обновления последние 7 дней или проверка которых не удалась: %d. Они не считаются обновлёнными.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Не запущено: политика, которая этого требовала, больше не действует для этого устройства.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Последняя проверка уязвимостей (%s) была неполной или устарела; числа могут быть занижены.",
+  "The server was changed: enter its password or secret again.": "Сервер изменён: введите его пароль или секрет ещё раз.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Эта версия уже устанавливалась и была отменена. Автоматически она больше не установится; можно попробовать вручную.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Уязвимости не проверялись: проверка уязвимостей выключена.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Обновлено программ: %s, с ошибкой: %s; окно обслуживания закончилось, остальное ждёт следующего",
+  "the device is installing system updates; update the agent when that is done": "устройство устанавливает обновления системы; обновите агента, когда это закончится"
 }

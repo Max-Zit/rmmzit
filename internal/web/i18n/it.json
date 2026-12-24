@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "interrotto: il dispositivo si è disconnesso mentre il comando era in esecuzione",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "È in sospeso un riavvio; all'utente è stato chiesto il %s. Il computer è stato riavviato automaticamente due volte e ha ancora bisogno di un riavvio, quindi non viene più riavviato automaticamente; riavvialo tu o controlla i suoi aggiornamenti.",
   "the device disconnected while the command ran; its result did not arrive": "il dispositivo si è disconnesso mentre il comando era in esecuzione; il risultato non è arrivato",
-
   "%d min": "%d min",
   "(the connection has this now)": "(la connessione attuale ha questo diritto)",
   "A FullZit console asks for access to this RMMZit server.": "Una console FullZit chiede l'accesso a questo server RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "l'unità organizzativa non è stata trovata o non si può usare",
   "the password was set but could not be kept; set a new one": "la password è stata impostata ma non è stato possibile conservarla; impostane una nuova",
   "the search needs an email address, a UPN or a user name": "la ricerca richiede un indirizzo email, un UPN o un nome utente",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "il nome utente ha 1–20 caratteri, senza spazi e senza nessuno di questi: \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "il nome utente ha 1–20 caratteri, senza spazi e senza nessuno di questi: \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "l'utente deve avere un nome o un cognome",
   "the user principal name must look like name@example.com": "il nome dell'entità utente (UPN) deve avere la forma name@example.com",
   "this computer is not a domain controller": "questo computer non è un controller di dominio",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "è un account amministrativo, predefinito o di servizio; RMMZit non vi modifica nulla",
   "unknown Active Directory action": "azione Active Directory sconosciuta",
   "waits for approval": "in attesa di approvazione",
-  "waits until %s": "in attesa fino al %s"
+  "waits until %s": "in attesa fino al %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Dispositivi non controllati negli ultimi 7 giorni o con controllo non riuscito: %d. Non contano come aggiornati.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Non eseguito: il criterio che lo ha richiesto non si applica più a questo dispositivo.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "L'ultima scansione delle vulnerabilità (%s) non era completa o è vecchia; i numeri possono essere troppo bassi.",
+  "The server was changed: enter its password or secret again.": "Il server è cambiato: inserire di nuovo la password o il segreto.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Questa versione è già stata installata e annullata. Non verrà più installata automaticamente; si può provare a mano.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Le vulnerabilità non sono state controllate: la scansione delle vulnerabilità è disattivata.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programmi aggiornati: %s, non riusciti: %s; la finestra di manutenzione è finita, il resto attende la prossima",
+  "the device is installing system updates; update the agent when that is done": "il dispositivo sta installando aggiornamenti di sistema; aggiornare l'agente al termine"
 }

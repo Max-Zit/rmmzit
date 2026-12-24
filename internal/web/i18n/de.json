@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "unterbrochen: Das Gerät hat die Verbindung getrennt, während der Befehl lief",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Ein Neustart steht aus; der Benutzer wurde am %s gefragt. Der Computer wurde zweimal automatisch neu gestartet und braucht immer noch einen Neustart, daher wird er nicht mehr automatisch neu gestartet; starten Sie ihn selbst neu oder prüfen Sie seine Updates.",
   "the device disconnected while the command ran; its result did not arrive": "das Gerät hat die Verbindung getrennt, während der Befehl lief; sein Ergebnis kam nicht an",
-
   "%d min": "%d min",
   "(the connection has this now)": "(die Verbindung darf das bereits)",
   "A FullZit console asks for access to this RMMZit server.": "Eine FullZit-Konsole bittet um Zugriff auf diesen RMMZit-Server.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "die Organisationseinheit wurde nicht gefunden oder kann nicht verwendet werden",
   "the password was set but could not be kept; set a new one": "das Passwort wurde festgelegt, konnte aber nicht aufbewahrt werden; legen Sie ein neues fest",
   "the search needs an email address, a UPN or a user name": "die Suche braucht eine E-Mail-Adresse, einen UPN oder einen Benutzernamen",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "der Benutzername hat 1–20 Zeichen, keine Leerzeichen und keines von \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "der Benutzername hat 1–20 Zeichen, keine Leerzeichen und keines von \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "der Benutzer braucht einen Vor- oder Nachnamen",
   "the user principal name must look like name@example.com": "der Benutzerprinzipalname muss wie name@example.com aussehen",
   "this computer is not a domain controller": "dieser Computer ist kein Domänencontroller",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "dies ist ein administratives, eingebautes oder Dienstkonto; RMMZit ändert daran nichts",
   "unknown Active Directory action": "unbekannte Active-Directory-Aktion",
   "waits for approval": "wartet auf Genehmigung",
-  "waits until %s": "wartet bis %s"
+  "waits until %s": "wartet bis %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Geräte, die in den letzten 7 Tagen nicht auf Updates geprüft wurden oder deren Prüfung fehlschlug: %d. Sie zählen nicht als aktuell.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Nicht ausgeführt: Die Richtlinie, die es verlangt hat, gilt für dieses Gerät nicht mehr.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Die letzte Schwachstellenprüfung (%s) war unvollständig oder ist alt; die Zahlen können zu niedrig sein.",
+  "The server was changed: enter its password or secret again.": "Der Server wurde geändert: Geben Sie sein Passwort oder Geheimnis erneut ein.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Diese Version war schon installiert und wurde zurückgesetzt. Sie wird nicht erneut automatisch installiert; Sie können es von Hand versuchen.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Schwachstellen wurden nicht geprüft: Die Schwachstellenprüfung ist ausgeschaltet.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programme aktualisiert: %s, fehlgeschlagen: %s; das Wartungsfenster ist zu Ende, der Rest wartet auf das nächste",
+  "the device is installing system updates; update the agent when that is done": "das Gerät installiert gerade Systemupdates; aktualisieren Sie den Agenten danach"
 }

@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "onderbroken: het apparaat verbrak de verbinding terwijl de opdracht liep",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Er staat een herstart klaar; de gebruiker is gevraagd op %s. De computer is twee keer automatisch herstart en heeft nog steeds een herstart nodig, dus hij wordt niet meer automatisch herstart; herstart hem zelf of controleer zijn updates.",
   "the device disconnected while the command ran; its result did not arrive": "het apparaat verbrak de verbinding terwijl de opdracht liep; het resultaat is niet aangekomen",
-
   "%d min": "%d min",
   "(the connection has this now)": "(de verbinding heeft dit nu)",
   "A FullZit console asks for access to this RMMZit server.": "Een FullZit-console vraagt toegang tot deze RMMZit-server.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "de organisatie-eenheid is niet gevonden of kan niet worden gebruikt",
   "the password was set but could not be kept; set a new one": "het wachtwoord is ingesteld maar kon niet worden bewaard; stel een nieuw wachtwoord in",
   "the search needs an email address, a UPN or a user name": "de zoekopdracht heeft een e-mailadres, een UPN of een gebruikersnaam nodig",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "de gebruikersnaam heeft 1–20 tekens, zonder spaties en zonder \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "de gebruikersnaam heeft 1–20 tekens, zonder spaties en zonder \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "de gebruiker heeft een voor- of achternaam nodig",
   "the user principal name must look like name@example.com": "de user principal name moet eruitzien als naam@example.com",
   "this computer is not a domain controller": "deze computer is geen domeincontroller",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "dit is een beheerders-, ingebouwd of serviceaccount; RMMZit wijzigt er niets aan",
   "unknown Active Directory action": "onbekende Active Directory-actie",
   "waits for approval": "wacht op goedkeuring",
-  "waits until %s": "wacht tot %s"
+  "waits until %s": "wacht tot %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Apparaten die de laatste 7 dagen niet op updates zijn gecontroleerd of waarvan de controle mislukte: %d. Ze tellen niet als bijgewerkt.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Niet uitgevoerd: het beleid dat erom vroeg geldt niet meer voor dit apparaat.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "De laatste kwetsbaarhedenscan (%s) was niet volledig of is oud; de aantallen kunnen te laag zijn.",
+  "The server was changed: enter its password or secret again.": "De server is gewijzigd: voer het wachtwoord of geheim opnieuw in.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Deze versie is eerder geïnstalleerd en teruggedraaid. Ze wordt niet opnieuw automatisch geïnstalleerd; u kunt het met de hand proberen.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Kwetsbaarheden zijn niet gecontroleerd: de kwetsbaarhedenscan staat uit.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programma's bijgewerkt: %s, mislukt: %s; het onderhoudsvenster is voorbij, de rest wacht op het volgende",
+  "the device is installing system updates; update the agent when that is done": "het apparaat installeert systeemupdates; werk de agent daarna bij"
 }

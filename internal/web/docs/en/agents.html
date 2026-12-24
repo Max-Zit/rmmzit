@@ -31,6 +31,7 @@ sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…"</pre>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…" DEVICENAME="SERVER-MADRID-01"
 sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…" --name SERVER-MADRID-01</pre>
 <p>The name is used only when the computer enrolls (agent and server 0.15 or newer). Updates and reinstalls of an enrolled agent do not change it, so a name changed in the console stays. See <a href="/docs/devices#name">Display name and site</a>.</p>
+<p>To move a computer that already has the agent to another site or server, run as administrator <code>rmmzit-agent enroll --force --code "RZ1-…"</code> (Windows: <code>"C:\Program Files\RMMZit Agent\rmmzit-agent.exe"</code>) and restart the agent service. The old enrollment is kept until the new one succeeds. Repairing the installed package never changes the enrollment.</p>
 <h2 id="updates">Agent updates</h2>
 <p>The server carries the agent installers of its own version. Under <a href="/settings/agents">Settings → Agent updates</a> you see which agents are outdated, update them all at once, or let outdated agents update by themselves when they connect. A single agent is updated on its device page. The agent downloads the installer over its own encrypted connection and installs it only if it matches the SHA-256 in the signed update command. You can also upload another installer there (an MSI or a Linux agent).</p>
 

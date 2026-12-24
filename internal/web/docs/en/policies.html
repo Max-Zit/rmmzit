@@ -45,6 +45,7 @@
 
 <h2 id="maintenance">Maintenance windows</h2>
 <p>A maintenance window is a weekly time span, for example Saturday from 22:00 for 4 hours (server time). Windows updates and program updates set to <b>In the maintenance window</b> run then, and a restart past its deadline waits for the next window. With <b>No new alerts during a maintenance window</b>, the devices open no new alerts while a window is open; alerts already open stay as they are.</p>
+<p>Work set for the window ends with it: no further program update and no forced restart starts after its end, and a device that is off during the whole window waits for the next one. Queued work of a policy is dropped when that policy no longer applies to the device.</p>
 
 <h2 id="device">What applies to a device</h2>
 <p>The <b>Policy</b> tab of a device shows, for each part, which policy sets it (and whether it is assigned to the device, its site or its customer) or that the built-in defaults apply, the state of every required program (installed, missing, when an installation was started), the Windows Update and alert settings that apply and the automations.</p>

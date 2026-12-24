@@ -31,6 +31,7 @@ sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…"</pre>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…" DEVICENAME="SERVER-MADRID-01"
 sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…" --name SERVER-MADRID-01</pre>
 <p>O nome só é usado quando o computador se regista (agente e servidor 0.15 ou mais recentes). Atualizações e reinstalações de um agente registado não o alteram, por isso um nome alterado na consola mantém-se. Veja <a href="/docs/devices#name">Nome de exibição e local</a>.</p>
+<p>Para mover um computador que já tem o agente para outro local ou servidor, execute como administrador <code>rmmzit-agent enroll --force --code "RZ1-…"</code> (Windows: <code>"C:\Program Files\RMMZit Agent\rmmzit-agent.exe"</code>) e reinicie o serviço do agente. O registo antigo mantém-se até o novo ter êxito. Reparar o pacote instalado nunca altera o registo.</p>
 <h2 id="updates">Atualizações dos agentes</h2>
 <p>O servidor traz os instaladores do agente da sua própria versão. Em <a href="/settings/agents">Definições → Atualizações dos agentes</a> vê quais os agentes desatualizados, atualiza-os todos de uma vez ou deixa que os desatualizados se atualizem sozinhos ao ligar-se. Um agente individual atualiza-se na página do seu dispositivo. O agente transfere o instalador pela sua própria ligação encriptada e só o instala se corresponder ao SHA-256 do comando de atualização assinado. Também pode carregar aí outro instalador (um MSI ou um agente Linux).</p>
 

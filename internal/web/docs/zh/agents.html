@@ -31,6 +31,7 @@ sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…"</pre>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…" DEVICENAME="SERVER-MADRID-01"
 sudo ./rmmzit-agent-linux-amd64 install --code "RZ1-…" --name SERVER-MADRID-01</pre>
 <p>名称只在计算机注册时使用（代理和服务器均为 0.15 或更高版本）。已注册代理的更新和重装不会更改它，因此在控制台中更改的名称会保留。请参阅<a href="/docs/devices#name">显示名称和站点</a>。</p>
+<p>要将已安装代理的计算机移到其他站点或服务器，请以管理员身份运行 <code>rmmzit-agent enroll --force --code "RZ1-…"</code>（Windows：<code>"C:\Program Files\RMMZit Agent\rmmzit-agent.exe"</code>），然后重启代理服务。旧的注册会保留到新注册成功为止。修复已安装的软件包绝不会更改注册。</p>
 <h2 id="updates">代理更新</h2>
 <p>服务器自带与其版本相同的代理安装程序。在<a href="/settings/agents">设置 → 代理更新</a>中，您可以查看哪些代理已过时、一次性全部更新，或让过时的代理在连接时自动更新。单个代理可在其设备页面上更新。代理通过自己的加密连接下载安装程序，并且只有在与已签名更新命令中的 SHA-256 一致时才会安装。您也可以在那里上传其他安装程序（MSI 或 Linux 代理）。</p>
 

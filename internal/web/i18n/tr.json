@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "kesildi: komut çalışırken cihazın bağlantısı kesildi",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Bekleyen bir yeniden başlatma var; kullanıcıya %s tarihinde soruldu. Bilgisayar iki kez otomatik olarak yeniden başlatıldı ve hâlâ yeniden başlatılması gerekiyor, bu yüzden artık otomatik olarak yeniden başlatılmıyor; kendiniz yeniden başlatın veya güncellemelerini kontrol edin.",
   "the device disconnected while the command ran; its result did not arrive": "komut çalışırken cihazın bağlantısı kesildi; sonucu gelmedi",
-
   "%d min": "%d dk",
   "(the connection has this now)": "(bağlantının şu anda bu izni var)",
   "A FullZit console asks for access to this RMMZit server.": "Bir FullZit konsolu bu RMMZit sunucusuna erişim istiyor.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "kuruluş birimi bulunamadı veya kullanılamıyor",
   "the password was set but could not be kept; set a new one": "parola ayarlandı ama saklanamadı; yeni bir parola ayarlayın",
   "the search needs an email address, a UPN or a user name": "arama için bir e-posta adresi, UPN veya kullanıcı adı gerekir",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "kullanıcı adı 1–20 karakterdir, boşluk ve şu karakterleri içeremez: \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "kullanıcı adı 1–20 karakterdir, boşluk ve şu karakterleri içeremez: \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "kullanıcının adı veya soyadı olmalıdır",
   "the user principal name must look like name@example.com": "kullanıcı asıl adı name@example.com biçiminde olmalıdır",
   "this computer is not a domain controller": "bu bilgisayar bir etki alanı denetleyicisi değil",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "bu bir yönetici hesabı, yerleşik hesap veya hizmet hesabı; RMMZit üzerinde hiçbir şeyi değiştirmez",
   "unknown Active Directory action": "bilinmeyen Active Directory eylemi",
   "waits for approval": "onay bekliyor",
-  "waits until %s": "bekleme sonu: %s"
+  "waits until %s": "bekleme sonu: %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Son 7 günde güncellemeleri denetlenmeyen veya denetimi başarısız olan cihazlar: %d. Bunlar güncel sayılmaz.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Çalıştırılmadı: bunu isteyen ilke artık bu cihaz için geçerli değil.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Son güvenlik açığı taraması (%s) eksikti veya eski; sayılar olduğundan düşük olabilir.",
+  "The server was changed: enter its password or secret again.": "Sunucu değiştirildi: parolasını veya gizli anahtarını yeniden girin.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Bu sürüm daha önce kuruldu ve geri alındı. Bir daha otomatik kurulmaz; elle deneyebilirsiniz.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Güvenlik açıkları denetlenmedi: güvenlik açığı taraması kapalı.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Güncellenen programlar: %s, başarısız: %s; bakım penceresi bitti, kalanlar sonrakini bekliyor",
+  "the device is installing system updates; update the agent when that is done": "cihaz sistem güncellemelerini kuruyor; bittiğinde aracıyı güncelleyin"
 }

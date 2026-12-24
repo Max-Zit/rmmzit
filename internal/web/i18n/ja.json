@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "中断: コマンドの実行中にデバイスの接続が切れました",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "再起動が保留中です。ユーザーには %s に確認しました。このコンピューターは自動で 2 回再起動されましたが、まだ再起動が必要なため、これ以上自動では再起動しません。手動で再起動するか、更新プログラムを確認してください。",
   "the device disconnected while the command ran; its result did not arrive": "コマンドの実行中にデバイスの接続が切れ、結果が届きませんでした",
-
   "%d min": "%d 分",
   "(the connection has this now)": "（この接続には現在この権限があります）",
   "A FullZit console asks for access to this RMMZit server.": "FullZit コンソールが、この RMMZit サーバーへのアクセスを求めています。",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "組織単位が見つからないか、使用できません",
   "the password was set but could not be kept; set a new one": "パスワードは設定されましたが、保管できませんでした。新しいパスワードを設定してください",
   "the search needs an email address, a UPN or a user name": "検索にはメールアドレス、UPN、またはユーザー名が必要です",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "ユーザー名は 1～20 文字で、スペースと \" / \\ [ ] : ; | = , + * ? < > @ は使えません",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "ユーザー名は 1～20 文字で、スペースと \" / \\ [ ] : ; | = , + * ? \u003c \u003e @ は使えません",
   "the user needs a first or last name": "ユーザーには名または姓が必要です",
   "the user principal name must look like name@example.com": "ユーザー プリンシパル名は name@example.com の形式にしてください",
   "this computer is not a domain controller": "このコンピューターはドメイン コントローラーではありません",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "これは管理者アカウント、組み込みアカウント、またはサービス アカウントです。RMMZit は一切変更しません",
   "unknown Active Directory action": "不明な Active Directory 操作です",
   "waits for approval": "承認待ち",
-  "waits until %s": "%s まで待機"
+  "waits until %s": "%s まで待機",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "過去 7 日間に更新を確認していない、または確認に失敗したデバイス: %d。最新とは数えません。",
+  "Not run: the policy that asked for it no longer applies to this device.": "実行しませんでした: 要求したポリシーはこのデバイスに適用されなくなりました。",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "前回の脆弱性スキャン (%s) は不完全か古いため、数が実際より少ない可能性があります。",
+  "The server was changed: enter its password or secret again.": "サーバーが変更されました。パスワードまたはシークレットをもう一度入力してください。",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "このバージョンは以前インストールされ、元に戻されました。自動では再インストールされません。手動で試すことができます。",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "脆弱性は確認されていません: 脆弱性スキャンはオフです。",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "更新したプログラム: %s、失敗: %s。メンテナンス時間が終了したため、残りは次回に行います",
+  "the device is installing system updates; update the agent when that is done": "デバイスがシステム更新をインストール中です。完了後にエージェントを更新してください"
 }

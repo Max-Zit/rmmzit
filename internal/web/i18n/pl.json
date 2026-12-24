@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "przerwano: urządzenie rozłączyło się podczas wykonywania polecenia",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Oczekuje ponowne uruchomienie; użytkownika poproszono %s. Komputer został dwukrotnie uruchomiony ponownie automatycznie i nadal tego wymaga, więc nie będzie już uruchamiany ponownie automatycznie; uruchom go ponownie samodzielnie lub sprawdź jego aktualizacje.",
   "the device disconnected while the command ran; its result did not arrive": "urządzenie rozłączyło się podczas wykonywania polecenia; jego wynik nie dotarł",
-
   "%d min": "%d min",
   "(the connection has this now)": "(połączenie ma to teraz)",
   "A FullZit console asks for access to this RMMZit server.": "Konsola FullZit prosi o dostęp do tego serwera RMMZit.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "nie znaleziono jednostki organizacyjnej lub nie można jej użyć",
   "the password was set but could not be kept; set a new one": "hasło zostało ustawione, ale nie udało się go zachować; ustaw nowe",
   "the search needs an email address, a UPN or a user name": "wyszukiwanie wymaga adresu e-mail, UPN lub nazwy użytkownika",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "nazwa użytkownika ma 1–20 znaków, bez spacji i bez znaków \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "nazwa użytkownika ma 1–20 znaków, bez spacji i bez znaków \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "użytkownik musi mieć imię lub nazwisko",
   "the user principal name must look like name@example.com": "główna nazwa użytkownika (UPN) musi wyglądać jak nazwa@example.com",
   "this computer is not a domain controller": "ten komputer nie jest kontrolerem domeny",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "to konto administracyjne, wbudowane lub konto usługi; RMMZit niczego na nim nie zmienia",
   "unknown Active Directory action": "nieznana akcja Active Directory",
   "waits for approval": "czeka na zatwierdzenie",
-  "waits until %s": "czeka do %s"
+  "waits until %s": "czeka do %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Urządzenia niesprawdzone w ciągu ostatnich 7 dni lub z nieudanym sprawdzeniem: %d. Nie są liczone jako aktualne.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Nie uruchomiono: zasada, która tego wymagała, nie dotyczy już tego urządzenia.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Ostatnie skanowanie podatności (%s) było niepełne lub jest stare; liczby mogą być zaniżone.",
+  "The server was changed: enter its password or secret again.": "Serwer został zmieniony: wpisz ponownie jego hasło lub sekret.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Ta wersja była już instalowana i została wycofana. Nie zostanie ponownie zainstalowana automatycznie; można spróbować ręcznie.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Podatności nie zostały sprawdzone: skanowanie podatności jest wyłączone.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Zaktualizowane programy: %s, nieudane: %s; okno serwisowe się skończyło, reszta czeka na następne",
+  "the device is installing system updates; update the agent when that is done": "urządzenie instaluje aktualizacje systemu; zaktualizuj agenta po ich zakończeniu"
 }

@@ -1993,7 +1993,6 @@
   "interrupted: the device disconnected while the command ran": "prekinuto: uređaj se isključio dok se komanda izvršavala",
   "A restart is pending; the user was asked on %s. The computer was restarted automatically twice and still needs a restart, so it is not restarted automatically again; restart it yourself or check its updates.": "Čeka se ponovno pokretanje; korisnik je pitan %s. Računar je dvaput automatski ponovo pokrenut i i dalje traži ponovno pokretanje, pa se više ne pokreće automatski; pokrenite ga ponovo sami ili proverite njegova ažuriranja.",
   "the device disconnected while the command ran; its result did not arrive": "uređaj se isključio dok se komanda izvršavala; njen rezultat nije stigao",
-
   "%d min": "%d min",
   "(the connection has this now)": "(veza to sada ima)",
   "A FullZit console asks for access to this RMMZit server.": "FullZit konzola traži pristup ovom RMMZit serveru.",
@@ -2130,12 +2129,20 @@
   "the organizational unit was not found or cannot be used": "organizaciona jedinica nije pronađena ili ne može da se koristi",
   "the password was set but could not be kept; set a new one": "lozinka je postavljena, ali nije mogla da se sačuva; postavite novu",
   "the search needs an email address, a UPN or a user name": "za pretragu je potrebna adresa e-pošte, UPN ili korisničko ime",
-  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @": "korisničko ime ima 1–20 znakova, bez razmaka i bez znakova \" / \\ [ ] : ; | = , + * ? < > @",
+  "the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? \u003c \u003e @": "korisničko ime ima 1–20 znakova, bez razmaka i bez znakova \" / \\ [ ] : ; | = , + * ? \u003c \u003e @",
   "the user needs a first or last name": "korisnik mora da ima ime ili prezime",
   "the user principal name must look like name@example.com": "UPN mora da izgleda kao name@example.com",
   "this computer is not a domain controller": "ovaj računar nije kontroler domena",
   "this is an administrative, built-in or service account; RMMZit changes nothing on it": "ovo je administratorski, ugrađeni ili servisni nalog; RMMZit na njemu ništa ne menja",
   "unknown Active Directory action": "nepoznata Active Directory radnja",
   "waits for approval": "čeka odobrenje",
-  "waits until %s": "čeka do %s"
+  "waits until %s": "čeka do %s",
+  "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date.": "Uređaja za koje ažuriranja nisu proverena u poslednjih 7 dana ili provera nije uspela: %d. Ne računaju se kao ažurni.",
+  "Not run: the policy that asked for it no longer applies to this device.": "Nije pokrenuto: smernica koja je to tražila više ne važi za ovaj uređaj.",
+  "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low.": "Poslednje skeniranje ranjivosti (%s) nije potpuno ili je staro; brojevi mogu biti premali.",
+  "The server was changed: enter its password or secret again.": "Server je promenjen: ponovo unesite njegovu lozinku ili tajni ključ.",
+  "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Ova verzija je već bila instalirana i vraćena na staru. Neće se ponovo instalirati automatski; možete je probati ručno.",
+  "Vulnerabilities were not checked: the vulnerability scan is off.": "Ranjivosti nisu proverene: skeniranje ranjivosti je isključeno.",
+  "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Ažurirano programa: %s, neuspešno: %s; prozor održavanja se završio, ostalo čeka sledeći",
+  "the device is installing system updates; update the agent when that is done": "uređaj instalira sistemska ažuriranja; ažurirajte agenta kada to završi"
 }

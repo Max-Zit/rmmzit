@@ -24,7 +24,7 @@ We confirm reports within a few working days, fix confirmed problems in a new re
 
 ## How releases are protected
 
-- Every release has a manifest signed with the RMMZit release key (ed25519); the server, the agents and `install.sh` verify the signature and checksums before installing.
+- Every release has a manifest signed with the RMMZit release key (ed25519); the server and `install.sh` verify the signature and checksums before installing. An agent installs the package its own server offers and checks it against the SHA-256 in the server's signed command.
 - Release packages are built from tagged commits of this repository; the appliance images carry a written source offer (`SOURCE-CODE.txt`).
 
 ## How RMMZit is tested
