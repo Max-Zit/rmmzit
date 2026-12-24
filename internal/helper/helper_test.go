@@ -122,7 +122,7 @@ func TestUpdateInstalls(t *testing.T) {
 	if r.Status != "done" {
 		t.Fatalf("result %+v", r)
 	}
-	if !fs.ran("apt-get install -y -q --allow-downgrades --reinstall "+filepath.Join(h.CacheDir, "packages")) || !fs.ran("systemctl restart rmmzit-server") {
+	if !fs.ran("apt-get install -y -q -o DPkg::Lock::Timeout=300 --allow-downgrades --reinstall "+filepath.Join(h.CacheDir, "packages")) || !fs.ran("systemctl restart rmmzit-server") {
 		t.Fatalf("commands %v", fs.cmds)
 	}
 	backups, _ := os.ReadDir(filepath.Join(h.CacheDir, "backups"))

@@ -82,13 +82,29 @@ func (s *Server) Email(ctx context.Context) EmailSettings {
 	return e
 }
 
+// errSecretAgain: a stored password never goes to a server it was not
+// entered for.
+var errSecretAgain = uiErr("The server was changed: enter its password or secret again.")
+
 // SaveEmail stores the settings; an empty password keeps the old one.
 func (s *Server) SaveEmail(ctx context.Context, e EmailSettings) error {
 	if err := e.Validate(); err != nil {
 		return err
 	}
-	if e.Password == "" {
-		e.Password = s.Email(ctx).Password
+	var stored EmailSettings
+	if err := s.store.GetSetting(ctx, settingEmail, &stored); err != nil {
+		return err
+	}
+	if e.Password == "" && stored.Password != "" {
+		old := s.Email(ctx)
+		switch {
+		case e.Host == old.Host && e.Port == old.Port && e.Security == old.Security:
+			e.Password = old.Password
+		case e.Host != "" && e.Username != "":
+			return errSecretAgain
+		}
+		// Otherwise (email switched off, or a server without a sign-in) the
+		// stored password is dropped.
 	}
 	if e.Password != "" {
 		e.Password = s.store.SealSecret("settings.email.password", e.Password)

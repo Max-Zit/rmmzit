@@ -294,6 +294,13 @@ func run() error {
 	if err := serve(net0.AgentListen, tlsutil.AgentServerConfig(agentCert), srv.AgentACL, srv.AgentHandler(), "agent"); err != nil {
 		return err
 	}
+	// Bound to one address, the console also answers on this machine itself:
+	// the update check, a local browser and an SSH tunnel use it.
+	if l := helper.LoopbackListen(net0.MgmtListen); l != "" {
+		if err := serve(l, srv.TLS.Config(), srv.MgmtACL, srv.Handler(), "console"); err != nil {
+			log.Warn("the console does not answer on this machine's own address", "err", err)
+		}
+	}
 	if *devHTTP != "" {
 		a, ok := netacl.AddrOf(*devHTTP)
 		if !ok || !a.IsLoopback() {

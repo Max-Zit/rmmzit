@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,6 +113,10 @@ func (s *Server) runJob(jr store.JobRun) {
 	ok, err := s.creatorMayRun(ctx, jr.CreatedBy, d)
 	gone := errCreatorGone
 	if ok && err == nil {
+		ok, err = s.policyJobStill(ctx, jr)
+		gone = errPolicyGone
+	}
+	if ok && err == nil {
 		ok, err = s.workTokenStill(ctx, jr.TokenID)
 		gone = errTokenGone
 	}
@@ -147,7 +152,7 @@ func (s *Server) runJob(jr store.JobRun) {
 			} else {
 				out = outcome(false, s.deviceURL(d, "/scripts/"+strconv.FormatInt(run.ID, 10)), run.Error)
 			}
-			_ = s.store.Audit(ctx, jr.CreatedBy, "", "package.install", deviceTarget(d), "job #"+strconv.FormatInt(jr.JobID, 10)+": install "+jr.Name+" on \""+d.Hostname+"\": "+status+" ("+result+")")
+			_ = s.store.Audit(context.WithoutCancel(ctx), jr.CreatedBy, "", "package.install", deviceTarget(d), "job #"+strconv.FormatInt(jr.JobID, 10)+": install "+jr.Name+" on \""+d.Hostname+"\": "+status+" ("+result+")")
 		} else {
 			out = outcome(false, "", err.Error())
 		}
@@ -167,7 +172,7 @@ func (s *Server) runJob(jr store.JobRun) {
 			if out.OK {
 				status = "done"
 			}
-			_ = s.store.Audit(ctx, jr.CreatedBy, "", "script.run", deviceTarget(d), "job #"+strconv.FormatInt(jr.JobID, 10)+" ("+jr.Name+"): "+scriptAudit(d, run))
+			_ = s.store.Audit(context.WithoutCancel(ctx), jr.CreatedBy, "", "script.run", deviceTarget(d), "job #"+strconv.FormatInt(jr.JobID, 10)+" ("+jr.Name+"): "+scriptAudit(d, run))
 		} else {
 			out = outcome(false, "", err.Error())
 		}
@@ -447,12 +452,19 @@ func (s *Server) jobFor(w http.ResponseWriter, r *http.Request) *store.ScriptJob
 	return j
 }
 
+// jobDevicesOf lists the devices of a job the user may still see.
+func (s *Server) jobDevicesOf(r *http.Request, id int64) ([]store.JobDevice, error) {
+	devs, err := s.store.JobDevices(r.Context(), id)
+	u := userFrom(r)
+	return slices.DeleteFunc(devs, func(d store.JobDevice) bool { return !u.SeesCustomer(d.CustomerID) }), err
+}
+
 func (s *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 	j := s.jobFor(w, r)
 	if j == nil {
 		return
 	}
-	devs, err := s.store.JobDevices(r.Context(), j.ID)
+	devs, err := s.jobDevicesOf(r, j.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return

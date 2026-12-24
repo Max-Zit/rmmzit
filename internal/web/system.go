@@ -328,6 +328,10 @@ func (s *Server) RunUpdates(ctx context.Context) {
 	defer t.Stop()
 	hourly := time.NewTicker(time.Hour)
 	defer hourly.Stop()
+	// The helper writes its result after the old version runs again.
+	early := time.NewTimer(5 * time.Minute)
+	defer early.Stop()
+	s.noteFailedUpdate(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -343,20 +347,72 @@ func (s *Server) RunUpdates(ctx context.Context) {
 			}
 			s.CheckUpdate(ctx)
 			t.Reset(updateInterval)
+		case <-early.C:
+			s.noteFailedUpdate(ctx)
 		case <-hourly.C:
 			s.autoInstall(ctx)
 		}
 	}
 }
 
+// settingUpdateFailed holds the last version that was installed and did not
+// work, so it is not tried again every night (each try restarts the console
+// and loses what was stored since the database backup).
+const settingUpdateFailed = "update-failed"
+
+type failedUpdate struct {
+	Version string    `json:"version"`
+	Started time.Time `json:"started"`
+	Message string    `json:"message"`
+	Tries   int       `json:"tries"`
+	// Stop: not installed automatically again. An installation that failed
+	// before the new version ran (the package manager was busy) is tried
+	// once more.
+	Stop bool `json:"stop"`
+}
+
+// noteFailedUpdate remembers an update that was rolled back and tells the
+// administrators once it is not tried again.
+func (s *Server) noteFailedUpdate(ctx context.Context) {
+	res := s.lastHelperResult()
+	if res == nil || res.Action != helper.ActionUpdate || res.Version == "" || !(res.RolledBack || res.Status == "rolled-back") {
+		// "failed" with nothing changed is tried again.
+		return
+	}
+	var f failedUpdate
+	if err := s.store.GetSetting(ctx, settingUpdateFailed, &f); err != nil || f.Version == res.Version && f.Started.Equal(res.Started) {
+		return
+	}
+	tries := 1
+	if f.Version == res.Version {
+		tries = f.Tries + 1
+	}
+	f = failedUpdate{Version: res.Version, Started: res.Started, Message: clip(res.Message, 500), Tries: tries, Stop: res.RolledBack || tries >= 2}
+	if err := s.store.SetSetting(ctx, settingUpdateFailed, f); err != nil {
+		s.log.Warn("cannot store the failed update", "err", err)
+		return
+	}
+	_ = s.store.Audit(ctx, "-", "local", "server.update", "settings", "RMMZit "+res.Version+" was rolled back: "+f.Message)
+	if !f.Stop {
+		return
+	}
+	s.mailAdmins(ctx, "RMMZit: the update to "+res.Version+" was rolled back", "RMMZit "+res.Version+" did not work after its installation:\n\n"+f.Message+
+		"\n\nThe version before it runs again. This version is not installed automatically again; you can try it again under Settings → RMMZit updates.\n")
+}
+
 // autoInstall starts the installation of a newer checked version in the
 // chosen hour when automatic updates are on.
 func (s *Server) autoInstall(ctx context.Context) bool {
+	s.noteFailedUpdate(ctx)
 	var u UpdateSettings
 	_ = s.store.GetSetting(ctx, settingUpdates, &u)
 	s.upd.mu.Lock()
 	latest := s.upd.latest
 	s.upd.mu.Unlock()
+	var bad failedUpdate
+	if err := s.store.GetSetting(ctx, settingUpdateFailed, &bad); err != nil || latest != nil && bad.Stop && bad.Version == latest.Version {
+		return false // rolled back before: only by hand
+	}
 	if !u.Auto || latest == nil || s.now().Hour() != u.Hour || !update.Newer(latest.Version, s.Version) || !s.helperOK() || helper.Pending(s.DataDir) {
 		return false
 	}
@@ -381,6 +437,7 @@ type versionData struct {
 	Source     string
 	Unofficial bool
 	Container  bool
+	Failed     bool // Latest was rolled back before
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
@@ -396,6 +453,10 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	d.Newer = d.Latest != nil && update.Newer(d.Latest.Version, s.Version)
 	if s.DataDir != "" {
 		d.Pending = helper.Pending(s.DataDir)
+	}
+	var bad failedUpdate
+	if s.store.GetSetting(r.Context(), settingUpdateFailed, &bad) == nil && d.Newer {
+		d.Failed = bad.Stop && bad.Version == d.Latest.Version
 	}
 	if res := s.lastHelperResult(); res != nil && res.Action == helper.ActionUpdate {
 		d.Last = res

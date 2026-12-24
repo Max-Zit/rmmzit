@@ -54,22 +54,28 @@ func (s *Store) DeleteVulnSources(ctx context.Context, prefix string) error {
 	return err
 }
 
-// VulnDetails returns the cached details of vulnerabilities fetched after
-// since, by ID.
-func (s *Store) VulnDetails(ctx context.Context, ids []string, since time.Time) (map[string]json.RawMessage, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, data FROM vuln_details WHERE id = ANY($1) AND fetched_at > $2`, ids, since)
+// VulnDetail is the cached detail of a vulnerability and when it was fetched.
+type VulnDetail struct {
+	Data json.RawMessage
+	At   time.Time
+}
+
+// VulnDetails returns the cached details of vulnerabilities by ID.
+func (s *Store) VulnDetails(ctx context.Context, ids []string) (map[string]VulnDetail, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, data, fetched_at FROM vuln_details WHERE id = ANY($1)`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]json.RawMessage{}
+	out := map[string]VulnDetail{}
 	for rows.Next() {
 		var id string
 		var raw []byte
-		if err := rows.Scan(&id, &raw); err != nil {
+		var at time.Time
+		if err := rows.Scan(&id, &raw, &at); err != nil {
 			return nil, err
 		}
-		out[id] = raw
+		out[id] = VulnDetail{Data: raw, At: at}
 	}
 	return out, rows.Err()
 }

@@ -81,6 +81,10 @@ type Server struct {
 	// list (empty: the public one); tests set it.
 	KEVURL string
 
+	// adLimit holds a *sync.Mutex per API token (tasks on domain accounts).
+	adLimit sync.Map
+	// reportsMu guards changes of the report settings.
+	reportsMu sync.Mutex
 	// MgmtACL guards the console listener, AgentACL the agent listener.
 	MgmtACL  *netacl.List
 	AgentACL *netacl.List

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"strings"
 	"time"
@@ -191,3 +192,17 @@ func (s *Server) ChecksAtOnceForTest() { s.checksAtOnce = true }
 
 // RunTaskForTest runs a claimed task to its end.
 func (s *Server) RunTaskForTest(t *store.DeviceTask) { s.runTask(t) }
+
+// HoldAlertChecksForTest keeps alert checks (also those started in the
+// background) waiting until release is called.
+func (s *Server) HoldAlertChecksForTest() (release func()) {
+	s.alerts.Lock()
+	return s.alerts.Unlock
+}
+
+// SetLDAPDownForTest makes the directory refuse its service account.
+func (s *Server) SetLDAPDownForTest() {
+	s.ldapAuth = func(LDAPSettings, string, string, string) (*ldapAccount, error) {
+		return nil, &ldapServiceError{errors.New("secret detail of the directory: data 532")}
+	}
+}

@@ -322,9 +322,13 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		if len(ids) == 0 {
 			continue
 		}
+		var until time.Time
+		if p.InWindow {
+			_, until, _ = mw.windowSpan(now) // it must not start after the window
+		}
 		in := proto.PatchInstall{IDs: ids, Reboot: p.restartMode() == RestartAuto, By: "automatic"}
 		d := &store.Device{ID: dp.ID, Hostname: dp.Hostname}
-		if _, err := s.queueTask(ctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}); err != nil {
+		if _, err := s.queueTaskUntil(ctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until); err != nil {
 			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 		}
 	}

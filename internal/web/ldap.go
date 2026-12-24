@@ -92,6 +92,25 @@ type ldapAccount struct {
 	Groups                           []string
 }
 
+// ldapServiceError: the directory refused the service account (its password
+// expired or it is locked). Not the fault of the user who signs in: it does
+// not count as a failed attempt, and only administrators see the reason.
+type ldapServiceError struct{ err error }
+
+func (e *ldapServiceError) Error() string {
+	return "the service account cannot sign in to the directory: " + e.err.Error()
+}
+
+// noteLDAPService tells the administrators, at most once a day.
+func (s *Server) noteLDAPService(err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if ok, merr := s.store.MarkOnce(ctx, "ldap-service", midnight(s.now().Local())); merr != nil || !ok {
+		return
+	}
+	s.mailAdmins(ctx, "RMMZit: nobody can sign in with the directory", "Sign-in with Active Directory / LDAP does not work:\n\n"+err.Error()+"\n\nCheck the service account under Settings → Active Directory / LDAP. Local accounts still work.\n")
+}
+
 var errLDAPCredentials = errors.New("wrong username or password")
 
 // ldapConnect opens an encrypted connection.
@@ -129,7 +148,7 @@ func ldapAuthenticate(c LDAPSettings, bindPassword, username, password string) (
 	}
 	defer conn.Close()
 	if err := conn.Bind(c.BindDN, bindPassword); err != nil {
-		return nil, uiErrf("The service account cannot sign in to the directory: %v", err)
+		return nil, &ldapServiceError{err}
 	}
 	filter := strings.ReplaceAll(c.UserFilter, "{username}", ldap.EscapeFilter(username))
 	res, err := conn.Search(ldap.NewSearchRequest(c.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, 15, false, filter,
@@ -195,6 +214,15 @@ func ldapAuthenticate(c LDAPSettings, bindPassword, username, password string) (
 
 // ldapSignIn tries the directory for a sign-in. ok is false when the
 // directory is not used for this username.
+// asksDirectory reports whether a sign-in of username goes to the directory.
+func (s *Server) asksDirectory(ctx context.Context, username string) bool {
+	if !s.LDAP(ctx).Enabled {
+		return false
+	}
+	src := s.store.UserSource(ctx, username)
+	return src == "" || src == "ldap"
+}
+
 func (s *Server) ldapSignIn(ctx context.Context, username, password string) (u *store.User, ok bool, err error) {
 	c := s.LDAP(ctx)
 	if !c.Enabled {
@@ -258,6 +286,11 @@ func (s *Server) showLDAP(w http.ResponseWriter, r *http.Request, test *ldapTest
 }
 
 func (s *Server) handleLDAPSave(w http.ResponseWriter, r *http.Request) {
+	var stored LDAPSettings
+	if err := s.store.GetSetting(r.Context(), settingLDAP, &stored); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	old := s.LDAP(r.Context())
 	c := LDAPSettings{Enabled: r.FormValue("enabled") == "1", URL: strings.TrimSpace(r.FormValue("url")), StartTLS: r.FormValue("starttls") == "1",
 		CACert: strings.TrimSpace(r.FormValue("ca_cert")), BindDN: strings.TrimSpace(r.FormValue("bind_dn")), BaseDN: strings.TrimSpace(r.FormValue("base_dn")),
@@ -265,6 +298,10 @@ func (s *Server) handleLDAPSave(w http.ResponseWriter, r *http.Request) {
 		Groups: mappingFromForm(r.FormValue)}
 	if p := r.FormValue("bind_password"); p != "" {
 		c.BindPassword = s.store.SealSecret("settings.ldap.bind", p)
+	}
+	if c.URL != old.URL && old.URL != "" && old.BindPassword != "" && r.FormValue("bind_password") == "" {
+		s.redirectErr(w, r, "/settings/ldap", errSecretAgain)
+		return
 	}
 	if c.Enabled && c.BindPassword == "" {
 		s.redirectErr(w, r, "/settings/ldap", uiErr("Enter the password of the service account."))
@@ -304,6 +341,10 @@ func (s *Server) handleLDAPTest(w http.ResponseWriter, r *http.Request) {
 			res.OK, res.Role = true, role
 			res.Customers = s.customerNames(r.Context(), all, ids)
 		}
+	}
+	var se *ldapServiceError
+	if errors.As(err, &se) {
+		err = uiErrf("The service account cannot sign in to the directory: %v", se.err)
 	}
 	if err != nil {
 		res.Error = s.errText(r, err)

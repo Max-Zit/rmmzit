@@ -25,10 +25,13 @@
     <h2 style="font-size:16px;margin:12px 0 6px">{{.T "Updates"}}</h2>
     <div style="font-size:14px;line-height:1.6">
       {{.T "up to date"}}: <b>{{$r.UpToDate}}</b> · {{.T "missing security updates"}}: <b>{{$r.Security}}</b> · {{.T "devices waiting for a restart"}}: <b>{{$r.Reboot}}</b>{{if $r.NoReport}} · {{.T "no report yet"}}: <b>{{$r.NoReport}}</b>{{end}}
+      {{if $r.OldScan}}<br>{{.T "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date." $r.OldScan}}{{end}}
     </div>
     <h2 style="font-size:16px;margin:16px 0 6px">{{.T "Security and health"}}</h2>
     <div style="font-size:14px;line-height:1.6">
-      {{.T "critical vulnerabilities with a fix"}}: <b>{{$r.VulnCritical}}</b> · {{.T "high vulnerabilities with a fix"}}: <b>{{$r.VulnHigh}}</b> · {{.T "devices with a disk or RAID problem"}}: <b>{{$r.DiskIssues}}</b> · {{.T "network checks failing now"}}: <b>{{$r.NetFailing}}</b>
+      {{.T "critical vulnerabilities with a fix"}}: <b>{{if $r.VulnOff}}—{{else}}{{$r.VulnCritical}}{{end}}</b> · {{.T "high vulnerabilities with a fix"}}: <b>{{if $r.VulnOff}}—{{else}}{{$r.VulnHigh}}{{end}}</b> · {{.T "devices with a disk or RAID problem"}}: <b>{{$r.DiskIssues}}</b> · {{.T "network checks failing now"}}: <b>{{$r.NetFailing}}</b>
+      {{if $r.VulnOff}}<br>{{.T "Vulnerabilities were not checked: the vulnerability scan is off."}}{{end}}
+      {{if not $r.VulnAt.IsZero}}<br>{{.T "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low." ($r.VulnAt.Format "2006-01-02")}}{{end}}
       {{range $r.VulnTop}}<br>{{.Name}}: <b>{{.Count}}</b>{{end}}
     </div>
     <h2 style="font-size:16px;margin:16px 0 6px">{{.T "Alerts"}}</h2>
@@ -49,7 +52,7 @@
       {{range $r.Devices}}<tr style="border-top:1px solid #e2e8f0">
         <td><b>{{.Hostname}}</b><br><span style="color:#475569">{{.Site}}</span></td>
         <td>{{if .Online}}{{$.T "online"}}{{else if .LastSeenAt}}{{$.Time .LastSeenAt}}{{else}}—{{end}}</td>
-        <td style="text-align:right">{{if .Searched}}{{.Missing}}{{if .Security}} ({{.Security}}){{end}}{{else}}—{{end}}</td>
+        <td style="text-align:right">{{if .Searched}}{{.Missing}}{{if .Security}} ({{.Security}}){{end}}{{with .Old}} ({{.Format "2006-01-02"}}){{end}}{{else}}—{{end}}</td>
         <td style="text-align:right">{{.OpenAlerts}}</td>
       </tr>{{end}}
     </table>

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -106,11 +107,17 @@ func dialSFTP(ctx context.Context, c SFTP, seen *string) (*sftpClient, error) {
 		}}
 	addr := net.JoinHostPort(c.Host, strconv.Itoa(port))
 	d := net.Dialer{Timeout: 20 * time.Second}
-	nc, err := d.DialContext(ctx, "tcp", addr)
+	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
+	nc := &stallConn{Conn: raw}
+	// The SSH handshake has no limit of its own: a server that takes the
+	// connection and stays silent would hold the backup for good.
+	_ = nc.SetDeadline(time.Now().Add(handshakeLimit))
+	early := context.AfterFunc(ctx, func() { _ = nc.Close() })
 	sc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
+	early()
 	if err != nil {
 		_ = nc.Close()
 		var hk *ErrHostKey
@@ -140,6 +147,8 @@ func dialSFTP(ctx context.Context, c SFTP, seen *string) (*sftpClient, error) {
 		_ = conn.Close()
 		return nil, errors.New("the server does not offer SFTP")
 	}
+	// From here on each step has its own limit (stallConn).
+	_ = nc.SetDeadline(time.Now().Add(handshakeLimit))
 	cl := &sftpClient{conn: conn, sess: sess, in: in, out: out, stop: stop}
 	var p []byte
 	p = binary.BigEndian.AppendUint32(p, 3)
@@ -152,7 +161,44 @@ func dialSFTP(ctx context.Context, c SFTP, seen *string) (*sftpClient, error) {
 		cl.Close()
 		return nil, errors.New("the SFTP server did not answer")
 	}
+	nc.start()
 	return cl, nil
+}
+
+// handshakeLimit is how long connecting may take once the server took the
+// connection; stallLimit how long the server may stay silent during a copy.
+var (
+	handshakeLimit = 60 * time.Second
+	stallLimit     = 5 * time.Minute
+)
+
+// stallConn ends a connection on which nothing moves any more.
+type stallConn struct {
+	net.Conn
+	on atomic.Bool
+}
+
+func (c *stallConn) start() {
+	c.on.Store(true)
+	_ = c.SetDeadline(time.Now().Add(stallLimit))
+}
+
+func (c *stallConn) moved(n int) {
+	if n > 0 && c.on.Load() {
+		_ = c.SetDeadline(time.Now().Add(stallLimit))
+	}
+}
+
+func (c *stallConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.moved(n)
+	return n, err
+}
+
+func (c *stallConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.moved(n)
+	return n, err
 }
 
 func (c *sftpClient) Close() {
@@ -478,7 +524,9 @@ func TestSFTP(ctx context.Context, c SFTP) (string, error) {
 // there (names that start with prefix) beyond keep.
 //
 // Only names of exactly our form (prefix-YYYYMMDD-HHMMSS.rzb or .czb) are
-// pruned, so other files in a shared folder are never deleted.
+// pruned, so other files in a shared folder are never deleted. The prefix
+// holds a part of the console's instance ID: two consoles that copy into
+// one folder do not delete each other's backups.
 func UploadSFTP(ctx context.Context, c SFTP, name, prefix string, keep int, r io.Reader) error {
 	cl, err := dialSFTP(ctx, c, nil)
 	if err != nil {

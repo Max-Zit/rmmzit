@@ -56,12 +56,17 @@ func (m *MaintenancePolicy) active(now time.Time) bool {
 // start if windows overlap): what runs once per window keys on it, so a
 // window past midnight does not run again on the next day.
 func (m *MaintenancePolicy) windowStart(now time.Time) (time.Time, bool) {
+	start, _, ok := m.windowSpan(now)
+	return start, ok
+}
+
+// windowSpan is windowStart with the end: the last end of the windows now
+// is inside.
+func (m *MaintenancePolicy) windowSpan(now time.Time) (start, end time.Time, found bool) {
 	if m == nil {
-		return time.Time{}, false
+		return start, end, false
 	}
 	y, mo, dd := now.Date()
-	var start time.Time
-	found := false
 	for _, w := range m.Windows {
 		// A window can start today or on an earlier day and still run.
 		for back := 0; back <= 1; back++ {
@@ -72,12 +77,20 @@ func (m *MaintenancePolicy) windowStart(now time.Time) (time.Time, bool) {
 			st := wallClock(d, w.Start)
 			// Known limit: the length is in real hours, so a window over a
 			// DST change ends an hour earlier or later by the clock.
-			if !now.Before(st) && now.Before(st.Add(time.Duration(w.Hours)*time.Hour)) && (!found || st.After(start)) {
-				start, found = st, true
+			e := st.Add(time.Duration(w.Hours) * time.Hour)
+			if now.Before(st) || !now.Before(e) {
+				continue
 			}
+			if !found || st.After(start) {
+				start = st
+			}
+			if !found || e.After(end) {
+				end = e
+			}
+			found = true
 		}
 	}
-	return start, found
+	return start, end, found
 }
 
 // midnight is the first instant of t's calendar date in t's zone. Where the
@@ -257,12 +270,21 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 		if !due {
 			continue
 		}
+		var until time.Time
+		if a.InWindow {
+			// Nothing runs outside the window: a device that is off is tried
+			// again as long as the window is open, and the task ends with it.
+			if !s.Connected(id) {
+				continue
+			}
+			_, until, _ = mw.windowSpan(now)
+		}
 		if ok, err := s.store.MarkOnce(ctx, "apps:"+strconv.FormatInt(id, 10), day); err != nil || !ok {
 			continue
 		}
 		d := &store.Device{ID: id, Hostname: sc.Hostname}
-		args := appsUpdateTask{Winget: a.Winget, Choco: a.Choco, Exclude: a.Exclude, DelayDays: a.DelayDays}
-		if _, err := s.queueTask(ctx, d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args); err != nil {
+		args := appsUpdateTask{Winget: a.Winget, Choco: a.Choco, Exclude: a.Exclude, DelayDays: a.DelayDays, Until: until}
+		if _, err := s.queueTaskUntil(ctx, d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until); err != nil {
 			s.log.Warn("program updates", "device", id, "err", err)
 		}
 	}
@@ -277,6 +299,8 @@ type appsUpdateTask struct {
 	Choco     bool     `json:"choco"`
 	Exclude   []string `json:"exclude,omitempty"`
 	DelayDays int      `json:"delay_days,omitempty"`
+	// Until is the end of the maintenance window: no program starts later.
+	Until time.Time `json:"until,omitzero"`
 }
 
 // excluded reports whether a package is on the policy's exclude list.
@@ -296,6 +320,7 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 		return taskOutcome{}, err
 	}
 	var updated, failed, skipped, waiting int
+	closed := false // the maintenance window ended meanwhile
 	var done []string
 	source := func(name, kind string, list, upgrade func(id string) any) error {
 		var res proto.WingetResult
@@ -322,6 +347,10 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 		for _, p := range res.Packages {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if !a.Until.IsZero() && !s.now().Before(a.Until) {
+				closed = true
+				return nil
 			}
 			if excluded(a.Exclude, p) {
 				continue
@@ -366,7 +395,7 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 			return taskOutcome{}, err
 		}
 	}
-	if a.Choco && s.softwareSettings(ctx).Chocolatey { // off: Chocolatey is skipped
+	if a.Choco && !closed && s.softwareSettings(ctx).Chocolatey { // off: Chocolatey is skipped
 		if err := source("choco", proto.KindChoco,
 			func(string) any { return proto.Choco{Action: proto.ChocoOutdated} },
 			func(id string) any { return proto.Choco{Action: proto.ChocoUpgrade, ID: id} }); err != nil {
@@ -377,6 +406,9 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 	if len(done) > 0 {
 		s.taskAudit(ctx, t, d, "software.upgrade", "updated on %q: %s", d.Hostname, strings.Join(done, "; "))
 		s.requestInventory(ctx, d.ID)
+	}
+	if closed {
+		return outcome(failed == 0, link, "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one", updated, failed), nil
 	}
 	if updated+failed+skipped+waiting == 0 {
 		return outcome(true, link, "all programs are up to date"), nil
@@ -493,9 +525,26 @@ func (s *Server) RunRestarts(ctx context.Context) {
 		if !due {
 			continue
 		}
-		s.forceRestart(ctx, d, l.Policy.Name, req, n, key)
+		var until time.Time
+		if mw != nil && len(mw.Windows) > 0 {
+			// Only inside the window: a device that is off is not restarted
+			// when it comes on later that day.
+			if !s.Connected(dp.ID) {
+				continue
+			}
+			_, until, _ = mw.windowSpan(now.Local())
+			// The user gets a notice of 10 minutes; the restart itself belongs
+			// into the window too.
+			if until = until.Add(-restartNotice); !now.Before(until) {
+				continue
+			}
+		}
+		s.forceRestart(ctx, d, l.Policy.Name, req, n, key, until)
 	}
 }
+
+// restartNotice is how long before a forced restart the user is told.
+const restartNotice = 10 * time.Minute
 
 // maxForcedRestarts is how often a policy restarts a device for one restart
 // request: a device that still needs a restart after that has a problem a
@@ -544,8 +593,8 @@ func (s *Server) oldRestartMark(ctx context.Context, id string, req store.Restar
 // forced restarts so far), once for the day key, unless it was already
 // forced maxForcedRestarts times for this request or a forced restart still
 // waits for the device (a device that is off gets it when it comes on: the
-// task waits a day).
-func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy string, req store.RestartRequest, n int, key time.Time) {
+// task waits a day, or until the end of the maintenance window).
+func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy string, req store.RestartRequest, n int, key, until time.Time) {
 	id := strconv.FormatInt(d.ID, 10)
 	if n >= maxForcedRestarts {
 		if ok, err := s.store.MarkOnce(ctx, "restartstop:"+id, req.RequestedAt); err == nil && ok {
@@ -563,8 +612,8 @@ func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy strin
 	if _, err := s.store.MarkOnce(ctx, "restart"+strconv.Itoa(n+1)+":"+id, req.RequestedAt); err != nil {
 		return
 	}
-	p := proto.Power{Action: "restart", Delay: 600, Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
-	if _, err := s.queueTask(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p); err != nil {
+	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
+	if _, err := s.queueTaskUntil(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p, until); err != nil {
 		s.log.Warn("restart deadline", "device", d.ID, "err", err)
 	}
 }

@@ -19,10 +19,11 @@ func TestAlertSourceFailureKeepsAlerts(t *testing.T) {
 	if _, err := e.st.Pool().Exec(ctx, `UPDATE devices SET connected=true, last_seen_at=$2 WHERE id=$1`, d.ID, e.clock()); err != nil {
 		t.Fatal(err)
 	}
+	// A check the policy save starts in the background waits until the sources
+	// are broken and the alerts exist: read before, it would resolve them.
+	release := e.srv.HoldAlertChecksForTest()
 	// The blocked-program source reads only devices with blocked programs.
 	customerPolicy(t, admin, d.CustomerID, "name", "Blocked", "software_set", "1", "blk_match", "torrent", "blk_action", "alert")
-	// The sources fail before the alerts exist: a check the policy save
-	// started in the background must not resolve them first.
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := e.st.Pool().Exec(ctx, sql); err != nil {
@@ -63,6 +64,7 @@ func TestAlertSourceFailureKeepsAlerts(t *testing.T) {
 		sort.Strings(k)
 		return strings.Join(k, ",")
 	}
+	release()
 	// Every source fails: nothing is resolved.
 	e.srv.CheckAlerts(ctx)
 	all := append([]string(nil), kinds...)

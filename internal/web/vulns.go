@@ -94,13 +94,19 @@ func (s *Server) startVulnScan() bool {
 		defer s.vulns.done()
 		ctx := context.Background()
 		err := s.scanVulns(ctx)
-		v := s.vulnSettings(ctx)
-		v.LastScan, v.LastError = s.now(), ""
 		if err != nil {
-			v.LastError = clip(err.Error(), 500)
 			s.log.Warn("vulnerability scan", "err", err)
 		}
-		_ = s.store.SetSetting(ctx, settingVulns, v)
+		var v VulnSettings
+		if rerr := s.store.GetSetting(ctx, settingVulns, &v); rerr != nil {
+			s.log.Warn("vulnerability scan: cannot store the result", "err", rerr) // never save empty settings over the real ones
+		} else {
+			v.LastScan, v.LastError = s.now(), ""
+			if err != nil {
+				v.LastError = clip(err.Error(), 500)
+			}
+			_ = s.store.SetSetting(ctx, settingVulns, v)
+		}
 		s.CheckAlerts(ctx)
 	}()
 	return true
@@ -112,6 +118,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		return err
 	}
 	found := map[int64][]store.DeviceVuln{}
+	stay := map[int64]map[[2]string]bool{} // programs (name, version) that could not be looked up
 	var problems []string
 
 	// Windows programs NVD knows.
@@ -140,6 +147,15 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		cves, err := s.productCVEs(ctx, app.vendor, app.product)
 		if err != nil {
 			problems = append(problems, app.product+": "+err.Error())
+		}
+		if err != nil && cves == nil {
+			// Nothing to compare with: what was found before stays.
+			for _, it := range items[app] {
+				if stay[it.dev] == nil {
+					stay[it.dev] = map[[2]string]bool{}
+				}
+				stay[it.dev][[2]string{it.name, it.version}] = true
+			}
 			continue
 		}
 		for _, it := range items[app] {
@@ -177,9 +193,12 @@ func (s *Server) scanVulns(ctx context.Context) error {
 			want[p] = true
 		}
 	}
-	// The cache of 0.21 and older used keys that could collide.
-	if err := s.store.DeleteVulnSources(ctx, "osv:"); err != nil {
-		problems = append(problems, "OSV: "+err.Error())
+	// The cache of 0.21 and older used keys that could collide; the lists of
+	// 0.22 to 0.28 ended after 1000 entries.
+	for _, old := range []string{"osv:", "osv2:"} {
+		if err := s.store.DeleteVulnSources(ctx, old); err != nil {
+			problems = append(problems, "OSV: "+err.Error())
+		}
 	}
 	if len(want) > 0 {
 		var qs []osvQuery
@@ -203,6 +222,14 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		details, err := s.osvDetails(ctx, all)
 		if err != nil {
 			problems = append(problems, "OSV: "+err.Error())
+		}
+		if details == nil {
+			// The stored details cannot be read: without them every finding
+			// would lose its severity. Everything stays as it was.
+			for dev := range devPkgs {
+				keep[dev] = true
+			}
+			devPkgs = nil
 		}
 		for dev, pkgs := range devPkgs {
 			done := map[string]bool{}
@@ -237,6 +264,17 @@ func (s *Server) scanVulns(ctx context.Context) error {
 	for id := range invs {
 		if keep[id] {
 			continue
+		}
+		if len(stay[id]) > 0 {
+			old, err := s.store.DeviceVulns(ctx, id)
+			if err != nil {
+				return err
+			}
+			for _, v := range old {
+				if v.Source == "nvd" && stay[id][[2]string{v.Product, v.Version}] {
+					found[id] = append(found[id], v)
+				}
+			}
 		}
 		// Without a list (never fetched, or the cache cannot be read) the
 		// stored marks stay; only a real list sets or clears them.
@@ -350,7 +388,8 @@ func entryOf(c nvdCVE, vendor, product string) (cveEntry, bool) {
 }
 
 // productCVEs returns the CVEs of a product, from the cache or NVD: the
-// first time all of them, later the ones changed since the last fetch.
+// first time all of them, later the ones changed since the last fetch. When
+// NVD does not answer it returns the older list together with an error.
 func (s *Server) productCVEs(ctx context.Context, vendor, product string) ([]cveEntry, error) {
 	// "nvd2": ranges without versions are no longer kept; "nvd3": with
 	// the CVSS vector (fetched anew once; until then the "nvd2" list is
@@ -379,7 +418,8 @@ func (s *Server) productCVEs(ctx context.Context, vendor, product string) ([]cve
 	fresh, err := s.fetchNVD(ctx, vendor, product, since, now)
 	if err != nil {
 		if len(cached.CVEs) > 0 {
-			return cached.CVEs, nil // older data is better than none
+			// Older data is better than none, but it must be seen.
+			return cached.CVEs, fmt.Errorf("%w (the data of %s is used)", err, dataDay(at))
 		}
 		return nil, err
 	}
@@ -413,6 +453,14 @@ func (s *Server) productCVEs(ctx context.Context, vendor, product string) ([]cve
 		return nil, err
 	}
 	return cached.CVEs, nil
+}
+
+// dataDay names the day data was fetched.
+func dataDay(at time.Time) string {
+	if at.IsZero() {
+		return "an older version"
+	}
+	return at.UTC().Format("2006-01-02")
 }
 
 var nvdClient = &http.Client{Timeout: 5 * time.Minute}
@@ -527,7 +575,7 @@ const maxOSVField = 256
 func osvKey(q osvQuery) string {
 	raw, _ := json.Marshal([]string{q.Eco, q.Name, q.Version})
 	sum := sha256.Sum256(raw)
-	return "osv2:" + hex.EncodeToString(sum[:])
+	return "osv3:" + hex.EncodeToString(sum[:])
 }
 
 // osvLookup returns the vulnerability IDs of package versions, from the
@@ -566,8 +614,14 @@ func (s *Server) osvLookup(ctx context.Context, qs []osvQuery) (map[osvQuery][]s
 	return out, saveErr
 }
 
+// osvMaxPages is how many pages of one batch are read (OSV gives up to 1000
+// entries of a package at once).
+const osvMaxPages = 100
+
 // osvBatch asks OSV for the vulnerability IDs of package versions, in the
-// order of qs.
+// order of qs, and follows the pages of long lists to their end. A page
+// that fails makes the whole batch fail: half a list would look like the
+// rest is fixed.
 func (s *Server) osvBatch(ctx context.Context, qs []osvQuery) ([][]string, error) {
 	type pkg struct {
 		Name      string `json:"name"`
@@ -576,14 +630,56 @@ func (s *Server) osvBatch(ctx context.Context, qs []osvQuery) ([][]string, error
 	type query struct {
 		Package pkg    `json:"package"`
 		Version string `json:"version"`
+		Page    string `json:"page_token,omitempty"`
 	}
-	body := struct {
-		Queries []query `json:"queries"`
-	}{}
-	for _, q := range qs {
-		body.Queries = append(body.Queries, query{Package: pkg{Name: q.Name, Ecosystem: q.Eco}, Version: q.Version})
+	out := make([][]string, len(qs))
+	ask := make([]query, len(qs))
+	at := make([]int, len(qs)) // ask[i] is a page of qs[at[i]]
+	for i, q := range qs {
+		out[i], at[i] = []string{}, i
+		ask[i] = query{Package: pkg{Name: q.Name, Ecosystem: q.Eco}, Version: q.Version}
 	}
-	raw, _ := json.Marshal(body)
+	for page := 0; len(ask) > 0; page++ {
+		if page == osvMaxPages {
+			return nil, fmt.Errorf("OSV: the list of %s does not end", ask[0].Package.Name)
+		}
+		res, err := s.osvPage(ctx, struct {
+			Queries []query `json:"queries"`
+		}{ask}, len(ask))
+		if err != nil {
+			return nil, err
+		}
+		var next []query
+		var nextAt []int
+		for i, r := range res {
+			for _, v := range r.Vulns {
+				out[at[i]] = append(out[at[i]], v.ID)
+			}
+			if r.Next != "" {
+				q := ask[i]
+				q.Page = r.Next
+				next, nextAt = append(next, q), append(nextAt, at[i])
+			}
+		}
+		ask, at = next, nextAt
+	}
+	return out, nil
+}
+
+// osvResult is the answer to one query of a batch.
+type osvResult struct {
+	Vulns []struct {
+		ID string `json:"id"`
+	} `json:"vulns"`
+	Next string `json:"next_page_token"`
+}
+
+// osvPage sends one batch of n queries.
+func (s *Server) osvPage(ctx context.Context, body any, n int) ([]osvResult, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.osvURL()+"/v1/querybatch", bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -595,11 +691,7 @@ func (s *Server) osvBatch(ctx context.Context, qs []osvQuery) ([][]string, error
 		return nil, err
 	}
 	var res struct {
-		Results []struct {
-			Vulns []struct {
-				ID string `json:"id"`
-			} `json:"vulns"`
-		} `json:"results"`
+		Results []osvResult `json:"results"`
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&res)
 	_ = resp.Body.Close()
@@ -609,17 +701,10 @@ func (s *Server) osvBatch(ctx context.Context, qs []osvQuery) ([][]string, error
 	if err != nil {
 		return nil, err
 	}
-	if len(res.Results) != len(qs) {
-		return nil, fmt.Errorf("OSV answered %d of %d queries", len(res.Results), len(qs))
+	if len(res.Results) != n {
+		return nil, fmt.Errorf("OSV answered %d of %d queries", len(res.Results), n)
 	}
-	out := make([][]string, len(qs))
-	for i, r := range res.Results {
-		out[i] = []string{}
-		for _, v := range r.Vulns {
-			out[i] = append(out[i], v.ID)
-		}
-	}
-	return out, nil
+	return res.Results, nil
 }
 
 // osvDetail is what the pages show of an OSV vulnerability.
@@ -635,40 +720,42 @@ type osvDetail struct {
 }
 
 // osvDetailMax is how many details one scan fetches (the rest next time).
-const osvDetailMax = 3000
+const osvDetailMax = 20000
 
-// osvDetails returns the details of vulnerabilities, from the cache or OSV.
 // osvFixKey is the key of osvDetail.Fixed: one advisory often lists several
 // packages of an ecosystem, each fixed in a version of its own or not at all.
 func osvFixKey(ecosystem, name string) string { return ecosystem + "|" + name }
 
+// osvDetails returns the details of vulnerabilities, from the cache or OSV.
+// Details older than a week are asked again; they stay in use until the new
+// ones are here (a critical finding must not turn "unknown" meanwhile).
 func (s *Server) osvDetails(ctx context.Context, ids []string) (map[string]osvDetail, error) {
 	out := map[string]osvDetail{}
-	cached, err := s.store.VulnDetails(ctx, ids, s.now().Add(-7*24*time.Hour))
+	cached, err := s.store.VulnDetails(ctx, ids)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	var missing []string
+	old := s.now().Add(-7 * 24 * time.Hour)
+	var missing, again []string // again: known, but asked anew
 	for _, id := range ids {
 		var d osvDetail
-		if raw, ok := cached[id]; ok && json.Unmarshal(raw, &d) == nil && d.Ranges {
+		if c, ok := cached[id]; ok && json.Unmarshal(c.Data, &d) == nil && d.Ranges {
 			if !d.Pkg {
 				// The fixed version may be another package's: not known until
 				// it is fetched again.
 				d.Fixed, d.Ranges = nil, false
 			}
 			out[id] = d
-			if d.Vec && d.Pkg {
-				continue
+			if !d.Vec || !d.Pkg || !c.At.After(old) {
+				again = append(again, id)
 			}
-			// Fetched again for what it lacks; until then as it was.
-		} else {
-			out[id] = osvDetail{Severity: "unknown"}
+			continue
 		}
-		if len(missing) < osvDetailMax {
-			missing = append(missing, id)
-		}
+		out[id] = osvDetail{Severity: "unknown"}
+		missing = append(missing, id)
 	}
+	missing = append(missing, again...)
+	missing = missing[:min(len(missing), osvDetailMax)]
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var firstErr error

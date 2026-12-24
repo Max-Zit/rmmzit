@@ -255,7 +255,15 @@ type connectData struct {
 func connectBounce(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	q.Set("b", "1")
-	to := html.EscapeString("/connect?" + q.Encode())
+	goOn(w, "/connect?"+q.Encode())
+}
+
+// goOn answers with a page of this site that opens a local address by
+// itself. A redirect would not do after a request that came from another
+// site (an identity provider, FullZit): the browser counts the whole chain
+// as coming from there and leaves out the SameSite=Strict session cookie.
+func goOn(w http.ResponseWriter, local string) {
+	to := html.EscapeString(local)
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")

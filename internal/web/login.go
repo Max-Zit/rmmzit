@@ -257,6 +257,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Username = strings.TrimSpace(r.FormValue("username"))
 	ip := clientIP(r)
+	// A directory that does not answer must not hold up local accounts.
+	leave, ok := s.guard.enter(r.Context(), ip, s.asksDirectory(r.Context(), d.Username))
+	if !ok {
+		return
+	}
+	defer leave()
 	lang := s.lang(r, nil)
 	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() {
 		p.Error = translate(lang, "Too many failed attempts from your address. Try again after %s.", until.Local().Format("15:04"))
@@ -283,6 +289,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		s.log.Warn("directory sign-in failed", "user", d.Username, "err", err)
 		s.auditAs(r, d.Username, "login.failed", "user:"+d.Username, "directory not reachable: %v", err)
+		if errors.As(err, new(*ldapServiceError)) {
+			go s.noteLDAPService(err) // #nosec G118 -- outlives the request; own timeout
+		}
 		p.Error = translate(lang, "The directory (Active Directory / LDAP) cannot be reached. Try again or ask your administrator.")
 		s.render(w, r, http.StatusServiceUnavailable, "login", p)
 		return
@@ -385,6 +394,11 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
+	leave, free := s.guard.enter(r.Context(), ip, false)
+	if !free {
+		return
+	}
+	defer leave()
 	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() || s.guard.userThrottled(ip, u.Username, s.knownBrowser(r, u.Username)) {
 		_ = s.store.DeleteSession(r.Context(), x.Hash)
 		s.clearSessionCookie(w, r)
@@ -554,6 +568,7 @@ type loginGuard struct {
 	mu    sync.Mutex
 	ips   map[string][]time.Time
 	users map[string][]time.Time
+	busy  map[string]*ipSlots    // sign-in checks running per address (enter)
 	steps map[string][]time.Time // wrong step-up answers per session (stepup.go)
 	// apiFails: wrong API tokens of trusted API clients (apiclients.go)
 	apiFails map[string][]time.Time
@@ -643,6 +658,51 @@ func (g *loginGuard) sweep(since time.Time) {
 		if len(v) == 0 || g.now().Sub(v[len(v)-1]) > maxBlock {
 			delete(g.steps, k)
 		}
+	}
+}
+
+// ipSlots are the checks of one address that run at the same time.
+type ipSlots struct {
+	ch   chan struct{}
+	refs int
+}
+
+// signInsAtOnce is how many passwords or codes of one address are checked at
+// the same time. The others wait, so failures count before the next ones
+// are checked and a burst cannot pass the limit of attempts.
+const signInsAtOnce = 3
+
+// enter waits for a free check of the address; false when the browser went
+// away meanwhile. Checks in the directory have places of their own.
+func (g *loginGuard) enter(ctx context.Context, ip string, directory bool) (leave func(), ok bool) {
+	k := blockKey(scopeConsole, ip)
+	if directory {
+		k = "directory " + k
+	}
+	g.mu.Lock()
+	if g.busy == nil {
+		g.busy = map[string]*ipSlots{}
+	}
+	x := g.busy[k]
+	if x == nil {
+		x = &ipSlots{ch: make(chan struct{}, signInsAtOnce)}
+		g.busy[k] = x
+	}
+	x.refs++
+	g.mu.Unlock()
+	done := func() {
+		g.mu.Lock()
+		if x.refs--; x.refs == 0 {
+			delete(g.busy, k)
+		}
+		g.mu.Unlock()
+	}
+	select {
+	case x.ch <- struct{}{}:
+		return func() { <-x.ch; done() }, true
+	case <-ctx.Done():
+		done()
+		return nil, false
 	}
 }
 

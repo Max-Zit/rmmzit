@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -112,7 +113,7 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	if format == "deb" {
 		// --reinstall: also when this version is already registered (an
 		// earlier attempt that was rolled back put only the old program back).
-		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "--allow-downgrades", "--reinstall", pkg)
+		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "--allow-downgrades", "--reinstall", pkg)
 	} else {
 		_, ierr = h.Run(ictx, "dnf", "install", "-y", "-q", pkg)
 		// dnf does nothing when this version is already registered: install
@@ -166,7 +167,7 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 			h.logf("rollback: dpkg --configure -a: %v", err)
 		}
 	}
-	res.Status = "rolled-back"
+	res.Status, res.RolledBack = "rolled-back", !restartAt.IsZero()
 	res.Message = fmt.Sprintf("the update to %s failed (%v); version %s is running again", req.Version, ierr, installed)
 	if len(rb) > 0 {
 		res.Status = "failed"
@@ -311,26 +312,14 @@ func (h *Helper) healthy(ctx context.Context, version string, since time.Time) e
 	}
 	poll := min(2*time.Second, wait/5)
 	deadline := time.Now().Add(wait)
-	hc := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}}} // #nosec G402 -- the local console, only checked for an answer
 	var last error
 	for time.Now().Before(deadline) {
 		var info ServerInfo
 		// The console user writes server.json: read it with the same care
 		// as a request (no link, no pipe, small).
 		if b, err := readConsoleFile(filepath.Join(h.dir(), ServerFile), ServerFile); err == nil && json.Unmarshal(b, &info) == nil && info.Version == version {
-			_, port, err := net.SplitHostPort(info.MgmtListen)
-			if err == nil {
-				resp, err := hc.Get("https://" + net.JoinHostPort("127.0.0.1", port) + "/login")
-				if err == nil {
-					_, _ = io.Copy(io.Discard, resp.Body)
-					_ = resp.Body.Close()
-					if resp.StatusCode == http.StatusOK {
-						return nil
-					}
-					last = fmt.Errorf("the console answered HTTP %d", resp.StatusCode)
-				} else {
-					last = err
-				}
+			if last = ConsoleAnswers(ctx, info.MgmtListen); last == nil {
+				return nil
 			}
 		} else {
 			last = errNotStarted
@@ -349,6 +338,80 @@ func (h *Helper) healthy(ctx context.Context, version string, since time.Time) e
 		}
 	}
 	return fmt.Errorf("the console did not come back: %v", last)
+}
+
+// LoopbackListen is the extra address on this machine itself for a console
+// bound to one address ("" when it is not needed).
+func LoopbackListen(mgmt string) string {
+	host, port, err := net.SplitHostPort(mgmt)
+	if err != nil {
+		return ""
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil || a.IsUnspecified() || a.Unmap().IsLoopback() {
+		return ""
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+
+// consoleAddrs are the addresses to ask a console that listens on mgmt:
+// first the one it is bound to (its allow-list may refuse this machine),
+// then this machine's own.
+func consoleAddrs(mgmt string) []string {
+	host, port, err := net.SplitHostPort(mgmt)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	if a, err := netip.ParseAddr(host); err == nil && !a.IsUnspecified() {
+		out = append(out, net.JoinHostPort(host, port))
+	}
+	for _, h := range []string{"127.0.0.1", "::1"} {
+		if x := net.JoinHostPort(h, port); !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// ConsoleAnswers checks that the console listening on mgmt shows its
+// sign-in page.
+func ConsoleAnswers(ctx context.Context, mgmt string) error {
+	tr := &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}} // #nosec G402 -- the local console, only checked for an answer
+	hc := &http.Client{Timeout: 5 * time.Second, Transport: tr}
+	var first error
+	for _, addr := range consoleAddrs(mgmt) {
+		u := url.URL{Scheme: "https", Host: addr, Path: "/login"}
+		if h, p, err := net.SplitHostPort(addr); err == nil && strings.Contains(h, "%") {
+			u.Host = net.JoinHostPort(h, p) // a zone; String escapes it
+		}
+		err := func() error {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+			if err != nil {
+				return err
+			}
+			resp, err := hc.Do(req) // #nosec G704 -- an address of this machine
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+			if resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("the console answered HTTP %d", resp.StatusCode)
+			}
+			return nil
+		}()
+		if err == nil {
+			return nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	if first == nil {
+		first = fmt.Errorf("bad console address %q", mgmt)
+	}
+	return first
 }
 
 var errNotStarted = errors.New("the new version did not start")

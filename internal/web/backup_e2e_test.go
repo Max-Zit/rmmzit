@@ -42,7 +42,7 @@ func TestConsoleBackup(t *testing.T) {
 	}
 	admin.post("/settings/backup", "enabled", "1", "hour", hour, "keep", "2", "passphrase", pass, "passphrase2", pass, "confirm", "admin password 123")
 
-	names := regexp.MustCompile(`rmmzit-backup-\d{8}-\d{6}\.rzb`)
+	names := regexp.MustCompile(`rmmzit-backup-[0-9a-f]{8}-\d{8}-\d{6}\.rzb`)
 	backups := func() []string {
 		return uniq(names.FindAllString(admin.get("/settings/backup").body, -1))
 	}

@@ -95,3 +95,41 @@ func TestLastErrors(t *testing.T) {
 		}
 	}
 }
+
+// A console bound to one address is asked there first, then on this
+// machine's own address, where it listens too.
+func TestConsoleAddrs(t *testing.T) {
+	for in, want := range map[string]string{
+		":8443":             "127.0.0.1:8443 [::1]:8443",
+		"0.0.0.0:8443":      "127.0.0.1:8443 [::1]:8443",
+		"192.168.1.10:8443": "192.168.1.10:8443 127.0.0.1:8443 [::1]:8443",
+		"127.0.0.1:8443":    "127.0.0.1:8443 [::1]:8443",
+		"[fd00::5]:443":     "[fd00::5]:443 127.0.0.1:443 [::1]:443",
+		"nonsense":          "",
+	} {
+		if got := strings.Join(consoleAddrs(in), " "); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+	for in, want := range map[string]string{":8443": "", "0.0.0.0:8443": "", "[::]:8443": "", "127.0.0.1:8443": "", "[::1]:8443": "",
+		"192.168.1.10:8443": "127.0.0.1:8443", "[fd00::5]:443": "127.0.0.1:443"} {
+		if got := LoopbackListen(in); got != want {
+			t.Errorf("loopback of %s: %q", in, got)
+		}
+	}
+}
+
+// The address the console is bound to refuses this machine (allow-list);
+// the machine's own address answers.
+func TestConsoleAnswersOnLoopback(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	_, port, _ := strings.Cut(strings.TrimPrefix(srv.URL, "https://"), ":")
+	if err := ConsoleAnswers(t.Context(), "127.0.0.77:"+port); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	if err := ConsoleAnswers(t.Context(), "127.0.0.77:"+port); err == nil {
+		t.Fatal("nothing listens, but it counts as healthy")
+	}
+}

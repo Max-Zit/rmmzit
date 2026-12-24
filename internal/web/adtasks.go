@@ -453,18 +453,32 @@ func adAPIError(err error) error {
 	return apiErr(http.StatusUnprocessableEntity, "%s", err.Error())
 }
 
+// adLimited are the kinds one API token may queue only adDisablesPerHour
+// times an hour.
+var adLimited = []string{"ad.user.disable", "ad.user.remove_groups"}
+
+// adOverLimit refuses more of adLimited than the hour allows.
+func (s *Server) adOverLimit(ctx context.Context, d *store.Device, by string) error {
+	t := apiTokenFrom(ctx)
+	if t == nil {
+		return nil
+	}
+	n, err := s.store.TasksSince(ctx, t.ID, adLimited, s.now().Add(-time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= adDisablesPerHour {
+		s.adFlood(ctx, d, t, by)
+		return apiErr(http.StatusTooManyRequests, "at most %d domain accounts an hour can be disabled or taken out of their groups with one token", adDisablesPerHour)
+	}
+	return nil
+}
+
 // apiADTask checks an Active Directory task of the API.
 func (s *Server) apiADTask(ctx context.Context, d *store.Device, by string, q apiTaskRequest) (string, []string, any, error) {
-	t := apiTokenFrom(ctx)
-	limited := []string{"ad.user.disable", "ad.user.remove_groups"}
-	if slices.Contains(limited, q.Kind) && t != nil {
-		n, err := s.store.TasksSince(ctx, t.ID, limited, s.now().Add(-time.Hour))
-		if err != nil {
+	if slices.Contains(adLimited, q.Kind) { // before the domain controller is asked; counted again when it is queued
+		if err := s.adOverLimit(ctx, d, by); err != nil {
 			return "", nil, nil, err
-		}
-		if n >= adDisablesPerHour {
-			s.adFlood(ctx, d, t, by)
-			return "", nil, nil, apiErr(http.StatusTooManyRequests, "at most %d domain accounts an hour can be disabled or taken out of their groups with one token", adDisablesPerHour)
 		}
 	}
 	title, a, err := s.adTaskFor(ctx, d, by, q.Kind, proto.ADRequest{GUID: q.GUID, SAM: q.SAM, UPN: q.UPN, GivenName: q.GivenName, Surname: q.Surname, Mail: q.Mail, Groups: q.Groups, OU: q.OU})

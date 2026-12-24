@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,12 +87,18 @@ var taskKinds = map[string]taskKind{}
 // queueTask adds a task for a device and starts it if the device is online.
 // title is a translation key, titleArgs fill its %s.
 func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any) (*store.DeviceTask, error) {
-	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false)
+	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false, time.Time{})
+}
+
+// queueTaskUntil is queueTask for work that must not start after until
+// (zero: the usual time).
+func (s *Server) queueTaskUntil(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, until time.Time) (*store.DeviceTask, error) {
+	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false, until)
 }
 
 // queueTaskWith is queueTask with the note of an API client; wait: the task
 // waits for an administrator first (approvals.go).
-func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, note string, wait bool) (*store.DeviceTask, error) {
+func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, note string, wait bool, until time.Time) (*store.DeviceTask, error) {
 	if taskKinds[kind] == nil {
 		return nil, fmt.Errorf("unknown task %q", kind)
 	}
@@ -100,6 +107,9 @@ func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, t
 		return nil, err
 	}
 	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx), Note: note}
+	if !until.IsZero() && until.Before(t.ExpiresAt) {
+		t.ExpiresAt = until
+	}
 	if wait {
 		t.Status, t.ExpiresAt = store.StatusPending, s.now().Add(approvalLife)
 	}
@@ -160,7 +170,7 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	switch {
 	case errors.Is(context.Cause(ctx), errTaskCancelled):
 		status, out.Result, out.Args = "cancelled", "stopped from the console", nil
-	case errors.Is(err, errCreatorGone), errors.Is(err, errTokenGone):
+	case errors.Is(err, errCreatorGone), errors.Is(err, errTokenGone), errors.Is(err, errPolicyGone):
 		status, out.Result, out.Args = "expired", err.Error(), nil
 	case err != nil:
 		status, out.Result, out.Args = "failed", clip(err.Error(), 2000), nil
@@ -183,6 +193,11 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 	} else if !ok {
 		return taskOutcome{}, errCreatorGone
 	}
+	if ok, err := s.policyStill(ctx, t, d.ID); err != nil {
+		return taskOutcome{}, err
+	} else if !ok {
+		return taskOutcome{}, errPolicyGone
+	}
 	if ok, err := s.workTokenStill(ctx, t.TokenID); err != nil {
 		return taskOutcome{}, err
 	} else if !ok {
@@ -198,6 +213,76 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 
 // errCreatorGone ends queued work whose creator may no longer do it.
 var errCreatorGone = uiErr("Not run: the user who started it can no longer manage this device.")
+
+// errPolicyGone ends queued work of a policy that no longer applies to the
+// device (it was moved, or the policy was changed or removed).
+var errPolicyGone = uiErr("Not run: the policy that asked for it no longer applies to this device.")
+
+// policyStill reports whether the policy that queued a task still asks for
+// it. Tasks of people always may run.
+func (s *Server) policyStill(ctx context.Context, t *store.DeviceTask, id int64) (bool, error) {
+	name, ok := strings.CutPrefix(t.CreatedBy, "policy ")
+	if !ok {
+		return true, nil
+	}
+	pr, err := s.cachedPolicies(ctx)
+	if err != nil {
+		return false, err
+	}
+	var l *policyLevel
+	asks := false
+	switch t.Kind {
+	case "apps.update":
+		var a *AppUpdatePolicy
+		a, l = pr.appUpdates(id)
+		asks = a != nil && (a.Winget || a.Choco)
+	case "power":
+		var u PatchPolicy
+		u, l = pr.updates(id, defaultPatchPolicy())
+		asks = u.restartMode() == RestartDeadline
+	case "bitlocker.enable":
+		var b *BitLockerPolicy
+		b, l = pr.bitlocker(id)
+		asks = b != nil && b.Require
+	case "winget", "choco":
+		var a struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(t.Args, &a)
+		var sw *SoftwarePolicy
+		sw, l = pr.software(id)
+		asks = sw != nil && slices.ContainsFunc(sw.Required, func(r RequiredApp) bool { return r.Source == t.Kind && r.ID == a.ID })
+	case "blocked.remove":
+		var a blockedTask
+		_ = json.Unmarshal(t.Args, &a)
+		var sw *SoftwarePolicy
+		sw, l = pr.software(id)
+		asks = sw != nil && slices.ContainsFunc(sw.Blocked, func(b BlockedApp) bool { return b.Remove && b.Match == a.Match })
+	default:
+		return true, nil
+	}
+	return asks && l != nil && l.Policy.Name == name, nil
+}
+
+// policyJobStill is policyStill for a job of a policy: a script of its
+// automations or the installation of a required program from the library.
+func (s *Server) policyJobStill(ctx context.Context, jr store.JobRun) (bool, error) {
+	name, ok := strings.CutPrefix(jr.CreatedBy, "policy ")
+	if !ok || jr.Scheduled {
+		return true, nil
+	}
+	pr, err := s.cachedPolicies(ctx)
+	if err != nil {
+		return false, err
+	}
+	var l *policyLevel
+	if jr.Shell == "package" {
+		_, l = pr.software(jr.DeviceID)
+	} else {
+		_, l = pr.automations(jr.DeviceID)
+	}
+	return l != nil && l.Policy.Name == name, nil
+}
 
 // errTokenGone ends queued work of an API token that was deleted since.
 var errTokenGone = uiErr(store.TokenGoneText)

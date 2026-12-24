@@ -35,17 +35,20 @@
     <div class="stat"><b>{{$r.Security}}</b><span>{{.T "missing security updates"}}</span></div>
     <div class="stat"><b>{{$r.Reboot}}</b><span>{{.T "devices waiting for a restart"}}</span></div>
   </div>
+  {{if $r.OldScan}}<p class="small muted">{{.T "%d devices were not checked for updates in the last 7 days, or the check failed. They do not count as up to date." $r.OldScan}}</p>{{end}}
   {{if $r.NoReport}}<p class="small muted">{{.T "%d devices have not reported updates yet." $r.NoReport}}</p>{{end}}
 </section>
 
 <section class="panel">
   <h2>{{.T "Security and health"}}</h2>
   <div class="report-grid">
-    <div class="stat"><b>{{$r.VulnCritical}}</b><span>{{.T "critical vulnerabilities with a fix"}}</span></div>
-    <div class="stat"><b>{{$r.VulnHigh}}</b><span>{{.T "high vulnerabilities with a fix"}}</span></div>
+    <div class="stat"><b>{{if $r.VulnOff}}—{{else}}{{$r.VulnCritical}}{{end}}</b><span>{{.T "critical vulnerabilities with a fix"}}</span></div>
+    <div class="stat"><b>{{if $r.VulnOff}}—{{else}}{{$r.VulnHigh}}{{end}}</b><span>{{.T "high vulnerabilities with a fix"}}</span></div>
     <div class="stat"><b>{{$r.DiskIssues}}</b><span>{{.T "devices with a disk or RAID problem"}} ({{.T "of %d checked" $r.DisksChecked}})</span></div>
     <div class="stat"><b>{{$r.NetFailing}}</b><span>{{.T "network checks failing now"}} ({{.T "of %d" $r.NetChecks}})</span></div>
   </div>
+  {{if $r.VulnOff}}<p class="small muted">{{.T "Vulnerabilities were not checked: the vulnerability scan is off."}}</p>{{end}}
+  {{if not $r.VulnAt.IsZero}}<p class="small muted">{{.T "The last vulnerability scan (%s) was not complete or is old; the numbers may be too low." ($r.VulnAt.Format "2006-01-02")}}</p>{{end}}
   {{if $r.VulnTop}}<table class="mt"><thead><tr><th>{{.T "Program"}}</th><th class="num">{{.T "Devices"}}</th></tr></thead>
     <tbody>{{range $r.VulnTop}}<tr><td>{{.Name}}</td><td class="num">{{.Count}}</td></tr>{{end}}</tbody></table>
   <p class="small muted">{{.T "Updating these programs removes their vulnerabilities."}}</p>{{end}}
@@ -92,7 +95,7 @@
       <td>{{.Site}}</td>
       <td class="small">{{.OS}}</td>
       <td class="nowrap small">{{if .Online}}{{$.T "online"}}{{else if .LastSeenAt}}{{$.Time .LastSeenAt}}{{else}}—{{end}}</td>
-      <td class="num">{{if .Searched}}{{.Missing}}{{if .Security}} ({{.Security}}){{end}}{{else}}—{{end}}</td>
+      <td class="num">{{if .Searched}}{{.Missing}}{{if .Security}} ({{.Security}}){{end}}{{with .Old}} <span class="muted">({{.Format "2006-01-02"}})</span>{{end}}{{else}}—{{end}}</td>
       <td class="num">{{.OpenAlerts}}</td>
     </tr>{{end}}</tbody>
   </table></div>

@@ -59,12 +59,35 @@ type BackupSettings struct {
 }
 
 func (s *Server) backupSettings(ctx context.Context) BackupSettings {
+	b, _ := s.loadBackupSettings(ctx)
+	return b
+}
+
+// loadBackupSettings is backupSettings for those who store the settings
+// again: after an error the defaults must not replace what is set up.
+func (s *Server) loadBackupSettings(ctx context.Context) (BackupSettings, error) {
 	b := BackupSettings{Hour: 2, Keep: 7}
-	_ = s.store.GetSetting(ctx, settingBackup, &b)
+	if err := s.store.GetSetting(ctx, settingBackup, &b); err != nil {
+		return BackupSettings{Hour: 2, Keep: 7}, err
+	}
 	if b.Keep < 1 {
 		b.Keep = 7
 	}
-	return b
+	return b, nil
+}
+
+// ownPrefix starts the names of this console's backups: a part of its
+// instance ID keeps consoles that share an SFTP folder apart.
+func (s *Server) ownPrefix(ctx context.Context) (string, error) {
+	id, err := s.store.InstanceID(ctx)
+	if err != nil {
+		return "", err
+	}
+	id = strings.ReplaceAll(id, "-", "")
+	if len(id) < 8 {
+		return "", fmt.Errorf("bad instance ID %q", id)
+	}
+	return backupPrefix + id[:8] + "-", nil
 }
 
 // backupRunner allows one backup at a time.
@@ -122,9 +145,12 @@ func (s *Server) backupRunning() bool {
 // runBackup writes one backup, prunes the old ones, copies it to SFTP and
 // records the outcome (audit log; an alert email when it fails).
 func (s *Server) runBackup(ctx context.Context, by string) {
-	b := s.backupSettings(ctx)
 	start := s.now()
-	name, size, err := s.writeBackup(ctx, b, start)
+	b, err := s.loadBackupSettings(ctx)
+	name, size := "", int64(0)
+	if err == nil {
+		name, size, err = s.writeBackup(ctx, b, start)
+	}
 	b.LastRun, b.LastOK, b.LastError, b.LastCopy = start, err == nil, "", ""
 	if err != nil {
 		b.LastError = clip(err.Error(), 500)
@@ -139,9 +165,18 @@ func (s *Server) runBackup(ctx context.Context, by string) {
 			}
 		}
 	}
-	fresh := s.backupSettings(ctx) // keep settings saved meanwhile
+	// The outcome is stored and reported also when the time for the backup
+	// itself is over.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	fresh, lerr := s.loadBackupSettings(ctx) // keep settings saved meanwhile
 	fresh.LastRun, fresh.LastOK, fresh.LastError, fresh.LastFile, fresh.LastSize, fresh.LastCopy = b.LastRun, b.LastOK, b.LastError, b.LastFile, b.LastSize, b.LastCopy
-	_ = s.store.SetSetting(ctx, settingBackup, fresh)
+	if lerr == nil {
+		lerr = s.store.SetSetting(ctx, settingBackup, fresh)
+	}
+	if lerr != nil {
+		s.log.Error("cannot store the result of the console backup", "err", lerr)
+	}
 	switch {
 	case err != nil:
 		s.log.Error("console backup failed", "err", err)
@@ -183,7 +218,11 @@ func (s *Server) writeBackup(ctx context.Context, b BackupSettings, at time.Time
 		}
 		pass = p
 	}
-	name := backupPrefix + at.Local().Format("20060102-150405") + backup.Ext
+	prefix, err := s.ownPrefix(ctx)
+	if err != nil {
+		return "", 0, err
+	}
+	name := prefix + at.Local().Format("20060102-150405") + backup.Ext
 	tmp := filepath.Join(dir, name+".part")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- our own folder and name
 	if err != nil {
@@ -295,7 +334,11 @@ func (s *Server) copyBackup(ctx context.Context, b BackupSettings, name string) 
 		return err
 	}
 	defer f.Close()
-	return backup.UploadSFTP(ctx, c, name, backupPrefix, b.Keep, f)
+	prefix, err := s.ownPrefix(ctx)
+	if err != nil {
+		return err
+	}
+	return backup.UploadSFTP(ctx, c, name, prefix, b.Keep, f)
 }
 
 var errNoBackupPassphrase = errors.New("no copy was sent: the SFTP copy needs a backup passphrase (backups leave this server only encrypted); set one under Settings → Console backup")
@@ -326,7 +369,11 @@ func (s *Server) handleBackupSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleBackupSave(w http.ResponseWriter, r *http.Request) {
 	const back = "/settings/backup"
-	b := s.backupSettings(r.Context())
+	b, err := s.loadBackupSettings(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	b.Enabled = r.FormValue("enabled") == "1"
 	b.Hour, _ = strconv.Atoi(r.FormValue("hour"))
 	b.Keep, _ = strconv.Atoi(r.FormValue("keep"))
@@ -371,6 +418,10 @@ func (s *Server) handleBackupSave(w http.ResponseWriter, r *http.Request) {
 	host := strings.TrimSpace(r.FormValue("sftp_host"))
 	if host != b.SFTP.Host {
 		b.SFTP.HostKey = "" // another server: trust its key again
+		if b.SFTP.Password != "" && host != "" && r.FormValue("sftp_password") == "" && r.FormValue("sftp_password_clear") != "1" {
+			s.redirectErr(w, r, back, errSecretAgain)
+			return
+		}
 	}
 	b.SFTP.Host = host
 	b.SFTP.Port, _ = strconv.Atoi(r.FormValue("sftp_port"))
@@ -428,7 +479,11 @@ func (s *Server) handleBackupRun(w http.ResponseWriter, r *http.Request) {
 // trusts the server's host key (the administrator sees its fingerprint).
 func (s *Server) handleBackupTest(w http.ResponseWriter, r *http.Request) {
 	const back = "/settings/backup"
-	b := s.backupSettings(r.Context())
+	b, err := s.loadBackupSettings(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	c, err := s.sftpOf(b)
 	if err != nil {
 		s.redirectErr(w, r, back, err)
@@ -523,7 +578,8 @@ func (s *Server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
 func (b BackupSettings) LastBytes() uint64 { return uint64(max(b.LastSize, 0)) } // #nosec G115 -- non-negative
 
 // backupStamp is the time part (YYYYMMDD-HHMMSS) of a backup's file name,
-// or "" when the name is not one of a backup.
+// or "" when the name is not one of a backup. Since 0.29 a part of the
+// instance ID stands before it.
 func backupStamp(n string) string {
 	for _, p := range []string{backupPrefix, legacyPrefix} {
 		rest, ok := strings.CutPrefix(n, p)
@@ -532,6 +588,9 @@ func backupStamp(n string) string {
 		}
 		for _, ext := range []string{backup.Ext, backup.LegacyExt} {
 			if stamp, ok := strings.CutSuffix(rest, ext); ok {
+				if id, after, ok := strings.Cut(stamp, "-"); ok && strings.Contains(after, "-") && len(id) == 8 {
+					stamp = after
+				}
 				return stamp
 			}
 		}
@@ -545,7 +604,7 @@ func (s *Server) RenameLegacyBackups(ctx context.Context) {
 	if s.DataDir == "" {
 		return
 	}
-	if b := s.backupSettings(ctx); strings.HasPrefix(b.LastFile, legacyPrefix) {
+	if b, err := s.loadBackupSettings(ctx); err == nil && strings.HasPrefix(b.LastFile, legacyPrefix) {
 		if stamp := backupStamp(b.LastFile); stamp != "" {
 			b.LastFile = backupPrefix + stamp + backup.Ext
 			_ = s.store.SetSetting(ctx, settingBackup, b)

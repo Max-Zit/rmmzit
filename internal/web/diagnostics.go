@@ -200,9 +200,23 @@ func (s *Server) diagInfo(ctx context.Context, w io.Writer, now time.Time) error
 	return nil
 }
 
+// How many entries the lists of the diagnostics hold at most.
+const (
+	diagDevicesMax = 2000
+	diagAlertsMax  = 1000
+	diagAuditMax   = 2000
+)
+
+// diagCut says so when a list is not complete.
+func diagCut(c *csv.Writer, n, most int) {
+	if n >= most {
+		_ = c.Write([]string{"(only the first " + strconv.Itoa(most) + " entries)"})
+	}
+}
+
 func (s *Server) diagDevices(ctx context.Context, w io.Writer) error {
 	all := &store.User{Role: store.RoleAdmin}
-	list, err := s.store.Devices(ctx, all, store.DeviceFilter{})
+	list, err := s.store.Devices(ctx, all, store.DeviceFilter{Limit: diagDevicesMax})
 	if err != nil {
 		return err
 	}
@@ -212,6 +226,7 @@ func (s *Server) diagDevices(ctx context.Context, w io.Writer) error {
 		_ = c.Write([]string{strconv.FormatInt(d.ID, 10), csvCell(d.Customer), csvCell(d.Site), csvCell(d.RealHostname), csvCell(d.Name), csvCell(d.OS), csvCell(d.AgentVersion), strconv.FormatBool(s.Connected(d.ID)),
 			fmtTime(d.LastSeenAt), d.EnrolledAt.Format(time.RFC3339)})
 	}
+	diagCut(c, len(list), diagDevicesMax)
 	c.Flush()
 	return c.Error()
 }
@@ -225,7 +240,7 @@ func fmtTime(t *time.Time) string {
 
 func (s *Server) diagAlerts(ctx context.Context, w io.Writer) error {
 	all := &store.User{Role: store.RoleAdmin}
-	list, err := s.store.Alerts(ctx, all, store.AlertFilter{Limit: 1000})
+	list, err := s.store.Alerts(ctx, all, store.AlertFilter{Limit: diagAlertsMax})
 	if err != nil {
 		return err
 	}
@@ -234,13 +249,14 @@ func (s *Server) diagAlerts(ctx context.Context, w io.Writer) error {
 	for _, a := range list {
 		_ = c.Write([]string{strconv.FormatInt(a.ID, 10), csvCell(a.Hostname), csvCell(a.Kind), a.OpenedAt.Format(time.RFC3339), fmtTime(a.ResolvedAt), csvCell(redact(a.Message))})
 	}
+	diagCut(c, len(list), diagAlertsMax)
 	c.Flush()
 	return c.Error()
 }
 
 // diagAudit exports the audit log without script bodies and output.
 func (s *Server) diagAudit(ctx context.Context, w io.Writer) error {
-	list, err := s.store.AuditEntries(ctx, store.AuditFilter{Limit: 2000})
+	list, err := s.store.AuditEntries(ctx, store.AuditFilter{Limit: diagAuditMax})
 	if err != nil {
 		return err
 	}
@@ -253,6 +269,7 @@ func (s *Server) diagAudit(ctx context.Context, w io.Writer) error {
 		}
 		_ = c.Write([]string{strconv.FormatInt(e.ID, 10), e.At.Format(time.RFC3339), csvCell(e.Username), csvCell(e.Action), csvCell(e.Target), csvCell(redact(detail)), csvCell(e.IP)})
 	}
+	diagCut(c, len(list), diagAuditMax)
 	c.Flush()
 	return c.Error()
 }

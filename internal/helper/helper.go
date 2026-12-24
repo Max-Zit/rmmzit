@@ -51,7 +51,10 @@ type Result struct {
 	Version  string    `json:"version,omitempty"`
 	Started  time.Time `json:"started"`
 	Finished time.Time `json:"finished,omitempty"`
-	restart  bool      // restart the console after writing the result
+	// RolledBack: the new version was installed and did not work (false when
+	// already its installation failed).
+	RolledBack bool `json:"rolled_back,omitempty"`
+	restart    bool // restart the console after writing the result
 }
 
 // Files in <data-dir>/helper.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -206,6 +207,23 @@ func (s *Server) RunMonitorChecks(ctx context.Context) {
 	}()
 }
 
+// keepCounts gives events whose log could not be read their last count: an
+// error does not mean that the events are gone, so their alert stays.
+func keepCounts(events []proto.EventCount, before []store.MonitorResult) []proto.EventCount {
+	for i := range events {
+		if events[i].Error == "" {
+			continue
+		}
+		events[i].Count = 0
+		for _, b := range before {
+			if b.Kind == AlertEvent && b.Key == events[i].Key {
+				events[i].Count = b.Count
+			}
+		}
+	}
+	return events
+}
+
 // checkMonitors asks one device and stores the answer.
 func (s *Server) checkMonitors(ctx context.Context, id int64, run proto.MonitorRun) {
 	var res proto.MonitorResults
@@ -214,7 +232,15 @@ func (s *Server) checkMonitors(ctx context.Context, id int64, run proto.MonitorR
 		return
 	}
 	var list []store.MonitorResult
-	for _, e := range res.Events {
+	var before []store.MonitorResult
+	if slices.ContainsFunc(res.Events, func(e proto.EventCount) bool { return e.Error != "" }) {
+		var err error
+		if before, err = s.store.MonitorResults(ctx, id); err != nil {
+			s.log.Warn("monitors: cannot read the last results", "device", id, "err", err)
+			return
+		}
+	}
+	for _, e := range keepCounts(res.Events, before) {
 		list = append(list, store.MonitorResult{Kind: AlertEvent, Key: e.Key, Count: e.Count, Error: clip(e.Error, 300)})
 	}
 	for _, p := range res.Processes {
@@ -242,7 +268,7 @@ func (s *Server) monitorConditions(ctx context.Context, pr *policyResolver) ([]s
 		switch r.Kind {
 		case AlertEvent:
 			for _, e := range m.Events {
-				if e.Name == r.Key && r.Error == "" && r.Count >= e.Count {
+				if e.Name == r.Key && r.Count >= e.Count {
 					conds = append(conds, store.Condition{DeviceID: r.DeviceID, Kind: AlertEvent, Key: e.Name, Severity: e.Severity,
 						Message: fmt.Sprintf("%s: %d events in the %s log within %d minutes%s", e.Name, r.Count, e.Log, e.Minutes, idNote(e))})
 				}

@@ -514,11 +514,11 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		if !u.TOTPEnabled {
 			to = "/login/enroll"
 		}
-		http.Redirect(w, r, to+"?next="+url.QueryEscape(next), http.StatusSeeOther)
+		goOn(w, to+"?next="+url.QueryEscape(next))
 		return
 	}
 	if s.finishLogin(w, r, x, u, "single sign-on") {
-		http.Redirect(w, r, next, http.StatusSeeOther)
+		goOn(w, next)
 	}
 }
 
@@ -654,6 +654,11 @@ func (s *Server) handleSSOSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
+	var stored SSOSettings
+	if err := s.store.GetSetting(r.Context(), settingSSO, &stored); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	old := s.SSO(r.Context())
 	c := SSOSettings{Protocol: r.FormValue("protocol"), Label: strings.TrimSpace(r.FormValue("label")), Issuer: strings.TrimSpace(r.FormValue("issuer")),
 		ClientID: strings.TrimSpace(r.FormValue("client_id")), ClientSecret: old.ClientSecret, MetadataURL: strings.TrimSpace(r.FormValue("metadata_url")),
@@ -662,6 +667,13 @@ func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
 		RequireTOTP: r.FormValue("require_totp") == "1", Groups: mappingFromForm(r.FormValue)}
 	if v := r.FormValue("client_secret"); v != "" {
 		c.ClientSecret = s.store.SealSecret("settings.sso.client", v)
+	}
+	if old.ClientSecret != "" && c.Issuer != old.Issuer && r.FormValue("client_secret") == "" {
+		if c.Protocol == "oidc" {
+			s.redirectErr(w, r, "/settings/sso", errSecretAgain)
+			return
+		}
+		c.ClientSecret = "" // it belongs to the provider it was entered for
 	}
 	if err := c.Validate(); err != nil {
 		s.redirectErr(w, r, "/settings/sso", err)

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -658,7 +659,17 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 		}
 	}
 	note := cleanNote(q.Note)
-	t, err := s.queueTaskWith(r.Context(), d, u.Username, kind, title, titleArgs, args, note, wait)
+	if tok := apiTokenFrom(r.Context()); tok != nil && slices.Contains(adLimited, kind) {
+		// Counting and queuing go together: calls at the same time must not
+		// all be counted before the first one is queued.
+		mu, _ := s.adLimit.LoadOrStore(tok.ID, &sync.Mutex{})
+		mu.(*sync.Mutex).Lock()
+		defer mu.(*sync.Mutex).Unlock()
+		if err := s.adOverLimit(r.Context(), d, u.Username); err != nil {
+			return 0, nil, err
+		}
+	}
+	t, err := s.queueTaskWith(r.Context(), d, u.Username, kind, title, titleArgs, args, note, wait, time.Time{})
 	if err != nil {
 		return 0, nil, err
 	}

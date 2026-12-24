@@ -175,7 +175,16 @@ func (s *Store) CancelQueuedTask(ctx context.Context, id int64, by string) (bool
 // failRunning (server start) also ends tasks that were in flight.
 func (s *Store) ExpireTasks(ctx context.Context, failRunning bool) error {
 	now := s.now()
-	if _, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status IN ('queued', 'pending_approval') AND expires_at <= $1`, now); err != nil {
+	// A forced restart of a policy that never ran must not count as one: its
+	// newest mark goes (the marks of a request are restart1, restart2), and
+	// the mark of its day.
+	if _, err := s.db.Exec(ctx, `WITH e AS (
+		UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status IN ('queued', 'pending_approval') AND expires_at <= $1
+		RETURNING device_id, kind, created_by), r AS (SELECT DISTINCT device_id FROM e WHERE kind='power' AND created_by LIKE 'policy %')
+		DELETE FROM policy_marks m USING (
+			(SELECT DISTINCT ON (r.device_id) p.key FROM r JOIN policy_marks p ON p.key IN ('restart1:' || r.device_id, 'restart2:' || r.device_id)
+			ORDER BY r.device_id, p.marked_at DESC, p.key DESC)
+			UNION ALL SELECT 'restart:' || r.device_id FROM r) x WHERE m.key=x.key`, now); err != nil {
 		return err
 	}
 	// Nobody has to decide about requests of a token that is gone.

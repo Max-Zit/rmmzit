@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -25,6 +26,15 @@ const (
 	argonKeyLen  = 32
 	saltLen      = 16
 )
+
+// hashSlots limits how many passwords are hashed at once: each one takes
+// 64 MiB, so a burst of sign-ins could use up the memory of the server.
+var hashSlots = make(chan struct{}, min(max(runtime.NumCPU(), 2), 8))
+
+func hashSlot() (release func()) {
+	hashSlots <- struct{}{}
+	return func() { <-hashSlots }
+}
 
 // MinPasswordLen is the shortest password the console accepts.
 const MinPasswordLen = 12
@@ -46,6 +56,7 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
+	defer hashSlot()()
 	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
@@ -77,6 +88,7 @@ func VerifyPassword(encoded, pw string) (bool, error) {
 	if err != nil || len(want) == 0 || len(want) > 64 {
 		return false, errors.New("bad argon2 hash")
 	}
+	defer hashSlot()()
 	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) // #nosec G115 -- len(want) <= 64
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }

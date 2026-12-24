@@ -35,15 +35,64 @@ type ReportSettings struct {
 	Language string `json:"language"`
 	// LastRun is the period last sent (2026-W43 or 2026-10).
 	LastRun string `json:"last_run"`
+	// Period is being sent: Done holds the customers whose report is out,
+	// the others are tried again at Next, up to reportTries times.
+	Period string          `json:"period,omitempty"`
+	Done   map[string]bool `json:"done,omitempty"`
+	Tries  int             `json:"tries,omitempty"`
+	Next   time.Time       `json:"next,omitzero"`
+}
+
+const (
+	reportTries = 8
+	reportRetry = 30 * time.Minute
+)
+
+// period is the report period now falls in once its hour has come ("" when
+// no report is due on this day yet).
+func (x ReportSettings) period(now time.Time) string {
+	if now.Hour() < x.Hour {
+		return ""
+	}
+	switch x.Mode {
+	case "weekly":
+		if int(now.Weekday()) == x.Day {
+			y, wk := now.ISOWeek()
+			return fmt.Sprintf("%d-W%02d", y, wk)
+		}
+	case "monthly":
+		if now.Day() == x.Day {
+			return now.Format("2006-01")
+		}
+	}
+	return ""
 }
 
 // Reports loads the report settings.
 func (s *Server) Reports(ctx context.Context) ReportSettings {
+	x, _ := s.loadReports(ctx)
+	return x
+}
+
+func (s *Server) loadReports(ctx context.Context) (ReportSettings, error) {
 	x := ReportSettings{Mode: "off", Day: 1, Hour: 7}
 	if err := s.store.GetSetting(ctx, settingReports, &x); err != nil {
-		return ReportSettings{Mode: "off", Day: 1, Hour: 7}
+		return ReportSettings{Mode: "off", Day: 1, Hour: 7}, err
 	}
-	return x
+	return x, nil
+}
+
+// updateReports changes the stored settings (of the sending) and keeps what
+// an administrator saved meanwhile.
+func (s *Server) updateReports(ctx context.Context, f func(x *ReportSettings)) error {
+	s.reportsMu.Lock()
+	defer s.reportsMu.Unlock()
+	x, err := s.loadReports(ctx)
+	if err != nil {
+		return err
+	}
+	f(&x)
+	return s.store.SetSetting(ctx, settingReports, x)
 }
 
 // Report is the content of one report.
@@ -58,13 +107,18 @@ type Report struct {
 	OS         []store.Counted
 	// Windows updates
 	UpToDate, Missing, Security, Reboot, NoReport int
-	Updates                                       int // missing updates in total
-	Alerts                                        *store.AlertStats
-	Activity                                      map[string]int
-	Outdated                                      int // agents older than the installer
+	// OldScan: no missing updates known, but the last check is older than a
+	// week or failed; these devices do not count as up to date.
+	OldScan  int
+	Updates  int // missing updates in total
+	Alerts   *store.AlertStats
+	Activity map[string]int
+	Outdated int // agents older than the installer
 	// Security and health now: fixable vulnerabilities, disk and RAID
 	// problems, failing network checks.
 	VulnCritical, VulnHigh   int
+	VulnOff                  bool            // the vulnerability scan is switched off or never ran
+	VulnAt                   time.Time       // the last scan, when it is old or had problems (else zero)
 	VulnTop                  []store.Counted // programs with fixable vulnerabilities, by devices
 	DisksChecked, DiskIssues int             // devices with a disk health report, with a problem
 	NetChecks, NetFailing    int
@@ -77,6 +131,7 @@ type reportDevice struct {
 	Security   int
 	Reboot     bool
 	Searched   bool
+	Old        *time.Time // the last check for updates, when it is old or failed
 	OpenAlerts int
 }
 
@@ -144,6 +199,10 @@ func (s *Server) buildReport(ctx context.Context, u *store.User, customerID int6
 					d.Security++
 				}
 			}
+			if now.Sub(r.ScannedAt) > reportFresh || r.ScanError != "" {
+				at := r.ScannedAt
+				d.Old = &at
+			}
 			rep.Updates += d.Missing
 			switch {
 			case d.Security > 0:
@@ -151,6 +210,8 @@ func (s *Server) buildReport(ctx context.Context, u *store.User, customerID int6
 				rep.Missing++
 			case d.Missing > 0:
 				rep.Missing++
+			case d.Old != nil:
+				rep.OldScan++
 			default:
 				rep.UpToDate++
 			}
@@ -177,9 +238,14 @@ func (s *Server) buildReport(ctx context.Context, u *store.User, customerID int6
 	if rep.Activity, err = s.store.ReportActivity(ctx, ids, rep.From); err != nil {
 		return nil, err
 	}
-	s.reportHealth(ctx, rep, ids)
+	if err := s.reportHealth(ctx, rep, ids); err != nil {
+		return nil, err
+	}
 	return rep, nil
 }
+
+// reportFresh is how old a check may be to count as the state now.
+const reportFresh = 7 * 24 * time.Hour
 
 // ---- pages
 
@@ -279,8 +345,7 @@ func parseEmails(v string) ([]string, error) {
 }
 
 func (s *Server) handleReportSettingsSave(w http.ResponseWriter, r *http.Request) {
-	old := s.Reports(r.Context())
-	x := ReportSettings{Mode: r.FormValue("mode"), Recipients: map[string][]string{}, LastRun: old.LastRun, Language: r.FormValue("language")}
+	x := ReportSettings{Mode: r.FormValue("mode"), Recipients: map[string][]string{}, Language: r.FormValue("language")}
 	if !validLang(x.Language) {
 		x.Language = "en"
 	}
@@ -316,7 +381,17 @@ func (s *Server) handleReportSettingsSave(w http.ResponseWriter, r *http.Request
 			x.Recipients[id] = list
 		}
 	}
-	if err := s.store.SetSetting(r.Context(), settingReports, x); err != nil {
+	if err := s.updateReports(r.Context(), func(old *ReportSettings) {
+		x.LastRun, x.Period, x.Done, x.Tries, x.Next = old.LastRun, old.Period, old.Done, old.Tries, old.Next
+		if x.Mode != old.Mode || x.Day != old.Day || x.Hour != old.Hour {
+			// A new schedule starts with its next time, not with an hour of
+			// today that is over.
+			if p := x.period(s.now().Local()); p != "" && s.now().Local().Hour() > x.Hour {
+				x.LastRun = p
+			}
+		}
+		*old = x
+	}); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -370,62 +445,91 @@ func (s *Server) emailReport(ctx context.Context, cid int64, to []string, mode s
 	return sendMailHTML(ctx, e, to, subject, text, html)
 }
 
-// RunReports emails the scheduled reports that are due (monitor loop).
+// RunReports emails the scheduled reports that are due (monitor loop): from
+// their hour on, also when the server was off then. A report that could not
+// be sent is tried again on the same day.
 func (s *Server) RunReports(ctx context.Context) {
-	x := s.Reports(ctx)
+	x, err := s.loadReports(ctx)
 	now := s.now().Local()
-	var period string
-	switch x.Mode {
-	case "weekly":
-		if int(now.Weekday()) != x.Day || now.Hour() != x.Hour {
-			return
-		}
-		y, wk := now.ISOWeek()
-		period = fmt.Sprintf("%d-W%02d", y, wk)
-	case "monthly":
-		if now.Day() != x.Day || now.Hour() != x.Hour {
-			return
-		}
-		period = now.Format("2006-01")
-	default:
+	period := x.period(now)
+	if err != nil || period == "" || x.LastRun == period || (x.Period == period && now.Before(x.Next)) {
 		return
 	}
-	if x.LastRun == period {
-		return
+	tries := 1
+	if x.Period == period {
+		tries = x.Tries + 1
 	}
-	x.LastRun = period
-	if err := s.store.SetSetting(ctx, settingReports, x); err != nil {
+	// Stored before anything is sent: without it a mail could go out twice.
+	if err := s.updateReports(ctx, func(x *ReportSettings) {
+		if x.Period != period {
+			x.Done = map[string]bool{}
+		}
+		x.Period, x.Tries, x.Next = period, tries, now.Add(reportRetry)
+		if tries >= reportTries {
+			x.LastRun = period
+		}
+	}); err != nil {
 		s.log.Warn("reports: cannot save the run", "err", err)
 		return
+	}
+	done := map[string]bool{}
+	if x.Period == period {
+		done = x.Done
 	}
 	cs, err := s.store.Customers(ctx, nil)
 	if err != nil {
 		s.log.Warn("reports: cannot list customers", "err", err)
 		return
 	}
+	failed := 0
 	for _, c := range cs {
-		to := append(append([]string{}, x.Recipients[strconv.FormatInt(c.ID, 10)]...), x.Copy...)
-		if len(to) == 0 {
+		id := strconv.FormatInt(c.ID, 10)
+		to := append(append([]string{}, x.Recipients[id]...), x.Copy...)
+		if len(to) == 0 || done[id] {
 			continue
 		}
 		target := "customer:" + strconv.FormatInt(c.ID, 10)
 		if err := s.emailReport(ctx, c.ID, to, x.Mode); err != nil {
 			s.log.Warn("reports: email failed", "customer", c.Name, "err", err)
 			_ = s.store.Audit(ctx, "system", "", "report.email", target, "scheduled report of "+c.Name+" failed: "+err.Error())
+			failed++
 			continue
 		}
+		if err := s.updateReports(ctx, func(x *ReportSettings) {
+			if x.Done == nil {
+				x.Done = map[string]bool{}
+			}
+			x.Done[id] = true
+		}); err != nil {
+			s.log.Warn("reports: cannot save the run", "err", err)
+		}
 		_ = s.store.Audit(ctx, "system", "", "report.email", target, "scheduled report of "+c.Name+" sent to "+strings.Join(to, ", "))
+	}
+	if failed == 0 {
+		if err := s.updateReports(ctx, func(x *ReportSettings) { x.LastRun, x.Done = period, nil }); err != nil {
+			s.log.Warn("reports: cannot save the run", "err", err)
+		}
 	}
 }
 
 // reportHealth adds the vulnerabilities, disk health and network checks of
 // the report's devices.
-func (s *Server) reportHealth(ctx context.Context, rep *Report, ids []int64) {
+func (s *Server) reportHealth(ctx context.Context, rep *Report, ids []int64) error {
 	in := map[int64]bool{}
 	for _, id := range ids {
 		in[id] = true
 	}
-	if vs, err := s.store.DeviceVulns(ctx, 0); err == nil {
+	var v VulnSettings
+	if err := s.store.GetSetting(ctx, settingVulns, &v); err != nil {
+		return err
+	}
+	rep.VulnOff = !v.Enabled || v.LastScan.IsZero()
+	if !rep.VulnOff && (v.LastError != "" || rep.To.Sub(v.LastScan) > 2*24*time.Hour) {
+		rep.VulnAt = v.LastScan
+	}
+	if vs, err := s.store.DeviceVulns(ctx, 0); err != nil {
+		return err
+	} else if !rep.VulnOff {
 		devs := map[string]map[int64]bool{}
 		for _, v := range vs {
 			if !in[v.DeviceID] || v.Fix == "none" {
@@ -456,7 +560,11 @@ func (s *Server) reportHealth(ctx context.Context, rep *Report, ids []int64) {
 			rep.VulnTop = rep.VulnTop[:10]
 		}
 	}
-	if hs, err := s.store.DiskHealth(ctx, 0); err == nil {
+	hs, err := s.store.DiskHealth(ctx, 0)
+	if err != nil {
+		return err
+	}
+	{
 		for id, h := range hs {
 			if !in[id] {
 				continue
@@ -474,14 +582,17 @@ func (s *Server) reportHealth(ctx context.Context, rep *Report, ids []int64) {
 			}
 		}
 	}
-	if cs, err := s.store.NetChecks(ctx, 0); err == nil {
-		for _, c := range cs {
-			if in[c.DeviceID] {
-				rep.NetChecks++
-				if !c.OK {
-					rep.NetFailing++
-				}
+	cs, err := s.store.NetChecks(ctx, 0)
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		if in[c.DeviceID] {
+			rep.NetChecks++
+			if !c.OK {
+				rep.NetFailing++
 			}
 		}
 	}
+	return nil
 }

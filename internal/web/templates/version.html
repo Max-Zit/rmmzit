@@ -21,6 +21,7 @@
 <section class="panel accent" id="new-version">
   <h2>{{$.T "Version %s is available" .Version}}</h2>
   {{with .Notes}}<pre class="notes">{{.}}</pre>{{end}}
+  {{if $.Data.Failed}}<p class="flash err">{{$.T "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand."}}</p>{{end}}
   {{if $.Data.Pending}}<p class="flash info">{{$.T "The installation is running; the console restarts when it is done."}}</p>
   {{else if $.Data.HelperOK}}<form method="post" action="/settings/version/install" data-confirm="{{$.T "Install RMMZit %s now? The console is away for a minute or two; agents reconnect by themselves." .Version}}"><input type="hidden" name="version" value="{{.Version}}"><button class="primary">{{template "icon" "download"}}{{$.T "Install %s" .Version}}</button></form>
   {{else if $.Data.Container}}<p class="small muted">{{$.T "This console runs in a container. Update it on the Docker host; it backs up its database before the new version changes it:"}}</p><pre>docker compose pull &amp;&amp; docker compose up -d</pre><p class="small muted">{{$.T "Installed as an app of a platform (for example TrueNAS): update it there, in its list of apps."}}</p>

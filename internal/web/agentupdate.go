@@ -210,6 +210,9 @@ func (s *Server) updateDevice(ctx context.Context, d *store.Device, issuer strin
 	if !pkg.Outdated(d.AgentVersion) {
 		return errors.New("the agent already runs this version")
 	}
+	if s.installingUpdates(d.ID) {
+		return errors.New("the device is installing system updates; update the agent when that is done")
+	}
 	var res struct {
 		Started bool `json:"started"`
 	}
@@ -235,7 +238,9 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	mine := s.pkg.gen[d.ID]
 	s.pkg.mu.Unlock()
 	// The update stops the agent and with it an install or script that may
-	// still run on the device: it waits until they are done.
+	// still run on the device: it waits until they are done. The agent
+	// reports installations of system updates shortly after it connected.
+	time.Sleep(settleAfter)
 	if !s.waitIdle(d.ID) {
 		return
 	}
@@ -260,7 +265,6 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	}
 	s.pkg.last[d.ID] = s.now()
 	s.pkg.mu.Unlock()
-	time.Sleep(5 * time.Second) // let the channel settle (welcome, first heartbeat)
 	if _, err := s.queueTask(ctx, d, "system", "agent.update", "Update the agent to %s (automatic)", []string{pkg.Version}, struct{}{}); err != nil {
 		s.log.Warn("automatic agent update failed", "device", d.ID, "err", err)
 	}
@@ -269,12 +273,26 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 // idleEvery is how often waitIdle looks again (a variable for tests).
 var idleEvery = 30 * time.Second
 
-// waitIdle waits, up to an hour, until no call waits for a result of the
-// device (false: the device went offline or the hour is up; the next
+// settleAfter lets a new connection settle (welcome, first heartbeat, the
+// state of the system updates).
+var settleAfter = 5 * time.Second
+
+// installingUpdates reports whether the device says it installs system
+// updates now (agents before 0.29 do not protect them themselves).
+func (s *Server) installingUpdates(id int64) bool {
+	if s.store == nil {
+		return false // tests
+	}
+	rep, _, err := s.store.PatchReport(context.Background(), id)
+	return err == nil && rep != nil && rep.State == proto.PatchInstalling
+}
+
+// waitIdle waits, up to five hours (an installation of system updates may
+// take four), until no call waits for a result of the device (false: the device went offline or the time is up; the next
 // connection tries again).
 func (s *Server) waitIdle(id int64) bool {
 	calls := s.hub.callsOf(id)
-	for end := time.Now().Add(time.Hour); calls.busy(); {
+	for end := time.Now().Add(5 * time.Hour); calls.busy() || s.installingUpdates(id); {
 		if !s.Connected(id) || time.Now().After(end) {
 			return false
 		}
