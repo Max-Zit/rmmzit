@@ -194,16 +194,12 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			d.Alerts[a.DeviceID]++
 		}
 	}
-	if vs, err := s.store.DeviceVulns(ctx, 0); err == nil {
-		minRank := severityRank["high"]
-		if d.F.Vuln == "critical" {
-			minRank = severityRank["critical"]
-		}
-		for _, v := range vs {
-			if v.Fix != "none" && severityRank[v.Severity] >= minRank {
-				d.Vulns[v.DeviceID]++
-			}
-		}
+	severe := []string{"critical", "high"}
+	if d.F.Vuln == "critical" {
+		severe = severe[:1]
+	}
+	if n, err := s.store.FixableVulnCounts(ctx, severe); err == nil {
+		d.Vulns = n
 	}
 	// The update state, only when the list is filtered by it.
 	var upd map[int64]patchFacts

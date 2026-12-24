@@ -2144,5 +2144,6 @@
   "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Ova verzija je već bila instalirana i vraćena na staru. Neće se ponovo instalirati automatski; možete je probati ručno.",
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Ranjivosti nisu proverene: skeniranje ranjivosti je isključeno.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Ažurirano programa: %s, neuspešno: %s; prozor održavanja se završio, ostalo čeka sledeći",
-  "the device is installing system updates; update the agent when that is done": "uređaj instalira sistemska ažuriranja; ažurirajte agenta kada to završi"
+  "the device is installing system updates; update the agent when that is done": "uređaj instalira sistemska ažuriranja; ažurirajte agenta kada to završi",
+  "The %d with the highest score of %d are shown.": "Prikazano je %d sa najvišom ocenom, od ukupno %d."
 }

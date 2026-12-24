@@ -866,7 +866,7 @@ func init() { alertTitles[AlertVuln] = "Critical vulnerability" }
 // on devices whose alert rules ask for it. ok is false when
 // the vulnerabilities cannot be read (their alerts then stay as they are).
 func (s *Server) vulnConditions(ctx context.Context, rules map[int64]MonitoringSettings) ([]store.Condition, bool) {
-	list, err := s.store.DeviceVulns(ctx, 0)
+	list, err := s.store.SevereVulns(ctx, []string{"critical"}, false)
 	if err != nil {
 		s.log.Warn("alerts: cannot read the vulnerabilities", "err", err)
 		return nil, false

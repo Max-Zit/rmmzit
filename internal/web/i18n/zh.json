@@ -2144,5 +2144,6 @@
   "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "此版本曾安装过并已回滚。它不会再自动安装；您可以手动尝试。",
   "Vulnerabilities were not checked: the vulnerability scan is off.": "未检查漏洞：漏洞扫描已关闭。",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "已更新程序：%s，失败：%s；维护时段已结束，其余等待下一次",
-  "the device is installing system updates; update the agent when that is done": "设备正在安装系统更新；完成后再更新代理"
+  "the device is installing system updates; update the agent when that is done": "设备正在安装系统更新；完成后再更新代理",
+  "The %d with the highest score of %d are shown.": "显示评分最高的 %d 个，共 %d 个。"
 }

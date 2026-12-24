@@ -527,7 +527,7 @@ func (s *Server) reportHealth(ctx context.Context, rep *Report, ids []int64) err
 	if !rep.VulnOff && (v.LastError != "" || rep.To.Sub(v.LastScan) > 2*24*time.Hour) {
 		rep.VulnAt = v.LastScan
 	}
-	if vs, err := s.store.DeviceVulns(ctx, 0); err != nil {
+	if vs, err := s.store.SevereVulns(ctx, []string{"critical", "high"}, true); err != nil {
 		return err
 	} else if !rep.VulnOff {
 		devs := map[string]map[int64]bool{}

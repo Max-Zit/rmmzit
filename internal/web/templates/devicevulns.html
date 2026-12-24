@@ -6,6 +6,7 @@
 {{template "devtabs" (devtabs . $d "vulns")}}
 <section class="panel">
   {{if .Data.List}}
+  {{if gt .Data.Total (len .Data.List)}}<p class="small muted">{{.T "The %d with the highest score of %d are shown." (len .Data.List) .Data.Total}}</p>{{end}}
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Vulnerability"}}</th><th>{{.T "Program"}}</th><th>{{.T "Severity"}}</th><th class="hide-sm">{{.T "Description"}}</th></tr></thead>
     <tbody>{{range .Data.List}}<tr>

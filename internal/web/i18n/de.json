@@ -2144,5 +2144,6 @@
   "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Diese Version war schon installiert und wurde zurückgesetzt. Sie wird nicht erneut automatisch installiert; Sie können es von Hand versuchen.",
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Schwachstellen wurden nicht geprüft: Die Schwachstellenprüfung ist ausgeschaltet.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programme aktualisiert: %s, fehlgeschlagen: %s; das Wartungsfenster ist zu Ende, der Rest wartet auf das nächste",
-  "the device is installing system updates; update the agent when that is done": "das Gerät installiert gerade Systemupdates; aktualisieren Sie den Agenten danach"
+  "the device is installing system updates; update the agent when that is done": "das Gerät installiert gerade Systemupdates; aktualisieren Sie den Agenten danach",
+  "The %d with the highest score of %d are shown.": "Angezeigt werden die %d mit der höchsten Bewertung von %d."
 }

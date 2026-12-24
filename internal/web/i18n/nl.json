@@ -2144,5 +2144,6 @@
   "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Deze versie is eerder geïnstalleerd en teruggedraaid. Ze wordt niet opnieuw automatisch geïnstalleerd; u kunt het met de hand proberen.",
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Kwetsbaarheden zijn niet gecontroleerd: de kwetsbaarhedenscan staat uit.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programma's bijgewerkt: %s, mislukt: %s; het onderhoudsvenster is voorbij, de rest wacht op het volgende",
-  "the device is installing system updates; update the agent when that is done": "het apparaat installeert systeemupdates; werk de agent daarna bij"
+  "the device is installing system updates; update the agent when that is done": "het apparaat installeert systeemupdates; werk de agent daarna bij",
+  "The %d with the highest score of %d are shown.": "De %d met de hoogste score van %d worden getoond."
 }

@@ -187,8 +187,12 @@ func (s *Server) handleVulnScan(w http.ResponseWriter, r *http.Request) {
 type deviceVulnsData struct {
 	D       *store.Device
 	List    []store.DeviceVuln
+	Total   int // findings in all, when List holds only the worst ones
 	Enabled bool
 }
+
+// deviceVulnsMax is how many findings the page of a device shows.
+const deviceVulnsMax = 1000
 
 func (s *Server) handleDeviceVulns(w http.ResponseWriter, r *http.Request) {
 	d := s.deviceFor(w, r)
@@ -200,6 +204,8 @@ func (s *Server) handleDeviceVulns(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	total := len(list)
+	list = list[:min(total, deviceVulnsMax)] // the highest scores come first
 	s.render(w, r, http.StatusOK, "devicevulns", &Page{Title: d.Hostname, Nav: "devices",
-		Data: &deviceVulnsData{D: d, List: list, Enabled: s.vulnSettings(r.Context()).Enabled}})
+		Data: &deviceVulnsData{D: d, List: list, Total: total, Enabled: s.vulnSettings(r.Context()).Enabled}})
 }

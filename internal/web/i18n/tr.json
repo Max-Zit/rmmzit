@@ -2144,5 +2144,6 @@
   "This version was installed before and rolled back. It is not installed automatically again; you can try it by hand.": "Bu sürüm daha önce kuruldu ve geri alındı. Bir daha otomatik kurulmaz; elle deneyebilirsiniz.",
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Güvenlik açıkları denetlenmedi: güvenlik açığı taraması kapalı.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Güncellenen programlar: %s, başarısız: %s; bakım penceresi bitti, kalanlar sonrakini bekliyor",
-  "the device is installing system updates; update the agent when that is done": "cihaz sistem güncellemelerini kuruyor; bittiğinde aracıyı güncelleyin"
+  "the device is installing system updates; update the agent when that is done": "cihaz sistem güncellemelerini kuruyor; bittiğinde aracıyı güncelleyin",
+  "The %d with the highest score of %d are shown.": "En yüksek puanlı %d tanesi gösteriliyor (toplam %d)."
 }

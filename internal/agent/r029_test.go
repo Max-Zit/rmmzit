@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -118,9 +117,9 @@ func TestRestoreSetAside(t *testing.T) {
 
 // A script that leaves a program behind has ended with its exit code.
 func TestScriptLeavesChild(t *testing.T) {
-	if os.Getenv("CI") == "" && testing.Short() {
-		t.Skip("takes 10 seconds")
-	}
+	old := helperDir
+	helperDir = t.TempDir() // the script runs in another folder
+	defer func() { helperDir = old }()
 	shell, body := childScript()
 	out, err := handlers[proto.KindScriptRun](context.Background(), mustJSON(t, proto.ScriptRun{Shell: shell, Script: body, Timeout: 60}))
 	if err != nil {
