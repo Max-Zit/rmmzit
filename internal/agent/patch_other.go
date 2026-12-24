@@ -14,4 +14,6 @@ func patchScan(context.Context) (*PatchScanResult, error) { return nil, errNoPat
 
 func patchInstall(context.Context, []string) (*PatchInstallResult, error) { return nil, errNoPatches }
 
+const installOutlivesAgent = false
+
 func scheduleRestart(time.Duration, string) error { return errNoPatches }

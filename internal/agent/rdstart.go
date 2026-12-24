@@ -77,6 +77,7 @@ func RunHelper(ctx context.Context, dir, session, technician, token string, o He
 		return err
 	}
 	defer ws.CloseNow()
+	var later *rd.Later
 	if o.Consent {
 		say := func(t, text string) {
 			b, _ := json.Marshal(map[string]string{"t": t, "text": text})
@@ -88,7 +89,28 @@ func RunHelper(ctx context.Context, dir, session, technician, token string, o He
 		answer := rd.AskConsent(ctx, technician, o.ViewOnly, ConsentTimeout)
 		log.Info("remote desktop consent", "session", session, "answer", answer)
 		switch answer {
-		case rd.ConsentYes, rd.ConsentNobody:
+		case rd.ConsentYes:
+		case rd.ConsentNobody:
+			// The sign-in or lock screen needs nobody's consent, the desktop
+			// behind it does.
+			later = &rd.Later{
+				Ask: func(ctx context.Context) rd.Consent {
+					a := rd.AskConsent(ctx, technician, o.ViewOnly, ConsentTimeout)
+					log.Info("remote desktop consent after the lock screen", "session", session, "answer", a)
+					return a
+				},
+				Wait: func() { say("wait", msgConsentWait) },
+				Refused: func(a rd.Consent) {
+					switch a {
+					case rd.ConsentNo:
+						say("error", msgConsentRefused)
+					case rd.ConsentTimeout:
+						say("error", msgConsentTimeout)
+					default:
+						say("error", msgConsentNoAsk)
+					}
+				},
+			}
 		case rd.ConsentNo:
 			say("error", msgConsentRefused)
 			return ws.Close(websocket.StatusNormalClosure, "refused")
@@ -104,7 +126,7 @@ func RunHelper(ctx context.Context, dir, session, technician, token string, o He
 	kctx, kcancel := context.WithCancel(ctx)
 	defer kcancel()
 	go keepAlive(kctx, ws, streamPingEvery, streamPingWait)
-	err = rd.Serve(ctx, ws, technician, o.Notice, o.Clipboard, o.ViewOnly, log)
+	err = rd.Serve(ctx, ws, technician, o.Notice, o.Clipboard, o.ViewOnly, later, log)
 	log.Info("remote desktop session ended", "session", session, "err", err)
 	return err
 }

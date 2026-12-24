@@ -289,6 +289,9 @@ func runShellScript(ctx context.Context, raw json.RawMessage) (any, error) {
 		res.TimedOut, res.ExitCode = true, -1
 	case errors.As(err, &ee):
 		res.ExitCode = ee.ExitCode()
+	case errors.Is(err, exec.ErrWaitDelay):
+		// The script ended well; something it started in the background
+		// still holds its output.
 	case err != nil:
 		return nil, err
 	}

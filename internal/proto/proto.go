@@ -137,6 +137,13 @@ func KeepsResult(kind string, args json.RawMessage) bool {
 			return a.Action == ChocoInstall || a.Action == ChocoUpgrade
 		}
 		return a.Action == WingetInstall || a.Action == WingetUpgrade || a.Action == WingetUninstall
+	case KindAD:
+		// A change that was cut off could leave half an account, or a new
+		// password nobody knows.
+		var a struct {
+			Action string `json:"action"`
+		}
+		return json.Unmarshal(args, &a) == nil && a.Action != ADFind && a.Action != ADGet && a.Action != ADOUs
 	}
 	return false
 }

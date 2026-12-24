@@ -18,6 +18,10 @@ import (
 	"github.com/max-zit/rmmzit/internal/proto"
 )
 
+// installOutlivesAgent: the installation ends with the agent (Windows Update
+// itself goes on with what it has started).
+const installOutlivesAgent = false
+
 // The Windows Update Agent API (COM) from PowerShell, which every Windows has.
 
 // patchCommonOut writes one JSON result as UTF-8 (shared with BitLocker).

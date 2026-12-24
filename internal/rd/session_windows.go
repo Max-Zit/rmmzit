@@ -4,14 +4,17 @@ package rd
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"runtime"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/coder/websocket"
+	"golang.org/x/sys/windows"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -25,8 +28,9 @@ const (
 
 // Serve streams the screen over ws and replays the input it receives,
 // until the connection ends. Unless the console setting switched it off, it
-// shows the notice while connected.
-func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, clipboard, viewOnly bool, log *slog.Logger) error {
+// shows the notice while connected. later is set when the session began at the
+// sign-in or lock screen and the user must be asked once their desktop is up.
+func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, clipboard, viewOnly bool, later *Later, log *slog.Logger) error {
 	setDPIAware()
 	if viewOnly {
 		clipboard = false // nothing goes to or from the remote clipboard
@@ -49,6 +53,10 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 	// the browser sets the remote clipboard before the technician pastes.
 	// Copied files are offered to the browser for download, and files the
 	// technician pastes are put on the clipboard as copied files.
+	// open: nobody has to be asked any more. Until then the clipboard, which
+	// belongs to the user behind the lock screen, stays closed too.
+	var open atomic.Bool
+	open.Store(later == nil)
 	reply := func(r proto.RDReply) {
 		b, _ := json.Marshal(r)
 		wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
@@ -58,7 +66,7 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 	var clip *Clipboard
 	if clipboard {
 		copied := func(paths []string) {
-			if InStage(paths) {
+			if !open.Load() || InStage(paths) {
 				return // the files the technician just pasted
 			}
 			reply(proto.RDReply{T: "copied", Items: FileItems(paths)})
@@ -73,6 +81,9 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 			inProcess = nil
 		}
 		clip, err = StartClipboard(ctx, func(text string) {
+			if !open.Load() {
+				return
+			}
 			wctx, wcancel := context.WithTimeout(ctx, 30*time.Second)
 			defer wcancel()
 			_ = ws.Write(wctx, websocket.MessageBinary, append([]byte{proto.RDClip}, text...))
@@ -103,6 +114,12 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 			}
 			if viewOnly && !proto.ViewOnlyInput(in.T) {
 				continue // view only: the server filters these too
+			}
+			if !open.Load() && (in.T == "clip" || in.T == "stage" || in.T == "files") {
+				if in.T != "clip" {
+					reply(proto.RDReply{T: "error", For: in.T, Text: "the user of this computer has not allowed the session yet"})
+				}
+				continue
 			}
 			switch in.T {
 			case "ack":
@@ -156,7 +173,7 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 	}()
 
 	done := make(chan error, 1)
-	go func() { done <- desktopLoop(ctx, ws, inputs, &credits, &quality, log) }()
+	go func() { done <- desktopLoop(ctx, ws, inputs, &credits, &quality, later, &open, log) }()
 	select {
 	case err := <-readErr:
 		cancel()
@@ -170,9 +187,50 @@ func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, c
 	}
 }
 
+var errNotAllowed = errors.New("the user did not allow the session")
+
+// sessionUser reports whether someone is signed in to the session of this
+// helper, and whether their screen is locked. When it cannot tell, it says
+// signed in and not locked: then the user is asked.
+func sessionUser() (signedIn, locked bool) {
+	var sid uint32
+	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &sid); err != nil {
+		return true, false
+	}
+	var tok windows.Token
+	if err := windows.WTSQueryUserToken(sid, &tok); err == nil {
+		_ = tok.Close()
+	} else if errors.Is(err, windows.ERROR_NO_TOKEN) {
+		return false, false
+	}
+	const infoEx = 25 // WTSSessionInfoEx
+	var buf *byte
+	var n uint32
+	r, _, _ := pWTSQuerySession.Call(0, uintptr(sid), infoEx, uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n))) // #nosec G103 -- Win32 out-parameters
+	if r == 0 || buf == nil {
+		return true, false
+	}
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(buf))) // #nosec G103 -- memory returned by the call
+	if n < 20 {
+		return true, false
+	}
+	// WTSINFOEXW: Level, then (8-byte aligned) SessionId, SessionState,
+	// SessionFlags: 0 locked, 1 not locked, -1 unknown.
+	b := unsafe.Slice(buf, 20) // #nosec G103 -- n bytes returned
+	return true, binary.LittleEndian.Uint32(b) == 1 && binary.LittleEndian.Uint32(b[16:]) == 0
+}
+
+var pWTSQuerySession = windows.NewLazySystemDLL("wtsapi32.dll").NewProc("WTSQuerySessionInformationW")
+
+// userAway: nobody is signed in, or the screen is locked.
+func userAway() bool {
+	in, locked := sessionUser()
+	return !in || locked
+}
+
 // desktopLoop runs on one locked thread: capture and input injection must
 // happen on the thread attached to the input desktop.
-func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RDInput, credits, quality *atomic.Int32, log *slog.Logger) error {
+func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RDInput, credits, quality *atomic.Int32, later *Later, open *atomic.Bool, log *slog.Logger) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer keepAwake()() // on this locked thread, for the whole session
@@ -199,11 +257,105 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 	failures := 0
 	method := ""
 	var lastDXErr error
+	var watch signInWatch
+	var polled time.Time
+	locked, lost := false, 0
+	var answer chan Consent // the user is being asked
+	withdraw := func() {}
+	defer func() { withdraw() }()
+	if later != nil {
+		watch.had, locked = sessionUser()
+	}
+	// closed reports whether the desktop on the screen is one whose user has
+	// not allowed the session: nothing is shown and no input goes there.
+	closed := func() (bool, error) {
+		if open.Load() {
+			return false, nil
+		}
+		if time.Since(polled) > 300*time.Millisecond {
+			polled = time.Now()
+			var in bool
+			in, locked = sessionUser()
+			watch.see(in, polled)
+		}
+		if answer != nil && (locked || !watch.had) {
+			withdraw() // nobody can answer now; asked again when they are back
+			answer = nil
+		}
+		if answer != nil {
+			select {
+			case a := <-answer:
+				withdraw()
+				answer = nil
+				switch a {
+				case ConsentYes:
+					open.Store(true)
+					sendInfo = true
+					return false, nil
+				case ConsentNobody: // locked again before they answered
+				default:
+					later.Refused(a)
+					return true, errNotAllowed
+				}
+			default:
+				return true, nil
+			}
+		}
+		if changed, err := c.follow(); err != nil { // the desktop is changing
+			if lost++; lost > 4500 { // 3 minutes
+				return true, errors.New("the screen of this computer cannot be read: " + err.Error())
+			}
+			return true, nil
+		} else if changed {
+			sendInfo = true
+			var in bool
+			in, locked = sessionUser()
+			watch.see(in, time.Now())
+		}
+		lost = 0
+		if c.Desktop() != "Default" {
+			// The sign-in or lock screen is free to see. A prompt (UAC) or the
+			// Ctrl+Alt+Del screen of a user who is there is not.
+			return watch.had && !locked, nil
+		}
+		if locked {
+			return true, nil // between the desktop and the lock screen
+		}
+		if watch.own {
+			log.Info("the technician signed in; nobody is asked")
+			open.Store(true)
+			sendInfo = true
+			return false, nil
+		}
+		inj.ReleaseAll()
+		later.Wait()
+		ch := make(chan Consent, 1)
+		answer = ch
+		actx, cancel := context.WithCancel(ctx)
+		withdraw = cancel
+		go func() { ch <- later.Ask(actx) }()
+		return true, nil
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case in := <-inputs:
+			if stop, err := closed(); err != nil {
+				return err
+			} else if stop {
+				continue
+			}
+			if !open.Load() {
+				switch {
+				case in.T == "k" && in.Down:
+					watch.key(in.Code, time.Now())
+				case in.T == "text":
+					watch.key("", time.Now())
+				case in.T == "m" && in.Buttons&1 != 0:
+					watch.click(time.Now())
+				}
+			}
 			switch in.T {
 			case "m":
 				vx, vy, vw, vh := c.ToVirtual(in.X, in.Y)
@@ -226,10 +378,19 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 				enc.Reset()
 			}
 		case <-tick.C:
-			if credits.Load() <= 0 {
+			if stop, err := closed(); err != nil {
+				return err
+			} else if stop || credits.Load() <= 0 {
 				continue
 			}
 			f, changed, err := c.Capture()
+			if err == nil && !open.Load() {
+				// The user's desktop may have come up during the capture.
+				if moved, ferr := c.follow(); ferr != nil || moved || c.Desktop() == "Default" {
+					sendInfo = true
+					continue
+				}
+			}
 			if err != nil {
 				failures++
 				if failures == 1 || failures%100 == 0 {

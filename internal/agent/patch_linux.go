@@ -8,10 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -50,15 +52,131 @@ func patchScan(ctx context.Context) (*PatchScanResult, error) {
 	return nil, errors.New("no supported package manager (apt or dnf)")
 }
 
+// installOutlivesAgent: on Linux an installation runs in a scope of its own
+// and goes on when the agent stops.
+const installOutlivesAgent = true
+
+// runPkg runs a package manager that changes the system. A restart or an
+// update of the agent must not leave the package database half done, so it
+// runs outside the agent's service (systemd would stop it with the agent)
+// and writes to a file (a pipe would break). When it is stopped it first
+// gets the chance to end by itself.
+func runPkg(ctx context.Context, name string, args ...string) (string, int, error) {
+	f, err := os.CreateTemp("", "rmmzit-pkg-*")
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	_ = os.Remove(f.Name()) // only the open file is needed
+	argv := append([]string{name}, args...)
+	if ownScope(ctx) {
+		argv = append([]string{"systemd-run", "--scope", "--quiet", "--"}, argv...)
+	}
+	cmd := killTree(pkgEnv(exec.CommandContext(ctx, argv[0], argv[1:]...))) // #nosec G204 -- package manager with validated names
+	cmd.Stdout, cmd.Stderr = f, f
+	wait := pkgStopWait
+	if name == "dnf" {
+		wait = dnfStopWait
+	}
+	ended := make(chan struct{})
+	cmd.Cancel = func() error {
+		pid := cmd.Process.Pid
+		go func() {
+			select {
+			case <-ended:
+			case <-time.After(wait):
+				_ = syscall.Kill(-pid, syscall.SIGKILL)
+			}
+		}()
+		return syscall.Kill(-pid, syscall.SIGTERM)
+	}
+	cmd.WaitDelay = wait + 10*time.Second
+	err = cmd.Run()
+	close(ended)
+	out := fileTail(f, 256<<10)
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return out, ee.ExitCode(), nil
+	}
+	if ctx.Err() != nil {
+		return out, -1, errors.New("the package manager did not finish in time")
+	}
+	return out, 0, err
+}
+
+// pkgStopWait is how long a stopped package manager may take to end. rpm
+// finishes its transaction first, and nothing repairs one that was cut off.
+const (
+	pkgStopWait = 20 * time.Second
+	dnfStopWait = 15 * time.Minute
+)
+
+// ownScope reports whether systemd can run a program outside the agent's
+// service (not in most containers).
+func ownScope(ctx context.Context) bool {
+	if _, err := os.Stat("/run/systemd/system"); err != nil || !have("systemd-run") {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	return exec.CommandContext(pctx, "systemd-run", "--scope", "--quiet", "--", "true").Run() == nil
+}
+
+// fileTail reads the last n bytes of f.
+func fileTail(f *os.File, n int64) string {
+	st, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	b, _ := io.ReadAll(io.NewSectionReader(f, max(0, st.Size()-n), n))
+	return string(b)
+}
+
+// finishDpkg completes a package installation that was interrupted before
+// (also by someone else): until then apt refuses everything. When apt is
+// stopped, the dpkg it started goes on in a session of its own for a while
+// and holds the lock: then this waits for it.
+func finishDpkg(ctx context.Context) error {
+	for {
+		out, code, err := runPkg(ctx, "dpkg", "--force-confdef", "--force-confold", "--configure", "-a")
+		switch {
+		case err != nil:
+			return err
+		case code == 0:
+			return nil
+		case !strings.Contains(out, "lock"):
+			return errors.New(lastLines(out, 3))
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("the package database stays locked")
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// dpkgUnfinished: packages are unpacked but not configured.
+func dpkgUnfinished(ctx context.Context) bool {
+	out, _, err := runOut(ctx, "dpkg", "--audit")
+	return err == nil && strings.TrimSpace(out) != ""
+}
+
 func aptScan(ctx context.Context) (*PatchScanResult, error) {
-	if out, code, err := runOut(ctx, "apt-get", "update", "-q"); err != nil || code != 0 {
+	// Error-Mode: without it apt ends well even when no source answers
+	// (apt before 2.4 does not know it; aptProblem reads the messages).
+	out, code, err := runOut(ctx, "apt-get", "update", "-q", "-o", "APT::Update::Error-Mode=any")
+	if err != nil {
 		return nil, fmt.Errorf("apt-get update failed: %s", lastLines(out, 3))
 	}
-	out, _, err := runOut(ctx, "apt", "list", "--upgradable")
+	problem, usable := aptProblem(out, code)
+	if !usable {
+		return nil, fmt.Errorf("apt-get update failed: %s", problem)
+	}
+	out, _, err = runOut(ctx, "apt", "list", "--upgradable")
 	if err != nil {
 		return nil, err
 	}
-	r := &PatchScanResult{RebootRequired: rebootRequired(), History: aptHistory()}
+	r := &PatchScanResult{RebootRequired: rebootRequired(), History: aptHistory(), Problem: problem}
 	for _, l := range strings.Split(out, "\n") {
 		// name/suite1,suite2 newversion arch [upgradable from: oldversion]
 		f := strings.Fields(l)
@@ -133,7 +251,10 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 		}
 	}
 	reboot, _ := dnfNeedsReboot(ctx)
-	r := &PatchScanResult{RebootRequired: reboot}
+	r := &PatchScanResult{RebootRequired: reboot, Problem: dnfProblem(out)}
+	if r.Problem != "" && len(parseDnfCheckUpdate(out)) == 0 {
+		return nil, fmt.Errorf("dnf check-update: %s", r.Problem) // perhaps no source answered: the known list stays
+	}
 	at := map[string]int{} // the package name is the ID: one entry for all arches
 	for _, p := range parseDnfCheckUpdate(out) {
 		name := p.Name
@@ -188,10 +309,22 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	switch {
 	case have("apt-get"):
 		args := append([]string{"install", "--only-upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "--"}, ids...)
-		out, code, err = runOut(ctx, "apt-get", args...)
+		if dpkgUnfinished(ctx) {
+			fctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			_ = finishDpkg(fctx) // apt says what is wrong when this did not help
+			cancel()
+		}
+		out, code, err = runPkg(ctx, "apt-get", args...)
+		if ctx.Err() != nil { // stopped half-way: leave a working package database
+			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+			if ferr := finishDpkg(fctx); ferr != nil {
+				out += "\nthe package database could not be put in order (dpkg --configure -a): " + ferr.Error()
+			}
+			cancel()
+		}
 	case have("dnf"):
 		dnf = true
-		out, code, err = runOut(ctx, "dnf", append([]string{"-y", "upgrade", "--"}, ids...)...)
+		out, code, err = runPkg(ctx, "dnf", append([]string{"-y", "upgrade", "--"}, ids...)...)
 	default:
 		return nil, errors.New("no supported package manager (apt or dnf)")
 	}
@@ -223,14 +356,6 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 		return res, fmt.Errorf("the package manager ended with code %d: %s", code, lastLines(out, 4))
 	}
 	return res, nil
-}
-
-func lastLines(s string, n int) string {
-	l := strings.Split(strings.TrimSpace(s), "\n")
-	if len(l) > n {
-		l = l[len(l)-n:]
-	}
-	return strings.Join(l, " / ")
 }
 
 // scheduleRestart restarts Linux after d with a wall message.

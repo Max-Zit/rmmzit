@@ -122,7 +122,8 @@ func run(args []string) error {
 		var restore func()
 		if *force {
 			// A new enrollment gets a new key; the old one is kept until the
-			// new enrollment succeeds, so a wrong code does not break the agent.
+			// new enrollment succeeds, so a wrong code does not break the agent
+			// (also when the service finishes it later, see runAgent).
 			restore, err = agent.SetAside(*dir)
 			if err != nil {
 				return err
@@ -130,11 +131,11 @@ func run(args []string) error {
 		}
 		c, err := agent.EnrollWith(ctx, *dir, d)
 		if restore != nil {
-			if err != nil && !(*pendingOK && !errors.As(err, new(*agent.RefusedError))) {
-				restore()
-			} else {
-				restore = nil
+			switch {
+			case err == nil:
 				agent.DropSetAside(*dir)
+			case !*pendingOK || errors.As(err, new(*agent.RefusedError)):
+				restore()
 			}
 		}
 		var refused *agent.RefusedError
@@ -150,6 +151,9 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Printf("Enrolled: customer %q, site %q, device #%d.\n", c.Customer, c.Site, c.DeviceID)
+		if *force {
+			fmt.Println("Restart the agent service if it is running; until then it stays with the old enrollment.")
+		}
 		return nil
 	case "forget":
 		if err := agent.Forget(*dir); err != nil {
@@ -252,10 +256,18 @@ func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 			c, err := agent.EnrollWith(ctx, dir, d)
 			if err == nil {
 				log.Info("pending enrollment finished", "customer", c.Customer, "site", c.Site)
+				agent.DropSetAside(dir)
 				cfg = c
 				break
 			}
+			if errors.As(err, new(*agent.RefusedError)) && agent.RestoreSetAside(dir) {
+				log.Warn("the new enrollment was refused; the old one is used again", "server", d.Server, "err", err)
+				continue
+			}
 			log.Warn("pending enrollment failed; trying again later", "server", d.Server, "err", err)
+		} else if wait > 15*time.Second && agent.RestoreSetAside(dir) { // not at once: an "enroll --force" may be running
+			log.Warn("a new enrollment was not finished; the old one is used again")
+			continue
 		} else {
 			log.Warn("not enrolled yet; waiting", "dir", dir)
 		}

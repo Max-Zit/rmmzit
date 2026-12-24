@@ -33,7 +33,12 @@ foreach ($h in $base, "CN=AdminSDHolder,CN=System,$base", "OU=Domain Controllers
     $r = [int]$a.ActiveDirectoryRights; $t = $a.ObjectType.ToString()
     $full = ($r -band 983551) -eq 983551 -or ($r -band 786432)
     $repl = ($r -band 256) -and ($t -eq '1131f6ad-9c07-11d1-f79f-00c04fc2dcd2' -or $t -eq [Guid]::Empty.ToString())
-    if ($full -or $repl) { $extra[$a.IdentityReference.Value] = $true }
+    # Changing group members, resetting passwords or writing every property
+    # leads to the domain administrators too.
+    $all = [Guid]::Empty.ToString()
+    $write = ($r -band 32) -and ($t -eq $all -or $t -eq 'bf9679c0-0de6-11d0-a285-00aa003049e2')
+    $reset = ($r -band 256) -and ($t -eq '00299570-246d-11d0-a768-00aa006e0529')
+    if ($full -or $repl -or $write -or $reset) { $extra[$a.IdentityReference.Value] = $true }
   }
 }
 $names = 'DnsAdmins', 'Organization Management', 'Exchange Trusted Subsystem', 'Exchange Windows Permissions', 'Hygiene Management', 'ADSyncAdmins'
@@ -135,14 +140,14 @@ if ($p.action -eq 'create') {
   if ($p.given_name) { $u.Properties['givenName'].Value = $p.given_name }
   if ($p.surname) { $u.Properties['sn'].Value = $p.surname }
   if ($p.mail) { $u.Properties['mail'].Value = $p.mail }
-  try { $u.CommitChanges() } catch { if ("$_" -match 'exists') { Stop-With 'samename' $name }; Stop-With "$($_.Exception.InnerException.Message)" '' }
+  try { $u.CommitChanges() } catch { if ("$_" -match 'exists') { Stop-With 'samename' $name }; Stop-With "$($_.Exception.GetBaseException().Message)" '' }
   try {
     [void]$u.Invoke('SetPassword', @($pw))
     $u.Properties['userAccountControl'].Value = 512
     $u.Properties['pwdLastSet'].Value = 0
     $u.CommitChanges()
   } catch {
-    $m = $_.Exception.InnerException.Message
+    $m = $_.Exception.GetBaseException().Message
     try { $ou.psbase.Children.Remove($u) } catch { }
     Stop-With $m ''
   }
@@ -171,9 +176,11 @@ switch ($p.action) {
     if ([int](Get-Value $r 'msds-user-account-control-computed') -band 16) { $u.Properties['lockoutTime'].Value = 0; $u.CommitChanges() } else { $out.already = $true }
   }
   'reset_password' {
-    try { [void]$u.Invoke('SetPassword', @($pw)) } catch { Stop-With $_.Exception.InnerException.Message '' }
-    $u.Properties['pwdLastSet'].Value = 0
-    $u.CommitChanges()
+    try { [void]$u.Invoke('SetPassword', @($pw)) } catch { Stop-With $_.Exception.GetBaseException().Message '' }
+    # The password is changed now: it must reach the console whatever comes.
+    for ($i = 0; $i -lt 3; $i++) {
+      try { $u.Properties['pwdLastSet'].Value = 0; $u.CommitChanges(); break } catch { Start-Sleep 1; try { $u.RefreshCache() } catch { } }
+    }
   }
   'move_ou' {
     $ou = Get-OU $p.ou

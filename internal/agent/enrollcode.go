@@ -99,7 +99,7 @@ func Forget(dir string) error {
 	if err := releaseOnForget(dir); err != nil {
 		errs = append(errs, err)
 	}
-	for _, f := range []string{configFile, keyFile, pendingFile} {
+	for _, f := range []string{configFile, keyFile, pendingFile, configFile + ".old", keyFile + ".old"} {
 		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}
@@ -111,6 +111,19 @@ func Forget(dir string) error {
 // SetAside moves the current enrollment (configuration and key) out of the
 // way for a new enrollment and returns a function that puts it back.
 func SetAside(dir string) (restore func(), err error) {
+	if _, err := os.Stat(filepath.Join(dir, configFile+".old")); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, configFile)); errors.Is(err, os.ErrNotExist) {
+			// An earlier new enrollment is still pending: what was kept then is
+			// the good one. The key here belongs to the pending one.
+			for _, f := range []string{keyFile, pendingFile} {
+				if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return nil, err
+				}
+			}
+			return func() { RestoreSetAside(dir) }, nil
+		}
+		DropSetAside(dir) // left over; the enrollment in place counts
+	}
 	var moved []string
 	for _, f := range []string{configFile, keyFile} {
 		p := filepath.Join(dir, f)
@@ -134,6 +147,26 @@ func SetAside(dir string) (restore func(), err error) {
 			markEnrolled(true)
 		}
 	}, nil
+}
+
+// RestoreSetAside puts back the enrollment SetAside kept while a new one was
+// waiting for its server (it was refused, or never finished). It reports
+// whether there was one.
+func RestoreSetAside(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, configFile+".old")); err != nil {
+		return false
+	}
+	// The key first: with the configuration in place the agent counts as
+	// enrolled.
+	for _, f := range []string{keyFile, configFile} {
+		p := filepath.Join(dir, f)
+		if err := os.Rename(p+".old", p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	_ = os.Remove(filepath.Join(dir, pendingFile))
+	markEnrolled(true)
+	return true
 }
 
 // DropSetAside deletes the enrollment kept by SetAside.

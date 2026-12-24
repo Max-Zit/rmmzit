@@ -540,7 +540,7 @@ func (a *Agent) session(ctx context.Context) error {
 			}
 		case <-patchTimer.C:
 			if a.scanDue() {
-				_ = a.startPatchJob(a.scanJob)
+				_ = a.startPatchJob(false, a.scanJob)
 			}
 			patchTimer.Reset(30 * time.Minute)
 		case inv := <-invDone:

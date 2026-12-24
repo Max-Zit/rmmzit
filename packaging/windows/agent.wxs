@@ -14,6 +14,11 @@
   Enrollment runs as SYSTEM before the service starts. If the server cannot
   be reached (no network yet at boot), the service finishes it later; a
   refused token fails the installation. Upgrades keep the enrollment.
+  FORCEENROLL=1 enrolls again during an installation or upgrade. A repair
+  never enrolls: Windows lets ordinary users start one, and the agent would
+  follow them to another server. On a computer that has this version, an
+  administrator runs: rmmzit-agent enroll - -force - -code RZ1-… (two hyphens
+  without the space; XML comments cannot hold them).
   Uninstalling removes the enrollment (key and configuration).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -27,7 +32,9 @@
            Compressed="yes">
 
     <SummaryInformation Description="RMMZit Agent $(var.Version)" Manufacturer="MaxZit" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <!-- The old version is removed inside the installation: when the new one
+         cannot be installed, Windows Installer puts the old one back. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="RMMZitIcon" SourceFile="$(var.ArtDir)\rmmzit.ico" />
@@ -113,10 +120,10 @@
                   Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>
-      <Custom Action="EnrollCode" Before="StartServices" Condition="ENROLLCODE AND NOT FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="EnrollCodeForce" Before="StartServices" Condition="ENROLLCODE AND FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="EnrollParts" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND NOT FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="EnrollPartsForce" Before="StartServices" Condition="TOKEN AND NOT ENROLLCODE AND FORCEENROLL AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnrollCode" Before="StartServices" Condition="NOT Installed AND ENROLLCODE AND NOT FORCEENROLL" />
+      <Custom Action="EnrollCodeForce" Before="StartServices" Condition="NOT Installed AND ENROLLCODE AND FORCEENROLL" />
+      <Custom Action="EnrollParts" Before="StartServices" Condition="NOT Installed AND TOKEN AND NOT ENROLLCODE AND NOT FORCEENROLL" />
+      <Custom Action="EnrollPartsForce" Before="StartServices" Condition="NOT Installed AND TOKEN AND NOT ENROLLCODE AND FORCEENROLL" />
       <Custom Action="Forget" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
 

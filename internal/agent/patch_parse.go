@@ -78,3 +78,61 @@ func statfsBytes(blocks, avail, frsize, bsize uint64) (size, free uint64) {
 	}
 	return blocks * unit, avail * unit
 }
+
+func lastLines(s string, n int) string {
+	l := strings.Split(strings.TrimSpace(s), "\n")
+	if len(l) > n {
+		l = l[len(l)-n:]
+	}
+	return strings.Join(l, " / ")
+}
+
+// aptProblem reads the output of "apt-get update" (LANG=C): what went wrong
+// ("" for nothing) and whether the package lists can be used. They can when
+// at least one source answered; a broken third-party source must not hide
+// the updates of the others.
+func aptProblem(out string, code int) (problem string, usable bool) {
+	answered, failed := 0, 0
+	var msgs []string
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(l, "Hit"), strings.HasPrefix(l, "Get:"), strings.HasPrefix(l, "Get "):
+			answered++
+		case strings.HasPrefix(l, "Err"):
+			failed++
+		case strings.HasPrefix(l, "E: "), strings.HasPrefix(l, "W: Failed to fetch"), strings.HasPrefix(l, "W: GPG error"):
+			msgs = append(msgs, l)
+		}
+	}
+	bad := false
+	for _, m := range msgs {
+		bad = bad || strings.Contains(m, "Failed to fetch")
+	}
+	if code == 0 && failed == 0 && !bad {
+		return "", true
+	}
+	if len(msgs) > 3 {
+		msgs = msgs[:3]
+	}
+	problem = strings.Join(msgs, " / ")
+	if problem == "" {
+		problem = lastLines(out, 3)
+	}
+	return problem, answered > 0
+}
+
+// dnfProblem finds the sources dnf left out ("" for none).
+func dnfProblem(out string) string {
+	var msgs []string
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.Contains(l, "ignoring this repo") || strings.HasPrefix(l, "Failed to download metadata") || strings.HasPrefix(l, "Error: Failed to download metadata") {
+			msgs = append(msgs, l)
+		}
+	}
+	if len(msgs) > 3 {
+		msgs = msgs[:3]
+	}
+	return strings.Join(msgs, " / ")
+}

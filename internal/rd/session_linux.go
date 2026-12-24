@@ -24,7 +24,7 @@ const (
 
 // Serve streams the X11 screen over ws and replays the input it receives,
 // until the connection ends. The clipboard is not exchanged on Linux yet.
-func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, _, viewOnly bool, log *slog.Logger) error {
+func Serve(ctx context.Context, ws *websocket.Conn, technician string, notice, _, viewOnly bool, _ *Later, log *slog.Logger) error {
 	d, err := openX()
 	if err != nil {
 		return errors.New("cannot open the X11 desktop: " + err.Error())

@@ -80,7 +80,7 @@ func (a *Agent) installPackage(ctx context.Context, p proto.PackageInstall) (*pr
 		return nil, errors.New("the installer did not finish in 25 minutes")
 	case errors.As(err, &ee):
 		res.ExitCode = ee.ExitCode()
-	case err != nil:
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay): // that one ended well, but left a program running
 		return nil, fmt.Errorf("cannot start the installer: %v", err)
 	}
 	ok := p.Success

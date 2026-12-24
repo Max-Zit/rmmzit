@@ -149,7 +149,7 @@ func wingetRun(ctx context.Context, exe string, argv []string) (*proto.WingetRes
 		return nil, errors.New("winget did not finish in time")
 	case errors.As(err, &ee):
 		res.ExitCode = ee.ExitCode()
-	case err != nil:
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay): // that one ended well, but left a program running
 		return nil, err
 	}
 	return res, nil

@@ -61,7 +61,7 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 	// The update stops the service and with it an install or script that
 	// outlived a lost connection (an installer killed halfway can break a
 	// program); the server tries again later.
-	if self.kept.busy() {
+	if self.kept.busy() || self.installingPatches() {
 		return nil, errUpdateWaits
 	}
 	if !updating.CompareAndSwap(false, true) {
@@ -72,19 +72,35 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 		updating.Store(false)
 		return nil, err
 	}
-	if self.kept.busy() { // one started during the download
+	if self.kept.busy() || (self.patch != nil && !self.patch.beginUpdate()) { // one started during the download
 		updating.Store(false)
 		return nil, errUpdateWaits
 	}
+	again := func() { // the agent was not replaced
+		if self.patch != nil {
+			self.patch.endUpdate()
+		}
+		updating.Store(false)
+	}
 	self.Log.Info("installing agent update", "version", a.Version, "file", path)
 	if err := RunInstaller(path, filepath.Join(filepath.Dir(path), "update-"+a.Version+".log")); err != nil {
-		updating.Store(false)
+		again()
 		return nil, fmt.Errorf("cannot start the installer: %w", err)
 	}
 	// The installer stops and replaces this service; if that does not
 	// happen, allow another attempt later.
-	time.AfterFunc(15*time.Minute, func() { updating.Store(false) })
+	time.AfterFunc(15*time.Minute, again)
 	return &UpdateResult{Started: true, Current: Version}, nil
+}
+
+// installingPatches reports whether updates of the system are being installed.
+func (a *Agent) installingPatches() bool {
+	if a.patch == nil {
+		return false
+	}
+	a.patch.mu.Lock()
+	defer a.patch.mu.Unlock()
+	return a.patch.installing
 }
 
 // downloadPackage fetches the installer over the pinned channel identity and

@@ -30,8 +30,11 @@ type patchState struct {
 	report proto.PatchReport
 	dirty  bool
 	busy   bool
-	cancel context.CancelFunc // stops the running scan or installation
-	notify chan struct{}
+	// installing: the running job installs; the agent must not be replaced
+	// meanwhile. closing: the agent is being replaced; no installation starts.
+	installing, closing bool
+	cancel              context.CancelFunc // stops the running scan or installation
+	notify              chan struct{}
 }
 
 func (a *Agent) initPatches() {
@@ -107,20 +110,49 @@ var (
 
 var errPatchBusy = errors.New("the agent is already scanning or installing updates; try again when it has finished")
 
+var errPatchClosing = errors.New("the agent is being updated; try again in a few minutes")
+
+// beginUpdate keeps installations from starting while the agent is replaced;
+// false when one runs.
+func (p *patchState) beginUpdate() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.installing {
+		return false
+	}
+	p.closing = true
+	return true
+}
+
+// endUpdate allows installations again (the agent was not replaced).
+func (p *patchState) endUpdate() {
+	p.mu.Lock()
+	p.closing = false
+	p.mu.Unlock()
+}
+
 // startPatchJob runs job in the background unless another one runs.
-func (a *Agent) startPatchJob(job func(ctx context.Context)) error {
+func (a *Agent) startPatchJob(installs bool, job func(ctx context.Context)) error {
 	a.patch.mu.Lock()
 	if a.patch.busy {
 		a.patch.mu.Unlock()
 		return errPatchBusy
 	}
-	ctx, cancel := context.WithCancel(a.runCtx)
-	a.patch.busy, a.patch.cancel = true, cancel
+	if installs && a.patch.closing {
+		a.patch.mu.Unlock()
+		return errPatchClosing
+	}
+	base := a.runCtx
+	if installs && installOutlivesAgent {
+		base = context.WithoutCancel(base) // only the console stops it
+	}
+	ctx, cancel := context.WithCancel(base)
+	a.patch.busy, a.patch.installing, a.patch.cancel = true, installs, cancel
 	a.patch.mu.Unlock()
 	go func() {
 		defer func() {
 			a.patch.mu.Lock()
-			a.patch.busy, a.patch.cancel = false, nil
+			a.patch.busy, a.patch.installing, a.patch.cancel = false, false, nil
 			a.patch.mu.Unlock()
 			cancel()
 		}()
@@ -143,7 +175,7 @@ func (a *Agent) scanJob(ctx context.Context) {
 			}
 			return
 		}
-		r.ScanError = ""
+		r.ScanError = res.Problem // some sources could not be read
 		r.ScannedAt = time.Now().UTC()
 		r.Updates, r.History, r.RebootRequired = res.Updates, res.History, res.RebootRequired
 	})
@@ -273,7 +305,7 @@ func init() {
 		if self == nil || self.patch == nil {
 			return nil, errors.New("the agent is not running")
 		}
-		return nil, self.startPatchJob(self.scanJob)
+		return nil, self.startPatchJob(false, self.scanJob)
 	})
 	register(proto.KindPatchInstall, func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in proto.PatchInstall
@@ -291,7 +323,7 @@ func init() {
 		if self == nil || self.patch == nil {
 			return nil, errors.New("the agent is not running")
 		}
-		return nil, self.startPatchJob(func(ctx context.Context) { self.installJob(ctx, in) })
+		return nil, self.startPatchJob(true, func(ctx context.Context) { self.installJob(ctx, in) })
 	})
 }
 
@@ -300,6 +332,9 @@ type PatchScanResult struct {
 	Updates        []proto.PatchUpdate      `json:"updates"`
 	History        []proto.PatchHistoryItem `json:"history"`
 	RebootRequired bool                     `json:"reboot"`
+	// Problem: the list is not complete, for example because one of several
+	// package sources did not answer.
+	Problem string `json:"-"`
 }
 
 // PatchInstallResult is what an installation did.

@@ -57,6 +57,7 @@ const (
 )
 
 type consentWin struct {
+	ctx               context.Context // the question is withdrawn when it ends
 	scale             float64
 	title, name, what string
 	left              int
@@ -148,7 +149,9 @@ func consentProc(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
 			c.paint(hwnd)
 			return 0
 		case wmTimer:
-			if c.left--; c.left <= 0 {
+			if c.left--; c.ctx.Err() != nil {
+				done(ConsentNobody)
+			} else if c.left <= 0 {
 				done(ConsentTimeout)
 			} else {
 				_, _, _ = pInvalidateRect.Call(hwnd, 0, 0)
@@ -181,38 +184,57 @@ func consentProc(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
 }
 
 // AskConsent asks the signed-in user whether the technician may connect.
-// Without a user on the input desktop (sign-in screen, locked screen) it
-// returns ConsentNobody: the technician then sees only that screen.
+// With nobody signed in or the screen locked it returns ConsentNobody: the
+// technician then sees only that screen. A prompt of the system (UAC) or the
+// Ctrl+Alt+Del screen of a user who is there is not that: the question waits
+// until their desktop is back. When ctx ends the question is withdrawn.
 func AskConsent(ctx context.Context, technician string, viewOnly bool, timeout time.Duration) Consent {
 	res := make(chan Consent, 1)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		h, _, _ := pOpenInputDesktop.Call(0, 0, desktopAllAccess)
-		if h == 0 {
-			res <- ConsentNobody
-			return
+		var h uintptr
+		for end := time.Now().Add(timeout); ; time.Sleep(300 * time.Millisecond) {
+			if userAway() {
+				res <- ConsentNobody
+				return
+			}
+			h, _, _ = pOpenInputDesktop.Call(0, 0, desktopAllAccess)
+			if h != 0 && deskName(h) == "Default" {
+				break
+			}
+			if h != 0 {
+				_, _, _ = pCloseDesktop.Call(h)
+			}
+			if ctx.Err() != nil {
+				res <- ConsentNobody
+				return
+			}
+			if time.Now().After(end) {
+				res <- ConsentTimeout
+				return
+			}
 		}
 		defer pCloseDesktop.Call(h) //nolint:errcheck
-		if deskName(h) != "Default" {
-			res <- ConsentNobody
-			return
-		}
 		if r, _, _ := pSetThreadDesktop.Call(h); r == 0 {
 			res <- ConsentUnavailable
 			return
 		}
-		res <- showConsent(technician, viewOnly, timeout)
+		res <- showConsent(ctx, technician, viewOnly, timeout)
 	}()
 	select {
 	case a := <-res:
 		return a
 	case <-ctx.Done():
-		return ConsentNo
 	}
+	select { // the window goes with its next tick
+	case <-res:
+	case <-time.After(3 * time.Second):
+	}
+	return ConsentNobody
 }
 
-func showConsent(technician string, viewOnly bool, timeout time.Duration) Consent {
+func showConsent(ctx context.Context, technician string, viewOnly bool, timeout time.Duration) Consent {
 	_, _, _ = pSetProcessDPIAware.Call()
 	sdc, _, _ := pGetDC.Call(0)
 	dpi, _, _ := pGetDeviceCaps.Call(sdc, logPixelsY)
@@ -224,7 +246,7 @@ func showConsent(technician string, viewOnly bool, timeout time.Duration) Consen
 	if viewOnly {
 		what = "wants to view this screen with RMMZit remote desktop (no control)."
 	}
-	c := &consentWin{scale: float64(dpi) / consentBase, title: "RMMZit  ·  Remote desktop", name: technician, what: what,
+	c := &consentWin{ctx: ctx, scale: float64(dpi) / consentBase, title: "RMMZit  ·  Remote desktop", name: technician, what: what,
 		left: max(int(timeout/time.Second), 1), answer: ConsentTimeout, fonts: map[string]uintptr{}}
 	consentMu.Lock()
 	consentState = c
