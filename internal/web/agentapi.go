@@ -57,14 +57,18 @@ var (
 	pingTimeout = 15 * time.Second
 )
 
-// keepAlive pings ws until ctx ends and closes it when a pong is missing
+// keepAlive pings ws in the background until ctx ends and closes it when a pong is missing
 // (then it calls onMiss first, if given). The pongs are read by the
 // connection's read loop. No ping while alive (may be nil) says the
 // connection is in use, and a late pong is no loss then: on a slow line it
 // comes after the data of a large message, and an agent before 0.27 cannot
 // answer at all while it sends one.
 func keepAlive(ctx context.Context, ws *websocket.Conn, alive func() bool, onMiss ...func()) {
-	t := time.NewTicker(pingEvery)
+	go pingLoop(ctx, ws, pingEvery, pingTimeout, alive, onMiss...)
+}
+
+func pingLoop(ctx context.Context, ws *websocket.Conn, every, wait time.Duration, alive func() bool, onMiss ...func()) {
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
@@ -75,7 +79,7 @@ func keepAlive(ctx context.Context, ws *websocket.Conn, alive func() bool, onMis
 		if alive != nil && alive() {
 			continue
 		}
-		pctx, cancel := context.WithTimeout(ctx, pingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, wait)
 		err := ws.Ping(pctx)
 		cancel()
 		if err != nil && ctx.Err() == nil {
@@ -703,10 +707,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
 	moved := new(wsmsg.Progress)
+	late := pingTimeout
 	alive := func() bool {
-		return moved.Within(pingTimeout) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load()
+		return moved.Within(late) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load()
 	}
-	go keepAlive(ctx, ws, alive, func() { pingMissed.Store(true) })
+	keepAlive(ctx, ws, alive, func() { pingMissed.Store(true) })
 	go func() {
 		for {
 			typ, data, err := wsmsg.Read(ctx, ws, moved, agentReadTimeout)

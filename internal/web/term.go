@@ -88,8 +88,8 @@ func (s *Server) handleTermSocket(w http.ResponseWriter, r *http.Request) {
 	defer aws.CloseNow()
 	// Pings keep both legs alive while nothing is typed or shown: NAT
 	// routers and firewalls drop idle connections after a few minutes.
-	go keepAlive(ctx, bws, nil)
-	go keepAlive(ctx, aws, nil)
+	keepAlive(ctx, bws, nil)
+	keepAlive(ctx, aws, nil)
 	start := s.now()
 	s.audit(r, "term.start", "device:"+strconv.FormatInt(d.ID, 10), "terminal session %s to %q started (root shell)", sess.id, d.Hostname)
 
