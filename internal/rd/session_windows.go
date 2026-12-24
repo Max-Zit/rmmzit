@@ -260,6 +260,7 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 	var watch signInWatch
 	var polled time.Time
 	locked, lost := false, 0
+	moved := time.Now() // when the input desktop changed last
 	var answer chan Consent // the user is being asked
 	withdraw := func() {}
 	defer func() { withdraw() }()
@@ -308,9 +309,7 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 			return true, nil
 		} else if changed {
 			sendInfo = true
-			var in bool
-			in, locked = sessionUser()
-			watch.see(in, time.Now())
+			moved = time.Now()
 		}
 		lost = 0
 		if c.Desktop() != "Default" {
@@ -318,8 +317,15 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 			// Ctrl+Alt+Del screen of a user who is there is not.
 			return watch.had && !locked, nil
 		}
+		// The newest state counts here, not the one of the last poll.
+		var in bool
+		in, locked = sessionUser()
+		watch.see(in, time.Now())
 		if locked {
-			return true, nil // between the desktop and the lock screen
+			// Windows shows the picture and the clock of the lock screen on this
+			// desktop too. Right after a change it may be the user's own already,
+			// with the lock not taken back yet.
+			return time.Since(moved) < time.Second, nil
 		}
 		if watch.own {
 			log.Info("the technician signed in; nobody is asked")
@@ -386,7 +392,11 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 			f, changed, err := c.Capture()
 			if err == nil && !open.Load() {
 				// The user's desktop may have come up during the capture.
-				if moved, ferr := c.follow(); ferr != nil || moved || c.Desktop() == "Default" {
+				ch, ferr := c.follow()
+				if ch {
+					moved = time.Now()
+				}
+				if ferr != nil || ch || (c.Desktop() == "Default" && !userAway()) {
 					sendInfo = true
 					continue
 				}
