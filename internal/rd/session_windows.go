@@ -260,7 +260,7 @@ func desktopLoop(ctx context.Context, ws *websocket.Conn, inputs <-chan proto.RD
 	var watch signInWatch
 	var polled time.Time
 	locked, lost := false, 0
-	moved := time.Now() // when the input desktop changed last
+	moved := time.Now()     // when the input desktop changed last
 	var answer chan Consent // the user is being asked
 	withdraw := func() {}
 	defer func() { withdraw() }()
