@@ -158,8 +158,9 @@ TOK=$($C -d name=regress -d role=readonly -d days=1 -d code=$CODE --data-urlenco
 [ -n "$TOK" ] || TOK=czt_none-made # an empty token would lock this address out
 check "API token reads the devices" 'curl -sk -H "Authorization: Bearer $TOK" "$S/api/v1/devices" | grep -q "\"id\": $DEV,"'
 check "API refuses a read-only token for tasks" '[ "$(curl -sk -o /dev/null -w %{http_code} -H "Authorization: Bearer $TOK" -d "{\"kind\":\"patch.scan\"}" "$S/api/v1/devices/$DEV/tasks")" = 403 ]'
-TDEL=$($C $S/account | grep -o "/account/tokens/[0-9]*/delete" | tail -1)
-$C -o /dev/null -X POST "$S$TDEL"
+# only the token this run made, by its name: the last one may be a connection's
+TDEL=$($C $S/account | perl -0ne 'print $1 if m{<b>regress</b>.*?(/account/tokens/\d+/delete)}s')
+[ -n "$TDEL" ] && $C -o /dev/null -X POST "$S$TDEL"
 check "deleted API token is refused" '[ "$(curl -sk -o /dev/null -w %{http_code} -H "Authorization: Bearer $TOK" "$S/api/v1/me")" = 401 ]'
 check "BitLocker page lists the recovery keys" '$C "$S/devices/$DEV/bitlocker" | grep -q "{[0-9A-F-]\{36\}}"'
 
