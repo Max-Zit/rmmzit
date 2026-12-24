@@ -154,7 +154,8 @@ $C -o /dev/null -X POST $S/policies/$NPOL/delete
 check "device policy tab" '$C "$S/devices/$DEV/policy" | grep -q "Where the settings come from"'
 # REST API with a short-lived read-only token, deleted afterwards.
 CODE=$(go run ./tools/totp "$(sed -n 's/^totp secret: //p' .devdata/lab-server.txt)")  # creating a token asks for a code (0.20)
-TOK=$($C -d name=regress -d role=readonly -d days=1 -d code=$CODE $S/account/tokens | grep -o 'czt_[A-Za-z0-9_-]\{30,\}' | head -1)
+TOK=$($C -d name=regress -d role=readonly -d days=1 -d code=$CODE --data-urlencode "password=$PW" $S/account/tokens | grep -o 'czt_[A-Za-z0-9_-]\{30,\}' | head -1)
+[ -n "$TOK" ] || TOK=czt_none-made # an empty token would lock this address out
 check "API token reads the devices" 'curl -sk -H "Authorization: Bearer $TOK" "$S/api/v1/devices" | grep -q "\"id\": $DEV,"'
 check "API refuses a read-only token for tasks" '[ "$(curl -sk -o /dev/null -w %{http_code} -H "Authorization: Bearer $TOK" -d "{\"kind\":\"patch.scan\"}" "$S/api/v1/devices/$DEV/tasks")" = 403 ]'
 TDEL=$($C $S/account | grep -o "/account/tokens/[0-9]*/delete" | tail -1)
