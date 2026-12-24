@@ -79,3 +79,57 @@ func TestJobHidesLostCustomer(t *testing.T) {
 		}
 	}
 }
+
+// The tokens of a FullZit connection are not deleted one by one: that would
+// end the connection without a word about it.
+func TestTokenOfConnectionStays(t *testing.T) {
+	e := newEnv(t)
+	admin, sec := e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	r, q := e.allow(t, admin, fzQuery(), "answer", "allow", "address", "fz.example.com", "confirm", e.code(sec), "actions", "1")
+	if r.code != http.StatusSeeOther {
+		t.Fatalf("allow: %d", r.code)
+	}
+	if n, _, b := e.exchange("10.9.8.7", q.Get("code"), fzVerifier, fzCallback); n != 200 {
+		t.Fatalf("exchange: %d %s", n, b)
+	}
+	u, err := e.st.UserByName(ctx, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	toks, _ := e.st.APITokens(ctx, u.ID)
+	if len(toks) != 2 {
+		t.Fatalf("%d tokens", len(toks))
+	}
+	for _, p := range []string{"/account", "/users/" + itoa(u.ID)} {
+		b := admin.get(p).body
+		if strings.Contains(b, "/tokens/"+itoa(toks[0].ID)+"/delete") || !strings.Contains(b, `href="/settings/connections"`) {
+			t.Errorf("%s offers to delete the token of a connection", p)
+		}
+		if r := admin.post(p + "/tokens/" + itoa(toks[0].ID) + "/delete"); r.loc != "/settings/connections" {
+			t.Errorf("%s: %d %s", p, r.code, r.loc)
+		}
+	}
+	if list, _ := e.st.Connections(ctx); len(list) != 1 {
+		t.Fatal("the connection is gone")
+	}
+}
+
+// An administrator who signed in through the asking FullZit is told at once
+// that this sign-in cannot confirm the connection.
+func TestConnectSaysLocalAdministrator(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	if err := e.st.SetSetting(ctx, "sso", map[string]any{"protocol": "oidc", "issuer": "https://fz.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.st.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "sso", Username: "sso.admin", Role: store.RoleAdmin, AllCustomers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := e.directoryClient(t, u, "192.168.1.21").get(fzQuery()).body
+	if !strings.Contains(b, "Sign in with a local administrator account") || strings.Contains(b, `value="allow"`) || !strings.Contains(b, `value="cancel"`) {
+		t.Fatal(b)
+	}
+}

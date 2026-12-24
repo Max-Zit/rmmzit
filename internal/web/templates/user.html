@@ -40,7 +40,7 @@
       <td><b>{{.Name}}</b>{{if .RunAsUser}} <span class="badge warn" title="{{$.T "May run scripts as the signed-in user"}}">{{$.T "scripts as user"}}</span>{{end}}</td><td>{{$.RoleName .Role}}</td>
       <td class="hide-sm small">{{if .ExpiresAt}}{{$.Time .ExpiresAt}}{{else}}{{$.T "no end"}}{{end}}</td>
       <td class="hide-sm small">{{$.Ago .LastUsedAt}}</td>
-      <td class="nowrap actions"><form method="post" action="/users/{{$.Data.U.ID}}/tokens/{{.ID}}/delete" class="inline" data-confirm="{{$.T "Delete token %s? Tools that use it stop working." .Name}}"><button class="ghost sm">{{$.T "Delete"}}</button></form></td>
+      <td class="nowrap actions">{{if .ConnectionID}}<a href="/settings/connections">{{$.T "FullZit connections"}}</a>{{else}}<form method="post" action="/users/{{$.Data.U.ID}}/tokens/{{.ID}}/delete" class="inline" data-confirm="{{$.T "Delete token %s? Tools that use it stop working." .Name}}"><button class="ghost sm">{{$.T "Delete"}}</button></form>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<p class="muted">{{.T "This user has no API tokens."}}</p>{{end}}

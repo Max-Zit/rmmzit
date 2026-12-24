@@ -2145,5 +2145,6 @@
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Le vulnerabilità non sono state controllate: la scansione delle vulnerabilità è disattivata.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programmi aggiornati: %s, non riusciti: %s; la finestra di manutenzione è finita, il resto attende la prossima",
   "the device is installing system updates; update the agent when that is done": "il dispositivo sta installando aggiornamenti di sistema; aggiornare l'agente al termine",
-  "The %d with the highest score of %d are shown.": "Sono mostrate le %d con il punteggio più alto su %d."
+  "The %d with the highest score of %d are shown.": "Sono mostrate le %d con il punteggio più alto su %d.",
+  "This token belongs to a FullZit connection. End the connection here.": "Questo token appartiene a una connessione FullZit. Terminare la connessione qui."
 }

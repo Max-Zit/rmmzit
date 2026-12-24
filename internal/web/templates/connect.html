@@ -21,8 +21,9 @@
       <p class="small muted">{{.T "Only on domain controllers where an administrator switched it on; never for administrative accounts."}}</p>{{end}}
     </fieldset>
     <p class="small muted">{{.T "The access is valid for %d days, works only from the address of the FullZit server, and can be ended at any time in Settings → FullZit connections." $d.Days}}</p>
-    {{if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p class="small muted">{{.T "Confirmed by your recent sign-in (within 5 minutes); sign in again if it is older."}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
-    <div class="row"><button class="primary" name="answer" value="allow">{{.T "Allow"}}</button><button class="secondary" name="answer" value="cancel">{{.T "Cancel"}}</button></div>
+    {{if $d.OwnSSO}}<div class="flash err" role="alert">{{template "icon" "alert"}}<span>{{.T "You signed in through the FullZit that asks, so your sign-in cannot confirm a new connection to it. Sign in with a local administrator account."}}</span></div>
+    {{else if .User.TOTPEnabled}}<label>{{.T "Your code from the app, to confirm"}}<input name="confirm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq .User.Source "sso"}}<p class="small muted">{{.T "Confirmed by your recent sign-in (within 5 minutes); sign in again if it is older."}}</p>{{else}}<label>{{.T "Your password, to confirm"}}<input type="password" name="confirm" autocomplete="current-password"></label>{{end}}
+    <div class="row">{{if not $d.OwnSSO}}<button class="primary" name="answer" value="allow">{{.T "Allow"}}</button>{{end}}<button class="secondary" name="answer" value="cancel">{{.T "Cancel"}}</button></div>
   </form>
 </section>
 {{end}}

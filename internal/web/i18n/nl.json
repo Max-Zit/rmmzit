@@ -2145,5 +2145,6 @@
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Kwetsbaarheden zijn niet gecontroleerd: de kwetsbaarhedenscan staat uit.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Programma's bijgewerkt: %s, mislukt: %s; het onderhoudsvenster is voorbij, de rest wacht op het volgende",
   "the device is installing system updates; update the agent when that is done": "het apparaat installeert systeemupdates; werk de agent daarna bij",
-  "The %d with the highest score of %d are shown.": "De %d met de hoogste score van %d worden getoond."
+  "The %d with the highest score of %d are shown.": "De %d met de hoogste score van %d worden getoond.",
+  "This token belongs to a FullZit connection. End the connection here.": "Dit token hoort bij een FullZit-verbinding. Beëindig de verbinding hier."
 }

@@ -2145,5 +2145,6 @@
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Ranjivosti nisu proverene: skeniranje ranjivosti je isključeno.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Ažurirano programa: %s, neuspešno: %s; prozor održavanja se završio, ostalo čeka sledeći",
   "the device is installing system updates; update the agent when that is done": "uređaj instalira sistemska ažuriranja; ažurirajte agenta kada to završi",
-  "The %d with the highest score of %d are shown.": "Prikazano je %d sa najvišom ocenom, od ukupno %d."
+  "The %d with the highest score of %d are shown.": "Prikazano je %d sa najvišom ocenom, od ukupno %d.",
+  "This token belongs to a FullZit connection. End the connection here.": "Ovaj token pripada FullZit vezi. Vezu prekinite ovde."
 }

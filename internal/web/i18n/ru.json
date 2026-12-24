@@ -2145,5 +2145,6 @@
   "Vulnerabilities were not checked: the vulnerability scan is off.": "Уязвимости не проверялись: проверка уязвимостей выключена.",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "Обновлено программ: %s, с ошибкой: %s; окно обслуживания закончилось, остальное ждёт следующего",
   "the device is installing system updates; update the agent when that is done": "устройство устанавливает обновления системы; обновите агента, когда это закончится",
-  "The %d with the highest score of %d are shown.": "Показаны %d с наивысшей оценкой из %d."
+  "The %d with the highest score of %d are shown.": "Показаны %d с наивысшей оценкой из %d.",
+  "This token belongs to a FullZit connection. End the connection here.": "Этот токен принадлежит подключению FullZit. Завершите подключение здесь."
 }

@@ -99,6 +99,10 @@ func Forget(dir string) error {
 	if err := releaseOnForget(dir); err != nil {
 		errs = append(errs, err)
 	}
+	// The status for the tray icon: it is in a folder of its own on Windows.
+	if p := StatusPath(dir); os.Remove(p) == nil && filepath.Dir(p) != filepath.Clean(dir) {
+		_ = os.Remove(filepath.Dir(p)) // only when nothing else is in it
+	}
 	for _, f := range []string{configFile, keyFile, pendingFile, configFile + ".old", keyFile + ".old"} {
 		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)

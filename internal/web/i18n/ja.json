@@ -2145,5 +2145,6 @@
   "Vulnerabilities were not checked: the vulnerability scan is off.": "脆弱性は確認されていません: 脆弱性スキャンはオフです。",
   "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one": "更新したプログラム: %s、失敗: %s。メンテナンス時間が終了したため、残りは次回に行います",
   "the device is installing system updates; update the agent when that is done": "デバイスがシステム更新をインストール中です。完了後にエージェントを更新してください",
-  "The %d with the highest score of %d are shown.": "スコアの高い %d 件を表示しています (全 %d 件)。"
+  "The %d with the highest score of %d are shown.": "スコアの高い %d 件を表示しています (全 %d 件)。",
+  "This token belongs to a FullZit connection. End the connection here.": "このトークンは FullZit 接続のものです。接続はここで終了してください。"
 }

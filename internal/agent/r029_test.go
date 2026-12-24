@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -165,5 +166,20 @@ func TestSetAsideTwice(t *testing.T) {
 	}
 	if _, ok := LoadPending(dir); ok {
 		t.Fatal("still pending")
+	}
+}
+
+// Uninstalling leaves no status file behind.
+func TestForgetRemovesStatus(t *testing.T) {
+	ProtectDir = func(string) error { return nil }
+	dir := t.TempDir()
+	if err := os.WriteFile(StatusPath(dir), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(StatusPath(dir)); !os.IsNotExist(err) {
+		t.Fatal("the status file is still there")
 	}
 }

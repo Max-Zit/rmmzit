@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/max-zit/rmmzit/internal/auth"
@@ -181,6 +183,13 @@ func (s *Server) handleUserTokenDelete(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
+	if conn, err := s.ofConnection(r.Context(), u.ID, tid); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if conn {
+		s.redirectErr(w, r, settingsConnPath, errTokenOfConnection)
+		return
+	}
 	if err := s.store.DeleteAPIToken(r.Context(), u.ID, tid); err != nil {
 		s.notFound(w, r)
 		return
@@ -346,11 +355,29 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	s.showAccount(w, r, http.StatusOK, &accountData{NewToken: secret}, "")
 }
 
+// errTokenOfConnection: without its token a connection would be gone, and the
+// audit log would not say so.
+var errTokenOfConnection = uiErr("This token belongs to a FullZit connection. End the connection here.")
+
+// ofConnection reports whether a token of a user belongs to a FullZit
+// connection.
+func (s *Server) ofConnection(ctx context.Context, userID, id int64) (bool, error) {
+	list, err := s.store.APITokens(ctx, userID)
+	return slices.ContainsFunc(list, func(t store.APIToken) bool { return t.ID == id && t.ConnectionID != nil }), err
+}
+
 func (s *Server) handleAPITokenDelete(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	id, ok := pathID(r, "tid")
 	if !ok {
 		s.redirect(w, r, "/account", "Unknown action.")
+		return
+	}
+	if conn, err := s.ofConnection(r.Context(), u.ID, id); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if conn {
+		s.redirectErr(w, r, settingsConnPath, errTokenOfConnection)
 		return
 	}
 	if err := s.store.DeleteAPIToken(r.Context(), u.ID, id); err != nil {
