@@ -44,12 +44,18 @@ if ! getent passwd rmmzit >/dev/null; then
 fi
 install -d -m 0700 -o rmmzit -g rmmzit /var/lib/rmmzit
 if [ -n "$MIGRATED" ]; then chown -R rmmzit:rmmzit /var/lib/rmmzit; fi
-install -d -m 0750 -o rmmzit -g rmmzit /var/lib/rmmzit/downloads /var/lib/rmmzit/helper
+# The data folder belongs to the console's user. What is done inside it runs
+# as that user: as root, a link planted there (a console that was taken over)
+# would give away any other folder of the system.
+as_console() {
+    if command -v runuser >/dev/null 2>&1; then runuser -u rmmzit -- "$@"
+    else setpriv --reuid rmmzit --regid rmmzit --init-groups "$@"; fi
+}
+as_console sh -c 'umask 027; cd /var/lib/rmmzit && mkdir -p downloads helper' || true
 install -d -m 0700 -o root -g root /var/cache/rmmzit
 # The agent installers of this version, offered in the console right away.
 if [ -d /usr/share/rmmzit/downloads ]; then
-    cp -f /usr/share/rmmzit/downloads/* /var/lib/rmmzit/downloads/ 2>/dev/null || true
-    chown -R rmmzit:rmmzit /var/lib/rmmzit/downloads
+    as_console sh -c 'cd /var/lib/rmmzit/downloads && cp -f --remove-destination /usr/share/rmmzit/downloads/* .' 2>/dev/null || true
 fi
 chown root:rmmzit /etc/rmmzit/server.env
 chmod 640 /etc/rmmzit/server.env

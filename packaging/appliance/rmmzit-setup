@@ -8,12 +8,15 @@ T="RMMZit appliance"
 
 msg() { whiptail --title "$T" --msgbox "$1" 16 74; }
 
+# as_console COMMAND…: files in the console's own folder are written as the
+# console's user. As root a link planted there would lead the write elsewhere.
+as_console() { runuser -u rmmzit -- "$@"; }
+
 # ask_helper JSON: hands a request to the helper and shows its answer.
 ask_helper() {
-    mkdir -p "$HELPER"
+    as_console mkdir -p "$HELPER"
     before=$(stat -c %Y "$HELPER/result.json" 2>/dev/null || echo 0)
-    printf '%s' "$1" > "$HELPER/request.json.tmp" && mv "$HELPER/request.json.tmp" "$HELPER/request.json"
-    chown rmmzit:rmmzit "$HELPER/request.json" 2>/dev/null
+    printf '%s' "$1" | as_console sh -c 'umask 077; t=$(mktemp "$1/request.XXXXXX") && cat > "$t" && mv -f "$t" "$1/request.json"' sh "$HELPER"
     # The helper starts by itself (rmmzit-helper.path); run it here too
     # in case the path unit is not active.
     /usr/bin/rmmzit-server --helper --data-dir "$DATA" >/dev/null 2>&1
@@ -85,8 +88,14 @@ restore_backup() {
     [ -f "$f" ] || { msg "No such file: $f"; return; }
     pass=$(whiptail --title "$T" --passwordbox "Passphrase of the backup (empty when it is not encrypted)" 10 74 3>&1 1>&2 2>&3) || return
     whiptail --title "$T" --yesno "Replace the whole console (database, keys, certificates) with this backup?\n\n$f" 12 74 || return
-    work=$(mktemp -d "$DATA/restore.XXXXXX") && chown rmmzit "$work" && chmod 700 "$work" || { msg "Cannot prepare the restore."; return; }
-    cp "$f" "$work/backup.czb" && printf '%s' "$pass" > "$work/pass" && chown rmmzit "$work/backup.czb" "$work/pass" && chmod 600 "$work/pass"
+    work=$(as_console mktemp -d "$DATA/restore.XXXXXX") || { msg "Cannot prepare the restore."; return; }
+    # A file in the console's own folder is read as its user too: a link there
+    # must not make root read something else.
+    case "$f" in "$DATA"/*) r=as_console ;; *) r= ;; esac
+    if ! $r cat -- "$f" | as_console sh -c 'umask 077; cat > "$1"; [ -s "$1" ]' sh "$work/backup.czb" ||
+        ! printf '%s' "$pass" | as_console sh -c 'umask 077; cat > "$1"' sh "$work/pass"; then
+        as_console rm -rf "$work"; msg "Cannot prepare the restore."; return
+    fi
     systemctl stop rmmzit-server
     if out=$(su rmmzit -s /bin/sh -c "set -a; . /etc/rmmzit/server.env; /usr/bin/rmmzit-server --data-dir $DATA --restore $work/backup.czb --restore-passphrase-file $work/pass" 2>&1); then
         rm -rf "$work"; systemctl start rmmzit-server; msg "$out"
