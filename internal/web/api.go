@@ -256,7 +256,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.seen_from", "devices.stopped_services", "connect.v1", "ad.users", "tasks.approval", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.security_state", "lan.passage", "devices.seen_from", "devices.stopped_services", "connect.v1", "ad.users", "tasks.approval", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -344,6 +344,10 @@ func (s *Server) APIHandler() http.Handler {
 	writeIdem("POST /api/v1/software/{id}/install", s.apiSoftwareInstall)
 	write("GET /api/v1/script-runs/{id}", s.apiScriptRun)
 	write("GET /api/v1/jobs/{id}", s.apiJob)
+	write("POST /api/v1/devices/{id}/passages", s.apiPassageCreate)
+	write("GET /api/v1/passages/{id}", s.apiPassage)
+	write("DELETE /api/v1/passages/{id}", s.apiPassageEnd)
+	mux.HandleFunc("GET /api/v1/passages/{id}/stream", s.handlePassageStream)
 	admin("GET /api/v1/policies", s.apiPolicies)
 	admin("POST /api/v1/policies/{id}/assign", s.apiPolicyAssign)
 	admin("POST /api/v1/policies/unassign", s.apiPolicyUnassign)

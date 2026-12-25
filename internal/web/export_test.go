@@ -206,3 +206,6 @@ func (s *Server) SetLDAPDownForTest() {
 		return nil, &ldapServiceError{errors.New("secret detail of the directory: data 532")}
 	}
 }
+
+// SetLanRecheck shortens the check of open passages.
+func SetLanRecheck(d time.Duration) { lanRecheck = d }

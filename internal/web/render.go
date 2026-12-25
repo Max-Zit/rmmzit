@@ -203,8 +203,12 @@ var funcs = template.FuncMap{
 		}
 		return *p
 	},
-	"add":   func(a, b int) int { return a + b },
-	"shell": shellName,
+	"add":         func(a, b int) int { return a + b },
+	"shell":       shellName,
+	"hourChoices": func() []int { return []int{2, 4, 8, 24, maxLanSiteHours} },
+	"passages": func(p *Page, list []store.LanPassage, back string) map[string]any {
+		return map[string]any{"P": p, "List": list, "Back": back}
+	},
 	// controls shows hidden characters, isDC marks a domain controller
 	// (approvals).
 	"controls": showControls,

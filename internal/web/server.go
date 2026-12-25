@@ -131,6 +131,7 @@ type Server struct {
 	// HelperAvailable overrides the check for the root helper (tests).
 	HelperAvailable func() bool
 	upd             updateState
+	lans            lanHub // open connections of network passages
 	sso             ssoCache
 	ssoHosts        ssoHostList
 	setupToken      string
@@ -409,6 +410,11 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /settings/connections", s.handleConnections)
 	admin("POST /settings/connections/{cid}/end", s.handleConnectionEnd)
 	admin("POST /settings/connections/{cid}/address", s.handleConnectionAddress)
+	admin("GET /settings/passages", s.handleLanSettings)
+	admin("POST /settings/passages", s.handleLanSave)
+	admin("POST /sites/{id}/passages", s.handleSiteLan)
+	admin("POST /passages/{lid}/answer", s.handlePassageAnswer)
+	app("POST /passages/{lid}/end", s.handlePassageEnd)
 	app("GET /{$}", s.handleOverview)
 	app("GET /customers", s.handleCustomers)
 	app("POST /customers", s.handleCustomerCreate)

@@ -258,6 +258,8 @@ type siteData struct {
 	Now         time.Time
 	ValidDays   int
 	MaxUses     int
+	LanUntil    *time.Time // network passages are allowed until then
+	LanOn       bool       // the console allows them at all
 }
 
 func (s *Server) handleSite(w http.ResponseWriter, r *http.Request) {
@@ -279,6 +281,13 @@ func (s *Server) showSite(w http.ResponseWriter, r *http.Request, status int, d 
 	if d.Devices, err = s.store.Devices(r.Context(), userFrom(r), store.DeviceFilter{SiteID: d.Site.ID}); err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	if d.LanUntil, err = s.store.SiteLanUntil(r.Context(), d.Site.ID); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if x, err := s.lanSettings(r.Context()); err == nil {
+		d.LanOn = x.Enabled
 	}
 	d.Fingerprint = s.AgentFingerprint
 	d.MSI = s.agentMSI() != ""

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -127,13 +128,27 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 	s.showApprovals(w, r, http.StatusOK, "")
 }
 
+type approvalsData struct {
+	Rows     []approvalRow
+	Passages []store.LanPassage // that wait
+}
+
+func (s *Server) waitingPassages(ctx context.Context) ([]store.LanPassage, error) {
+	list, err := s.store.Passages(ctx, 0, lanListed)
+	return slices.DeleteFunc(list, func(p store.LanPassage) bool { return p.Status != store.StatusPending || !p.ExpiresAt.After(s.now()) }), err
+}
+
 func (s *Server) showApprovals(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
 	rows, err := s.approvalRows(r.Context())
+	var waiting []store.LanPassage
+	if err == nil {
+		waiting, err = s.waitingPassages(r.Context())
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, "approvals", &Page{Title: "Approvals", Nav: "approvals", Data: rows, Error: errMsg})
+	s.render(w, r, status, "approvals", &Page{Title: "Approvals", Nav: "approvals", Data: &approvalsData{Rows: rows, Passages: waiting}, Error: errMsg})
 }
 
 func (s *Server) handleApproval(w http.ResponseWriter, r *http.Request) {

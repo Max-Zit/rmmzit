@@ -15,7 +15,7 @@
           <label>{{$.T "Allowed addresses"}}<input name="addresses" value="{{.Address}}" class="mono" spellcheck="false" maxlength="1000"><small>{{$.T "IP addresses or networks from which this FullZit may use its access. Empty: from everywhere. Behind a proxy the server must know the real address (Settings → Network, trusted proxies)."}}</small></label>
           <div class="row">{{template "confirmfield" $}}<button class="secondary sm">{{$.T "Save"}}</button></div>
         </form></details></td>
-      <td>{{$.T "Read"}}{{if .Actions}}<br>{{$.T "Carry out actions"}}{{end}}{{if .RunAsUser}}<br>{{$.T "Scripts as the signed-in user"}}{{end}}{{if .ManageAD}}<br>{{$.T "Manage domain accounts"}}{{end}}</td>
+      <td>{{$.T "Read"}}{{if .Actions}}<br>{{$.T "Carry out actions"}}{{end}}{{if .RunAsUser}}<br>{{$.T "Scripts as the signed-in user"}}{{end}}{{if .ManageAD}}<br>{{$.T "Manage domain accounts"}}{{end}}{{if .LanPassage}}<br>{{$.T "Network passages"}}{{end}}</td>
       <td class="hide-sm">{{.Approver}}</td>
       <td class="hide-sm small">{{$.Time .CreatedAt}}</td>
       <td class="small">{{$.Time .ExpiresAt}}</td>

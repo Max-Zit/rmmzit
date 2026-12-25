@@ -35,14 +35,17 @@ type APIToken struct {
 	// ManageAD: an action token of a connection that may manage domain
 	// accounts.
 	ManageAD bool
+	// LanPassage: an action token of a connection that may open network
+	// passages.
+	LanPassage bool
 }
 
-const tokenCols = `id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user, connection_id, connection_kind, source_address, manage_ad` // #nosec G101 -- column names
+const tokenCols = `id, user_id, name, role, created_at, expires_at, last_used_at, run_as_user, connection_id, connection_kind, source_address, manage_ad, lan_passage` // #nosec G101 -- column names
 
 func scanToken(row interface{ Scan(...any) error }) (*APIToken, error) {
 	var t APIToken
 	if err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Role, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.RunAsUser,
-		&t.ConnectionID, &t.ConnectionKind, &t.SourceAddress, &t.ManageAD); err != nil {
+		&t.ConnectionID, &t.ConnectionKind, &t.SourceAddress, &t.ManageAD, &t.LanPassage); err != nil {
 		return nil, notFound(err)
 	}
 	return &t, nil

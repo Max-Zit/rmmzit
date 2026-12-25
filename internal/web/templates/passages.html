@@ -1,0 +1,24 @@
+{{template "app" .}}
+{{define "content"}}
+<h1>{{.T "Settings"}}</h1>
+<div class="settings">
+{{template "settingstabs" .}}
+<div class="settings-body">
+<section class="panel">
+  <h2>{{template "icon" "network"}}{{.T "Network passages"}}</h2>
+  <p class="muted">{{.T "FullZit can reach one device in a customer's network, for example a router to replace: one address, one port, for a limited time, through the agent of a computer beside it. RMMZit only carries the bytes; it does not read or store them."}}</p>
+  <p class="small muted">{{.T "All of this is needed: this switch, the switch of the site (it ends by itself), the right of the FullZit connection, and FullZit's fixed address. The router of the network (default gateway) is reached at once; every other address waits for an administrator under Approvals. Never through a domain controller, a locked or an isolated computer."}}</p>
+  <form method="post" action="/settings/passages" class="stack">
+    <label class="check"><input type="checkbox" name="enabled" value="1" {{if .Data.S.Enabled}}checked{{end}}>{{.T "Allow network passages"}}</label>
+    <label>{{.T "More ports"}}<input name="ports" value="{{.Data.Ports}}" class="mono" spellcheck="false" placeholder="8291, 4443"><small>{{.T "Always possible: %s." .Data.Fixed}}</small></label>
+    <div class="row">{{template "confirmfield" .}}<button class="primary">{{.T "Save"}}</button></div>
+  </form>
+</section>
+<section class="panel">
+  <h2>{{.T "Passages"}}</h2>
+  {{if .Data.List}}{{template "passagetable" (passages . .Data.List "/settings/passages")}}
+  {{else}}<p class="muted">{{.T "No passage has been opened yet."}}</p>{{end}}
+</section>
+</div>
+</div>
+{{end}}

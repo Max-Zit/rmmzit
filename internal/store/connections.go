@@ -36,18 +36,21 @@ type Connection struct {
 	Actions   bool // it has an action token
 	RunAsUser bool // ... that may run scripts as the signed-in user
 	ManageAD  bool // ... that may manage domain accounts
+	// LanPassage: ... that may open network passages (passages.go).
+	LanPassage bool
 }
 
 // ConnectionGrant is what an administrator allowed.
 type ConnectionGrant struct {
-	Origin    string
-	Name      string
-	TokenName string
-	Approver  int64
-	Actions   bool
-	RunAsUser bool
-	ManageAD  bool
-	Address   string
+	Origin     string
+	Name       string
+	TokenName  string
+	Approver   int64
+	Actions    bool
+	RunAsUser  bool
+	ManageAD   bool
+	Address    string
+	LanPassage bool
 }
 
 // ErrNotAllowed: the approver may not (or no longer) connect a FullZit.
@@ -55,7 +58,7 @@ var ErrNotAllowed = fmt.Errorf("the approver is not an active %s", RoleAdmin)
 
 const connCols = `c.id, c.origin, c.name, c.user_id, u.username, c.created_at, c.renewed_at, c.expires_at, c.address,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.connection_id=c.id),
-	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false)`
+	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false), COALESCE(a.lan_passage, false)`
 
 const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 	LEFT JOIN api_tokens a ON a.connection_id=c.id AND a.connection_kind='action'`
@@ -63,7 +66,7 @@ const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 func scanConn(row interface{ Scan(...any) error }) (*Connection, error) {
 	var c Connection
 	if err := row.Scan(&c.ID, &c.Origin, &c.Name, &c.UserID, &c.Approver, &c.CreatedAt, &c.RenewedAt, &c.ExpiresAt, &c.Address,
-		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD); err != nil {
+		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD, &c.LanPassage); err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil
@@ -135,21 +138,21 @@ func (s *Store) Connect(ctx context.Context, g ConnectionGrant) (c *Connection, 
 	if err != nil {
 		return fail(err)
 	}
-	put := func(kind, tokRole string, runAsUser, manageAD bool) (string, error) {
+	put := func(kind, tokRole string, runAsUser, manageAD, lan bool) (string, error) {
 		secret := TokenPrefix + auth.RandomToken(32)
-		_, err := tx.Exec(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, manage_ad, connection_id, connection_kind, source_address)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		_, err := tx.Exec(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, manage_ad, connection_id, connection_kind, source_address, lan_passage)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 			ON CONFLICT (connection_id, connection_kind) WHERE connection_id IS NOT NULL
 			DO UPDATE SET user_id=EXCLUDED.user_id, name=EXCLUDED.name, role=EXCLUDED.role, token_hash=EXCLUDED.token_hash, created_at=EXCLUDED.created_at,
-				expires_at=EXCLUDED.expires_at, run_as_user=EXCLUDED.run_as_user, manage_ad=EXCLUDED.manage_ad, source_address=EXCLUDED.source_address`,
-			g.Approver, g.TokenName, tokRole, auth.HashToken("api", secret), now, expires, runAsUser, manageAD, id, kind, g.Address)
+				expires_at=EXCLUDED.expires_at, run_as_user=EXCLUDED.run_as_user, manage_ad=EXCLUDED.manage_ad, source_address=EXCLUDED.source_address, lan_passage=EXCLUDED.lan_passage`,
+			g.Approver, g.TokenName, tokRole, auth.HashToken("api", secret), now, expires, runAsUser, manageAD, id, kind, g.Address, lan)
 		return secret, err
 	}
-	if readSecret, err = put(ConnRead, RoleReadOnly, false, false); err != nil {
+	if readSecret, err = put(ConnRead, RoleReadOnly, false, false, false); err != nil {
 		return fail(err)
 	}
 	if g.Actions {
-		if actionSecret, err = put(ConnAction, RoleTechnician, g.RunAsUser, g.ManageAD); err != nil {
+		if actionSecret, err = put(ConnAction, RoleTechnician, g.RunAsUser, g.ManageAD, g.LanPassage); err != nil {
 			return fail(err)
 		}
 	} else if _, err = tx.Exec(ctx, `DELETE FROM api_tokens WHERE connection_id=$1 AND connection_kind='action'`, id); err != nil {

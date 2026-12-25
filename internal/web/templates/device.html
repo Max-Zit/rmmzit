@@ -51,6 +51,10 @@
   {{if .User.CanWrite}}<form method="post" action="/devices/{{$d.ID}}/isolate" data-confirm="{{.T "Release %s from the network isolation? All its network traffic is allowed again." $d.Hostname}}"><input type="hidden" name="action" value="release"><button class="secondary sm">{{.T "Release"}}</button></form>{{end}}
 </div>
 {{end}}
+{{if .Data.Passages}}<section class="panel">
+  <h2>{{template "icon" "network"}}{{.T "Network passages through this computer"}}</h2>
+  {{template "passagetable" (passages . .Data.Passages (print "/devices/" $d.ID))}}
+</section>{{end}}
 {{if and .User.CanWrite (.Data.Package.Offers $d)}}
 <div class="flash info update-note" role="status">{{template "icon" "download"}}<span>{{.T "The agent runs version %s; version %s is available." $d.AgentVersion (.Data.Package.For $d).Version}}</span>
   {{if .Data.Online}}<form method="post" action="/devices/{{$d.ID}}/agent-update"><button class="secondary sm">{{.T "Update the agent now"}}</button></form>{{end}}

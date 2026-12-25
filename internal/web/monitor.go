@@ -40,6 +40,7 @@ func (s *Server) RunMonitor(ctx context.Context) {
 		s.RunBitLocker(ctx)
 	})
 	s.every(ctx, "tasks", time.Minute, s.DispatchTasks)
+	s.every(ctx, "network passages", 30*time.Second, s.RunPassages)
 	s.every(ctx, "reports", time.Minute, s.RunReports)
 	s.every(ctx, "metric history", 10*time.Minute, s.RunMetricHistory)
 	s.every(ctx, "console backup", time.Minute, s.RunBackups)

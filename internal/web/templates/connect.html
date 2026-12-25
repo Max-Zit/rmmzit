@@ -18,7 +18,9 @@
       <label class="check"><input type="checkbox" name="run_as_user" value="1" {{if $d.RunAsUser}}checked{{end}}>{{.T "Also run scripts as the signed-in user"}}{{if and $d.Known $d.Known.RunAsUser}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
       {{if not $d.AsUserOn}}<p class="small muted">{{.T "Works only while scripts as the signed-in user are allowed in Settings → Sign-in and security."}}</p>{{end}}
       <label class="check"><input type="checkbox" name="manage_ad" value="1" {{if $d.ManageAD}}checked{{end}}>{{.T "Also manage domain accounts: find users, disable (waits for your approval), remove from groups, unlock"}}{{if and $d.Known $d.Known.ManageAD}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
-      <p class="small muted">{{.T "Only on domain controllers where an administrator switched it on; never for administrative accounts."}}</p>{{end}}
+      <p class="small muted">{{.T "Only on domain controllers where an administrator switched it on; never for administrative accounts."}}</p>
+      <label class="check"><input type="checkbox" name="lan" value="1" {{if $d.Lan}}checked{{end}}>{{.T "Also reach devices in the customers' networks (network passages), for example a router to replace"}}{{if and $d.Known $d.Known.LanPassage}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
+      <p class="small muted">{{.T "Only where an administrator switched it on for the site; addresses other than the router wait for your approval."}}{{if not $d.LanOn}} {{.T "It is switched off now: Settings → Network passages."}}{{end}}</p>{{end}}
     </fieldset>
     <p class="small muted">{{.T "The access is valid for %d days, works only from the address of the FullZit server, and can be ended at any time in Settings → FullZit connections." $d.Days}}</p>
     {{if $d.OwnSSO}}<div class="flash err" role="alert">{{template "icon" "alert"}}<span>{{.T "You signed in through the FullZit that asks, so your sign-in cannot confirm a new connection to it. Sign in with a local administrator account."}}</span></div>

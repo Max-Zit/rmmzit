@@ -89,6 +89,17 @@ sudo ./rmmzit-agent-linux-amd64 install --code "{{$code}}"</pre>
   </form>
   {{end}}
 </section>
+{{if and .User.IsAdmin (or .Data.LanOn .Data.LanUntil)}}
+<section class="panel" id="passages">
+  <h2>{{template "icon" "network"}}{{.T "Network passages"}}</h2>
+  <p class="small muted">{{.T "While this is on, FullZit may reach the router of this site's network through one of its computers; other devices there only after your approval. It switches itself off."}}</p>
+  {{with .Data.LanUntil}}<form method="post" action="/sites/{{$.Data.Site.ID}}/passages" class="row"><span><span class="badge warn">{{$.T "On"}}</span> {{$.T "until %s" ($.Time .)}}</span><input type="hidden" name="hours" value="0"><button class="danger sm">{{$.T "Switch off now"}}</button></form>
+  {{else}}<form method="post" action="/sites/{{.Data.Site.ID}}/passages" class="row">
+    <label class="inline">{{.T "Switch on for"}}<select name="hours">{{range hourChoices}}<option value="{{.}}">{{$.T "%d hours" .}}</option>{{end}}</select></label>
+    {{template "confirmfield" .}}<button class="secondary">{{.T "Switch on"}}</button>
+  </form>{{end}}
+</section>
+{{end}}
 {{if .User.CanWrite}}
 <section class="panel">
   <h2>{{.T "Site details"}}</h2>
