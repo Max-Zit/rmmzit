@@ -135,7 +135,8 @@ check "agent runs the installer version" '$C $S/settings/agents | grep -q "All a
 
 # --- event logs and programs (winget)
 check "System event log readable" '$C "$S/devices/$DEV/events?log=System&level=0&hours=720" | grep -q "events, newest first"'
-check "installed programs listed from the registry" '$C "$S/devices/$DEV/software?view=list" | grep -q "name=\"name\" value=\"RMMZit Agent\""'
+check "installed programs listed from the registry" '$C "$S/devices/$DEV/software?view=list" | grep -q "name=\"name\" value=\"BackupZit Agent\""'
+check "the agent does not offer to remove itself" 'P=$($C "$S/devices/$DEV/software?view=list"); echo "$P" | grep -q "RMMZit Agent" && ! echo "$P" | grep -q "name=\"name\" value=\"RMMZit Agent\""'
 check "software library page with the Chocolatey setting" '$C "$S/software" | grep -q "name=\"chocolatey\""'
 check "policies page" '$C "$S/policies" | grep -q "/policies/new"'
 check "vulnerabilities page" '$C "$S/vulnerabilities" | grep -q "name=\"enabled\""'
