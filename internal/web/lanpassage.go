@@ -210,7 +210,7 @@ func isGateway(d *store.Device, addr string) bool {
 }
 
 func (s *Server) notePassage(ctx context.Context, d *store.Device, p *store.LanPassage) {
-	if ok, err := s.store.MarkOnce(ctx, "approval.mail", s.now().Truncate(5*time.Minute)); err != nil || !ok {
+	if ok, err := s.store.MarkOnce(ctx, "passage.mail", s.now().Truncate(5*time.Minute)); err != nil || !ok {
 		return
 	}
 	s.mailAdmins(ctx, "RMMZit: a request waits for your approval",
@@ -267,6 +267,7 @@ func (s *Server) endPassage(ctx context.Context, p *store.LanPassage, by, ip, st
 	if err != nil || !done {
 		return err
 	}
+	s.lans.drained(p.ID, 3*time.Second)
 	action := "passage.end"
 	if status == store.PassageRefused {
 		action = "passage.refuse"
@@ -282,6 +283,9 @@ func (s *Server) endPassage(ctx context.Context, p *store.LanPassage, by, ip, st
 // RunPassages ends the passages whose time is over or that must not go on
 // (every half minute; open connections look themselves more often).
 func (s *Server) RunPassages(ctx context.Context) {
+	if err := s.store.PurgePassages(ctx); err != nil {
+		s.log.Warn("passages: cannot delete old ones", "err", err)
+	}
 	list, err := s.store.PassagesOver(ctx)
 	if err != nil {
 		s.log.Warn("passages: cannot load", "err", err)
@@ -323,6 +327,27 @@ func (s *Server) passageStill(ctx context.Context, id int64) error {
 	return err
 }
 
+// streamTokenStill reports why an open connection must end because of its
+// token: renewed (a new secret), tied to other addresses since, or of an
+// account whose sign-in method was switched off.
+func (s *Server) streamTokenStill(ctx context.Context, r *http.Request, tok *store.APIToken) error {
+	now, err := s.store.APITokenByID(ctx, tok.ID)
+	if err != nil {
+		return err
+	}
+	if !now.CreatedAt.Equal(tok.CreatedAt) || !tokenFromHere(r, now.SourceAddress) {
+		return &refusal{"the token was changed"}
+	}
+	u, err := s.store.UserByID(ctx, now.UserID)
+	if err != nil {
+		return err
+	}
+	if s.signInOff(ctx, u) {
+		return &refusal{"the sign-in method of the account is switched off"}
+	}
+	return nil
+}
+
 // ---- connections
 
 // lanHub counts the open connections of passages and ends them.
@@ -332,6 +357,19 @@ type lanHub struct {
 }
 
 type lanConn struct{ cancel context.CancelFunc }
+
+// drained waits until the connections of a passage are gone and have
+// counted their traffic (at most limit).
+func (h *lanHub) drained(id int64, limit time.Duration) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		h.mu.Lock()
+		n := len(h.conns[id])
+		h.mu.Unlock()
+		if n == 0 {
+			return
+		}
+	}
+}
 
 // add takes a place for a connection (nil: all are taken).
 func (h *lanHub) add(id int64, cancel context.CancelFunc) *lanConn {
@@ -453,21 +491,39 @@ func (s *Server) handlePassageStream(w http.ResponseWriter, r *http.Request) {
 	go func() { // ends with the switch, the token, the time …
 		t := time.NewTicker(lanRecheck)
 		defer t.Stop()
+		failed := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				var no *refusal
-				if err := s.passageStill(ctx, p.ID); errors.As(err, &no) || errors.Is(err, store.ErrNotFound) {
+				err := s.passageStill(ctx, p.ID)
+				if err == nil {
+					err = s.streamTokenStill(ctx, r, tok)
+				}
+				if err == nil {
+					failed = 0
+					continue
+				}
+				// A passing database error keeps the connection, a lasting
+				// one does not: nobody could switch it off.
+				if failed++; failed >= 5 || errors.As(err, &no) || errors.Is(err, store.ErrNotFound) {
 					cancel()
 					return
 				}
 			}
 		}
 	}()
-	keepAlive(ctx, client, nil)
-	keepAlive(ctx, agent, nil)
+	// While one side takes its time nobody reads the other one's answers to
+	// pings: only a connection that carries nothing is pinged.
+	var writing atomic.Int32
+	var last atomic.Int64
+	carrying := func() bool {
+		return writing.Load() > 0 || time.Since(time.Unix(0, last.Load())) < 90*time.Second
+	}
+	keepAlive(ctx, client, carrying)
+	keepAlive(ctx, agent, carrying)
 	var to, from atomic.Int64
 	ended := make(chan struct{}, 2)
 	copyMessages := func(dst, src *websocket.Conn, n *atomic.Int64) {
@@ -477,8 +533,11 @@ func (s *Server) handlePassageStream(w http.ResponseWriter, r *http.Request) {
 			if err != nil || typ != websocket.MessageBinary {
 				return
 			}
-			wctx, wcancel := context.WithTimeout(ctx, time.Minute)
+			wctx, wcancel := context.WithTimeout(ctx, 2*time.Minute)
+			writing.Add(1)
 			err = dst.Write(wctx, websocket.MessageBinary, b)
+			last.Store(time.Now().UnixNano())
+			writing.Add(-1)
 			wcancel()
 			if err != nil {
 				return
@@ -493,13 +552,16 @@ func (s *Server) handlePassageStream(w http.ResponseWriter, r *http.Request) {
 	case <-ctx.Done():
 	}
 	stopped := ctx.Err() != nil
+	// Counted before the goodbye, which may take seconds: whoever ends the
+	// passage waits for the numbers (drained).
+	if _, err := s.store.CountPassage(context.WithoutCancel(ctx), p.ID, 0, to.Load(), from.Load()); err != nil {
+		s.log.Warn("passage: cannot count", "passage", p.ID, "err", err)
+	}
+	s.lans.remove(p.ID, place)
 	code, why := websocket.StatusNormalClosure, "the connection ended"
 	if stopped {
 		code, why = websocket.StatusPolicyViolation, "the passage has ended"
 	}
 	_ = client.Close(code, why)
 	cancel()
-	if _, err := s.store.CountPassage(context.WithoutCancel(ctx), p.ID, 0, to.Load(), from.Load()); err != nil {
-		s.log.Warn("passage: cannot count", "passage", p.ID, "err", err)
-	}
 }

@@ -108,6 +108,7 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 		WHERE d.key_id=$1 AND d.public_key=$2 AND t.token_hash=$3 AND t.revoked_at IS NULL AND t.expires_at > $4`,
 		proto.KeyID(pub), pub, auth.HashToken("enroll", token), s.now()).Scan(&known)
 	if err == nil {
+		_ = tx.Rollback(ctx) // gives its connection back before the next is taken
 		return s.Device(ctx, known)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {

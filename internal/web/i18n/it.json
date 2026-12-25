@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Il passaggio è terminato.",
   "Approved: the passage is open.": "Approvato: il passaggio è aperto.",
   "This passage is not open any more.": "Questo passaggio non è più aperto.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Solo un amministratore può assegnare un criterio con impostazioni di desktop remoto o BitLocker."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Solo un amministratore può assegnare un criterio con impostazioni di desktop remoto o BitLocker.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "Hai effettuato l'accesso tramite il FullZit che lo chiede, quindi il tuo accesso non può dargli più diritti di quelli che ha. Per farlo accedi con un account amministratore locale."
 }

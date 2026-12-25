@@ -47,6 +47,7 @@ func init() {
 func (a *Agent) installPackage(ctx context.Context, p proto.PackageInstall) (*proto.PackageResult, error) {
 	want, _ := hex.DecodeString(p.SHA256)
 	dir := filepath.Join(a.Dir, "packages", p.SHA256[:16])
+	_ = os.RemoveAll(dir) // nothing old beside the installer
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}

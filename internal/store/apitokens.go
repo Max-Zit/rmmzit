@@ -119,6 +119,11 @@ func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error)
 	return out, rows.Err()
 }
 
+// APITokenByID loads a token.
+func (s *Store) APITokenByID(ctx context.Context, id int64) (*APIToken, error) {
+	return scanToken(s.db.QueryRow(ctx, `SELECT `+tokenCols+` FROM api_tokens WHERE id=$1`, id))
+}
+
 // DeleteAPIToken removes a token of a user. A token of a FullZit connection
 // ends the whole connection.
 func (s *Store) DeleteAPIToken(ctx context.Context, userID, id int64) error {

@@ -33,12 +33,12 @@ func TestReadXauthority(t *testing.T) {
 			t.Errorf("%s for %d: %q, %v", tc.path, tc.uid, b, err)
 		}
 	}
-	if me != 0 { // the server of a user: the own file, not through a link
+	if me != 0 { // the server of a user: the own file
 		if _, err := readXauthority(good, me); err != nil {
 			t.Error(err)
 		}
-		if _, err := readXauthority(link, me); err == nil {
-			t.Error("a link was followed")
+		if _, err := readXauthority(link, me); err != nil { // a link to an own file is as good
+			t.Error(err)
 		}
 	}
 

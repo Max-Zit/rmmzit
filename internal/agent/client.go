@@ -207,6 +207,10 @@ func (a *Agent) Run(ctx context.Context) error {
 	helperDir = a.Dir
 	self = a
 	a.runCtx = ctx
+	for _, n := range takeDirNotes() {
+		a.Log.Warn("data folder: " + n)
+	}
+	sweepXauthority(a.Dir)
 	a.initPatches()
 	if err := ApplyWUPolicy(a.Dir); err != nil {
 		a.Log.Warn("cannot switch off the automatic Windows Update installation", "err", err)

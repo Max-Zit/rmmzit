@@ -247,8 +247,10 @@ type connectData struct {
 	Lan       bool // may open network passages
 	LanOn     bool // the console allows them at all
 	AsUserOn  bool // the console allows scripts as the signed-in user at all
-	OwnSSO    bool // the account signed in through this FullZit
-	Days      int
+	OwnSSO    bool // the account signed in through this FullZit, which is not known
+	// OwnRenewal: ... which is known; it may be renewed, but not get more.
+	OwnRenewal bool
+	Days       int
 }
 
 // connectBounce answers the first request, which comes from FullZit's site:
@@ -341,7 +343,8 @@ func (s *Server) connectDataFor(r *http.Request, req connectRequest) (*connectDa
 	if x, err := s.lanSettings(r.Context()); err == nil {
 		d.LanOn = x.Enabled
 	}
-	d.OwnSSO = known == nil && u.Source == "sso" && s.ssoIs(r.Context(), req.Origin)
+	own := u.Source == "sso" && s.ssoIs(r.Context(), req.Origin)
+	d.OwnSSO, d.OwnRenewal = own && known == nil, own && known != nil
 	return d, nil
 }
 
@@ -387,6 +390,7 @@ var (
 	errConnectLink  = uiErr("The link is not a valid FullZit connection request.")
 	errConnectGone  = uiErr("This page is too old or was already used. Start again in FullZit.")
 	errConnectTyped = uiErr("This is not the address the request came from. Check it: if you did not start this in your own FullZit, cancel.")
+	errConnectMore  = uiErr("You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.")
 	errConnectSSO   = uiErr("You signed in through the FullZit that asks, so your sign-in cannot confirm a new connection to it. Sign in with a local administrator account.")
 	errConnectFresh = uiErr("Sign out and sign in again to confirm it is you, then repeat this within 5 minutes.")
 )
@@ -444,6 +448,10 @@ func (s *Server) handleConnectAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.OwnSSO {
 		fail(errConnectSSO)
+		return
+	}
+	if k := d.Known; d.OwnRenewal && (d.Actions && !k.Actions || d.RunAsUser && !k.RunAsUser || d.ManageAD && !k.ManageAD || d.Lan && !k.LanPassage) {
+		fail(errConnectMore)
 		return
 	}
 	wrong := errWrongCode
@@ -584,8 +592,8 @@ func (s *Server) apiConnectToken(w http.ResponseWriter, r *http.Request) {
 	g.Address = s.connectAddress(r)
 	// A renewal keeps the addresses an administrator entered, as long as
 	// FullZit still comes from one of them.
-	if old, err := s.store.ConnectionByOrigin(r.Context(), g.Origin); err == nil && old.Address != "" && tokenFromHere(r, old.Address) {
-		g.Address = old.Address
+	if old, err := s.store.ConnectionByOrigin(r.Context(), g.Origin); err == nil && old.AddressSet && tokenFromHere(r, old.Address) {
+		g.Address, g.AddressSet = old.Address, true
 	}
 	// The lock keeps a second use of the code from missing the connection.
 	s.connects.mu.Lock()

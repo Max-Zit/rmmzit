@@ -299,20 +299,10 @@ func policyFrom(ctx context.Context) *int64 {
 	return nil
 }
 
-// scheduleStill reports whether the schedule of a waiting run still covers
-// the device (it may have been moved or lost its tag since).
+// scheduleStill reports whether the schedule of a waiting run is on and
+// still covers the device (it may have been moved or lost its tag since).
 func (s *Server) scheduleStill(ctx context.Context, jr store.JobRun) (bool, error) {
-	list, err := s.store.Schedules(ctx, 0)
-	if err != nil {
-		return false, err
-	}
-	for _, sc := range list {
-		if sc.ID == *jr.ScheduleID {
-			ids, err := s.store.ResolveTarget(ctx, nil, sc.Target)
-			return slices.Contains(ids, jr.DeviceID), err
-		}
-	}
-	return false, nil
+	return s.store.ScheduleCovers(ctx, *jr.ScheduleID, jr.DeviceID)
 }
 
 // policyJobStill is policyStill for a job of a policy: a script of its

@@ -129,6 +129,13 @@ func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, 
 	} else if cur.Isolated && s.hub.get(d.ID) != nil {
 		return false, errDeviceIsolated
 	}
+	if list, err := s.store.Passages(r.Context(), d.ID, 20); err == nil {
+		for i := range list {
+			if list[i].Active() {
+				_ = s.endPassage(r.Context(), &list[i], s.issuer(r), clientIP(r), store.PassageEnded, "the device was removed")
+			}
+		}
+	}
 	// An online agent uninstalls itself first (and gives Windows Update its
 	// own settings back); an offline one is removed by hand.
 	removing = s.call(r.Context(), d.ID, s.issuer(r), proto.KindAgentRemove, nil, nil, 15*time.Second) == nil

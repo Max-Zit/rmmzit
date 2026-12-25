@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Der Durchgang ist beendet.",
   "Approved: the passage is open.": "Genehmigt: Der Durchgang ist offen.",
   "This passage is not open any more.": "Dieser Durchgang ist nicht mehr offen.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Nur ein Administrator darf eine Richtlinie mit Remotedesktop- oder BitLocker-Einstellungen zuweisen."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Nur ein Administrator darf eine Richtlinie mit Remotedesktop- oder BitLocker-Einstellungen zuweisen.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "Sie haben sich über das FullZit angemeldet, das anfragt; Ihre Anmeldung kann ihm daher nicht mehr Rechte geben, als es hat. Melden Sie sich dafür mit einem lokalen Administratorkonto an."
 }

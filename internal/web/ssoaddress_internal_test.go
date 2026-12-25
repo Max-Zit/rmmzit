@@ -96,6 +96,23 @@ func TestSSOAddressIsNotTheHostHeader(t *testing.T) {
 		t.Fatalf("still unknown: %s", b)
 	}
 
+	for n, want := range map[string]bool{"*.example.com rmm.example.com": true, "*.example.com a.b.example.com": false, "*.example.com example.com": false, "RMM.example.com rmm.example.com": true, "*.0.0.1 127.0.0.1": false} {
+		name, host, _ := strings.Cut(n, " ")
+		if certNames(name, host) != want {
+			t.Errorf("%s: want %v", n, want)
+		}
+	}
+	// The address agents are told is the console's own too.
+	if b := base("agents.example.org"); b != "refused" {
+		t.Fatal(b)
+	}
+	if err := e.st.SetSetting(e.ctx, "network", NetworkSettings{MgmtListen: ":8443", AgentListen: ":8444", PublicAgentURL: "https://agents.example.org:8444"}); err != nil {
+		t.Fatal(err)
+	}
+	if b := base("agents.example.org"); b != "https://agents.example.org" {
+		t.Fatal(b)
+	}
+
 	// OpenID Connect: the provider itself refuses an address that is not
 	// registered; a saved address wins there too.
 	if b, err := e.srv.ssoBase(e.ctx, SSOSettings{Protocol: "oidc"}, req("other.example.net")); err != nil || b != "https://other.example.net" {

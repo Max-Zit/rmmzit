@@ -75,9 +75,13 @@ type ProgramsResult struct {
 // Uninstall is the argument of sw.uninstall.
 type Uninstall struct {
 	Key string `json:"key"`
-	// Auto: a policy removes it, nobody looked at it.
+	// Auto: a policy removes it, nobody looked at it. Only for agents from
+	// AutoUninstallVersion: older ones refuse an argument they do not know.
 	Auto bool `json:"auto,omitempty"`
 }
+
+// AutoUninstallVersion is the first agent that knows Uninstall.Auto.
+const AutoUninstallVersion = "0.30.0"
 
 // UninstallResult is the answer of sw.uninstall; the program is gone when
 // there is no error.

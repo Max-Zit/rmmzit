@@ -132,6 +132,11 @@ func pathTrusted(path string) error { return pathTrustedBut(path, nil) }
 
 // pathTrustedBut is pathTrusted with accounts that may change it too.
 func pathTrustedBut(path string, also []*windows.SID) error {
+	return pathTrustedFor(path, also, changeRights)
+}
+
+// pathTrustedFor is pathTrustedBut for some rights only.
+func pathTrustedFor(path string, also []*windows.SID, rights uint32) error {
 	fi, err := os.Lstat(path) // #nosec G703 -- fixed tool paths under ProgramData
 	if err != nil {
 		return err
@@ -167,7 +172,10 @@ func pathTrustedBut(path string, also []*windows.SID) error {
 			return err
 		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) // #nosec G103 -- the SID follows the ACE header
-		if aceLetsChange(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask), sid) && !slices.ContainsFunc(also, sid.Equals) {
+		if aceLetsChange(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask)&rights, sid) && (ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE || !slices.ContainsFunc(also, sid.Equals)) {
+			if t := ace.Header.AceType; t == aceAllowedObject || t == aceAllowedCallbackObject {
+				return fmt.Errorf("%s has permissions of an unusual kind", path)
+			}
 			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
 				return fmt.Errorf("what is inside %s may be changed by %s", path, sidName(sid))
 			}
@@ -184,7 +192,14 @@ func pathTrustedBut(path string, also []*windows.SID) error {
 // creator of a new file rights on it, and creating one needs a right on
 // the folder itself, which is checked on its own.
 func aceLetsChange(aceType, flags byte, mask uint32, sid *windows.SID) bool {
-	if aceType != windows.ACCESS_ALLOWED_ACE_TYPE || mask&changeRights == 0 || adminSID(sid) {
+	switch aceType {
+	case windows.ACCESS_ALLOWED_ACE_TYPE, aceAllowedCallback:
+	case aceAllowedObject, aceAllowedCallbackObject:
+		return mask&changeRights != 0 // its SID is elsewhere: not read
+	default:
+		return false
+	}
+	if mask&changeRights == 0 || adminSID(sid) {
 		return false
 	}
 	if flags&windows.INHERIT_ONLY_ACE != 0 && sid.IsWellKnown(windows.WinCreatorOwnerSid) {
@@ -192,6 +207,14 @@ func aceLetsChange(aceType, flags byte, mask uint32, sid *windows.SID) bool {
 	}
 	return true
 }
+
+// The other kinds of entries that give rights: with a condition, and for
+// objects (only administrators can set them on files).
+const (
+	aceAllowedObject         = 5
+	aceAllowedCallback       = 9
+	aceAllowedCallbackObject = 11
+)
 
 // adminSID: SYSTEM, Administrators or TrustedInstaller.
 func adminSID(s *windows.SID) bool {

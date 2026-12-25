@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Průchod byl ukončen.",
   "Approved: the passage is open.": "Schváleno: průchod je otevřený.",
   "This passage is not open any more.": "Tento průchod už není otevřený.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Zásadu s nastavením vzdálené plochy nebo BitLockeru může přiřadit jen správce."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Zásadu s nastavením vzdálené plochy nebo BitLockeru může přiřadit jen správce.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "Přihlásili jste se přes FullZit, který o to žádá, proto mu vaše přihlášení nemůže dát více oprávnění, než má. K tomu se přihlaste místním účtem správce."
 }

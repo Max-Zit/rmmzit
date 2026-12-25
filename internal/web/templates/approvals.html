@@ -3,8 +3,8 @@
 <h1>{{.T "Approvals"}}</h1>
 <p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: disabling an account, a new password, scripts and new programs."}} {{.T "Network passages to an address other than the router wait here too, up to 4 hours."}}</p>
 {{range .Data.Passages}}<section class="panel">
-  <h2>{{$.T "Network passage to %s" (print .Address ":" .Port)}}</h2>
-  <p>{{$.T "Through"}}: <a href="/devices/{{.DeviceID}}">{{.Device}}</a> <span class="muted">({{.Customer}} / {{.Site}})</span><br>
+  <h2>{{$.T "Network passage to %s" (print .Target)}}</h2>
+  <p>{{$.T "Through"}}: <a href="/devices/{{.DeviceID}}">{{.Device}}</a>{{if and .D.RealHostname (ne .D.RealHostname .D.Hostname)}} · {{$.T "computer name"}} <b>{{controls .D.RealHostname}}</b>{{end}} <span class="muted">({{.Customer}} / {{.Site}})</span><br>
   {{$.T "Asked by"}}: {{.CreatedBy}}, {{$.Time .CreatedAt}} · {{$.T "waits until %s" ($.Time .ExpiresAt)}}<br>
   {{$.T "Reason"}}: {{controls .Reason}}<br>{{$.T "Open for %d minutes after your approval; you can end it at any time." .Minutes}}</p>
   <form method="post" action="/passages/{{.ID}}/answer" class="row">

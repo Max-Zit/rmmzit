@@ -41,12 +41,12 @@ var (
 		d := net.Dialer{Timeout: lanDialTimeout}
 		return d.DialContext(ctx, "tcp", addr)
 	}
-	LanAllows = func(ctx context.Context, target netip.Addr, approved bool, serverURL string) error {
+	LanAllows = func(target netip.Addr, approved bool, server []netip.Addr) error {
 		n, err := localNets()
 		if err != nil {
 			return err
 		}
-		return n.allows(target, approved, serverAddrs(ctx, serverURL))
+		return n.allows(target, approved, server)
 	}
 )
 
@@ -73,7 +73,14 @@ func init() {
 		if err != nil {
 			return nil, err
 		}
-		if err := LanAllows(ctx, target, a.Approved, self.Cfg.ServerURL); err != nil {
+		server := serverAddrs(ctx, self.Cfg.ServerURL)
+		if c := self.connAddr.Load(); c != nil && c.IsValid() {
+			server = append(server, c.Addr().Unmap().WithZone(""))
+		}
+		if len(server) == 0 {
+			return nil, errors.New("the address of the RMMZit server cannot be found, so it cannot be excluded")
+		}
+		if err := LanAllows(target, a.Approved, server); err != nil {
 			return nil, err
 		}
 		if lanStreams.Add(1) > maxLanStreams {
@@ -109,7 +116,8 @@ func carry(ctx context.Context, ws *websocket.Conn, conn net.Conn, log *slog.Log
 	defer ws.CloseNow()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	go keepAlive(ctx, ws, streamPingEvery, streamPingWait)
+	var use inUse
+	go keepAlive(ctx, lanPinger{ws, &use}, streamPingEvery, streamPingWait)
 	done := make(chan struct{}, 2)
 	go func() { // device → server
 		buf := make([]byte, proto.LanChunk/2)
@@ -117,7 +125,9 @@ func carry(ctx context.Context, ws *websocket.Conn, conn net.Conn, log *slog.Log
 			n, err := conn.Read(buf)
 			if n > 0 {
 				wctx, wcancel := context.WithTimeout(ctx, lanWriteLimit)
+				end := use.begin()
 				werr := ws.Write(wctx, websocket.MessageBinary, buf[:n])
+				end()
 				wcancel()
 				if werr != nil {
 					break
@@ -139,7 +149,10 @@ func carry(ctx context.Context, ws *websocket.Conn, conn net.Conn, log *slog.Log
 				break
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(lanWriteLimit))
-			if _, err := conn.Write(b); err != nil {
+			end := use.begin()
+			_, err = conn.Write(b)
+			end()
+			if err != nil {
 				break
 			}
 		}
@@ -147,6 +160,44 @@ func carry(ctx context.Context, ws *websocket.Conn, conn net.Conn, log *slog.Log
 	}()
 	<-done
 	log.Info("passage: a connection ended")
+}
+
+// inUse says whether a connection is carrying data. While one side takes
+// its time (a router that writes a new system to its flash), nobody reads
+// the answers to pings on the other: a missing one means nothing then.
+type inUse struct {
+	writing atomic.Int32
+	last    atomic.Int64 // Unix nanoseconds
+}
+
+// begin notes a write; the returned function its end.
+func (u *inUse) begin() func() {
+	u.writing.Add(1)
+	return func() {
+		u.last.Store(time.Now().UnixNano())
+		u.writing.Add(-1)
+	}
+}
+
+func (u *inUse) now() bool {
+	return u.writing.Load() > 0 || time.Since(time.Unix(0, u.last.Load())) < lanWriteLimit+streamPingWait
+}
+
+// lanPinger pings only a connection that carries nothing.
+type lanPinger struct {
+	*websocket.Conn
+	use *inUse
+}
+
+func (p lanPinger) Ping(ctx context.Context) error {
+	if p.use.now() {
+		return nil
+	}
+	err := p.Conn.Ping(ctx)
+	if p.use.now() {
+		return nil // it was used meanwhile
+	}
+	return err
 }
 
 // lanNets are the networks of this computer.

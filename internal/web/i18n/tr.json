@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Geçiş sonlandırıldı.",
   "Approved: the passage is open.": "Onaylandı: geçiş açık.",
   "This passage is not open any more.": "Bu geçiş artık açık değil.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici atayabilir."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici atayabilir.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "İsteği yapan FullZit üzerinden oturum açtınız; bu yüzden oturumunuz ona sahip olduğundan fazla hak veremez. Bunun için yerel bir yönetici hesabıyla oturum açın."
 }

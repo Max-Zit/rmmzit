@@ -2234,5 +2234,6 @@
   "The passage has ended.": "通路を終了しました。",
   "Approved: the passage is open.": "承認しました: 通路は開いています。",
   "This passage is not open any more.": "この通路はもう開いていません。",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "リモート デスクトップまたは BitLocker の設定を含むポリシーを割り当てられるのは管理者だけです。"
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "リモート デスクトップまたは BitLocker の設定を含むポリシーを割り当てられるのは管理者だけです。",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "要求元の FullZit 経由でサインインしているため、このサインインでは現在より多くの権限を与えることはできません。ローカル管理者アカウントでサインインしてください。"
 }

@@ -150,6 +150,7 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request) {
 		s.showUser(w, r, http.StatusBadRequest, u, "This account signs in through its directory; its password is changed there.")
 		return
 	}
+	s.dropConnects(u.ID) // before, so none is exchanged in between, and after
 	if err := s.store.SetPassword(r.Context(), u.ID, r.FormValue("password"), true, ""); err != nil {
 		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
 		return
@@ -168,6 +169,7 @@ func (s *Server) handleUserReset2FA(w http.ResponseWriter, r *http.Request) {
 		s.showUser(w, r, http.StatusBadRequest, u, "You cannot reset your own two-factor sign-in; ask another administrator.")
 		return
 	}
+	s.dropConnects(u.ID)
 	if err := s.store.ResetTwoFactor(r.Context(), u.ID); err != nil {
 		s.serverError(w, r, err)
 		return

@@ -230,11 +230,26 @@ func uninstallerTrusted(exe string) error {
 	if !localFixed(exe) {
 		return fmt.Errorf("%s is not on a drive of this computer", exe)
 	}
+	if sys := os.Getenv("SystemRoot"); sys != "" && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(filepath.Clean(sys))+`\`) && !strings.EqualFold(filepath.Base(exe), "msiexec.exe") {
+		// cmd, PowerShell, rundll32 …: what they start is in the arguments.
+		return fmt.Errorf("%s only starts another program", exe)
+	}
 	if err := pathTrusted(filepath.Dir(exe)); err != nil {
 		return err
 	}
+	// Nobody else may exchange one of the folders above either.
+	for d := filepath.Dir(filepath.Dir(exe)); len(d) > 3; d = filepath.Dir(d) {
+		if err := pathTrustedFor(d, nil, exchangeRights); err != nil {
+			return err
+		}
+	}
 	return pathTrusted(exe)
 }
+
+// exchangeRights let someone put another folder in the place of one inside:
+// delete child, delete, permissions, owner. Creating new ones, which users
+// may in ProgramData, does not.
+const exchangeRights = 0x40 | windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL
 
 // localFixed: a full path on a built-in drive (not a share or a removable
 // or mapped drive).

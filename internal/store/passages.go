@@ -141,6 +141,23 @@ func (s *Store) PassagesOver(ctx context.Context) ([]LanPassage, error) {
 	return out, rows.Err()
 }
 
+// PassagesKept is how long ended passages are listed (the audit log has
+// them as long as it is kept).
+const PassagesKept = 180 * 24 * time.Hour
+
+// PurgePassages deletes old ended passages.
+func (s *Store) PurgePassages(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM lan_passages WHERE status IN ('ended', 'refused') AND ended_at < $1`, s.now().Add(-PassagesKept))
+	return err
+}
+
+// WaitingPassages counts the passages that wait for an administrator.
+func (s *Store) WaitingPassages(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM lan_passages WHERE status='pending_approval' AND expires_at > $1`, s.now()).Scan(&n)
+	return n, err
+}
+
 // CountPassage adds a connection and bytes to a passage; it returns how
 // many connections it has had.
 func (s *Store) CountPassage(ctx context.Context, id int64, conns int, to, from int64) (int, error) {

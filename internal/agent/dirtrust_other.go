@@ -10,6 +10,8 @@ func trustDataDir(string) error { return nil }
 
 func cleanLegacy(string) error { return nil }
 
+func takeDirNotes() []string { return nil }
+
 func fileTrusted(string) bool { return true }
 
 func moveAside(string) error { return nil }

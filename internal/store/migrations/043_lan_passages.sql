@@ -3,6 +3,9 @@
 -- end, and a right of the connection).
 ALTER TABLE sites ADD COLUMN lan_passage_until timestamptz;
 ALTER TABLE api_tokens ADD COLUMN lan_passage boolean NOT NULL DEFAULT false;
+-- The addresses of a connection were entered by an administrator (also
+-- none): a renewal keeps them.
+ALTER TABLE fullzit_connections ADD COLUMN address_set boolean NOT NULL DEFAULT false;
 CREATE TABLE lan_passages (
     id           bigserial PRIMARY KEY,
     device_id    bigint NOT NULL REFERENCES devices(id) ON DELETE CASCADE,

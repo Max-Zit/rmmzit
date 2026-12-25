@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Prolaz je prekinut.",
   "Approved: the passage is open.": "Odobreno: prolaz je otvoren.",
   "This passage is not open any more.": "Ovaj prolaz više nije otvoren.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da dodeli samo administrator."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da dodeli samo administrator.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "Prijavili ste se preko FullZit-a koji traži pristup, pa vaša prijava ne može da mu da više prava nego što ima. Za to se prijavite lokalnim administratorskim nalogom."
 }

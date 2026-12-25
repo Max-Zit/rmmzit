@@ -361,13 +361,15 @@ func publicStatusDir() string {
 	}
 	// An existing one that users could write to: closed, and what they put
 	// in is removed (a link there would lead SYSTEM to another file).
-	if _, err := closeDir(dir, lock); err != nil {
+	if closeDir(dir, lock, false) != nil {
 		return ""
 	}
 	if lock() != nil {
 		return ""
 	}
-	if !dirTrusted(dir) {
+	// What could not be removed (held open) is never written through.
+	status := filepath.Join(dir, statusFile)
+	if own, err := ownEntry(status, nil); !dirTrusted(dir) || err != nil || !own && exists(status) {
 		return ""
 	}
 	return dir

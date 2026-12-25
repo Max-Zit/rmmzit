@@ -38,6 +38,8 @@ type Connection struct {
 	ManageAD  bool // ... that may manage domain accounts
 	// LanPassage: ... that may open network passages (passages.go).
 	LanPassage bool
+	// AddressSet: an administrator entered Address.
+	AddressSet bool
 }
 
 // ConnectionGrant is what an administrator allowed.
@@ -51,6 +53,7 @@ type ConnectionGrant struct {
 	ManageAD   bool
 	Address    string
 	LanPassage bool
+	AddressSet bool
 }
 
 // ErrNotAllowed: the approver may not (or no longer) connect a FullZit.
@@ -58,7 +61,7 @@ var ErrNotAllowed = fmt.Errorf("the approver is not an active %s", RoleAdmin)
 
 const connCols = `c.id, c.origin, c.name, c.user_id, u.username, c.created_at, c.renewed_at, c.expires_at, c.address,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.connection_id=c.id),
-	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false), COALESCE(a.lan_passage, false)`
+	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false), COALESCE(a.lan_passage, false), c.address_set`
 
 const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 	LEFT JOIN api_tokens a ON a.connection_id=c.id AND a.connection_kind='action'`
@@ -66,7 +69,7 @@ const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 func scanConn(row interface{ Scan(...any) error }) (*Connection, error) {
 	var c Connection
 	if err := row.Scan(&c.ID, &c.Origin, &c.Name, &c.UserID, &c.Approver, &c.CreatedAt, &c.RenewedAt, &c.ExpiresAt, &c.Address,
-		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD, &c.LanPassage); err != nil {
+		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD, &c.LanPassage, &c.AddressSet); err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil
@@ -132,9 +135,9 @@ func (s *Store) Connect(ctx context.Context, g ConnectionGrant) (c *Connection, 
 	now := s.now()
 	expires := now.AddDate(0, 0, days)
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO fullzit_connections(origin, name, user_id, created_at, renewed_at, expires_at, address) VALUES($1,$2,$3,$4,$4,$5,$6)
-		ON CONFLICT (origin) DO UPDATE SET name=EXCLUDED.name, user_id=EXCLUDED.user_id, renewed_at=EXCLUDED.renewed_at, expires_at=EXCLUDED.expires_at, address=EXCLUDED.address
-		RETURNING id, (xmax <> 0)`, g.Origin, g.Name, g.Approver, now, expires, g.Address).Scan(&id, &known)
+	err = tx.QueryRow(ctx, `INSERT INTO fullzit_connections(origin, name, user_id, created_at, renewed_at, expires_at, address, address_set) VALUES($1,$2,$3,$4,$4,$5,$6,$7)
+		ON CONFLICT (origin) DO UPDATE SET name=EXCLUDED.name, user_id=EXCLUDED.user_id, renewed_at=EXCLUDED.renewed_at, expires_at=EXCLUDED.expires_at, address=EXCLUDED.address, address_set=EXCLUDED.address_set
+		RETURNING id, (xmax <> 0)`, g.Origin, g.Name, g.Approver, now, expires, g.Address, g.AddressSet).Scan(&id, &known)
 	if err != nil {
 		return fail(err)
 	}
@@ -172,7 +175,7 @@ func (s *Store) Connect(ctx context.Context, g ConnectionGrant) (c *Connection, 
 // ("": no limit).
 func (s *Store) SetConnectionAddress(ctx context.Context, id int64, address string) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE fullzit_connections SET address=$2 WHERE id=$1`, id, address)
+		tag, err := tx.Exec(ctx, `UPDATE fullzit_connections SET address=$2, address_set=true WHERE id=$1`, id, address)
 		if err == nil && tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}

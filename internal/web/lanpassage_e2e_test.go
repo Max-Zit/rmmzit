@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func newLanEnv(t *testing.T) *lanEnv {
 		}
 		return (&net.Dialer{}).DialContext(ctx, "tcp", echo.Addr().String())
 	}
-	agent.LanAllows = func(_ context.Context, a netip.Addr, approved bool, _ string) error {
+	agent.LanAllows = func(a netip.Addr, approved bool, _ []netip.Addr) error {
 		if a.String() != lanGateway && !approved {
 			return errors.New("not the gateway")
 		}
@@ -225,6 +226,10 @@ func TestLanPassage(t *testing.T) {
 		t.Fatal(r.code, r.loc)
 	}
 	e.closed("End now", ws)
+	var detail string
+	if err := e.st.Pool().QueryRow(t.Context(), `SELECT detail FROM audit_log WHERE action='passage.end' ORDER BY id DESC LIMIT 1`).Scan(&detail); err != nil || !strings.Contains(detail, "4 connections, 58.6 KB to the device") {
+		t.Errorf("the audit entry misses the traffic: %q %v", detail, err)
+	}
 	waitFor(t, "the count", func() bool {
 		_, a := e.call("GET", "/api/v1/passages/"+itoa(p.ID), "", e.tok.Action)
 		return a.Status == "ended" && a.Connections == 4 && a.To == 60012 && a.From == 60012
@@ -263,6 +268,9 @@ func TestLanPassageApproval(t *testing.T) {
 	}
 	if _, code := e.dial(p.ID, lanFZ, e.tok.Action); code != http.StatusConflict {
 		t.Fatalf("before the approval: %d", code)
+	}
+	if b := e.admin.get("/").body; !strings.Contains(b, `href="/approvals"`) || !regexp.MustCompile(`href="/approvals"(?s:.{0,400}?)>1<`).MatchString(b) {
+		t.Error("the menu does not count the waiting passage")
 	}
 	if b := e.admin.get("/approvals").body; !strings.Contains(b, lanOther+":22") || !strings.Contains(b, "Router replacement #12") {
 		t.Fatal("not under Approvals")
@@ -355,6 +363,25 @@ func TestLanPassageRefused(t *testing.T) {
 	exec(`UPDATE users SET role='admin'`)
 	u, _ := e.st.UserByName(ctx, "admin")
 	e.connect(u.ID, true, lanFZ)
+	// The connection gets other addresses, or new secrets: what is open ends,
+	// the passage itself stays.
+	c, err := e.st.ConnectionByOrigin(ctx, fzOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, p = e.ask(lanGateway, "22")
+	ws, _ = e.dial(p.ID, lanFZ, e.tok.Action)
+	if err := e.st.SetConnectionAddress(ctx, c.ID, "10.1.1.1"); err != nil {
+		t.Fatal(err)
+	}
+	e.closed("other addresses", ws)
+	e.connect(u.ID, true, lanFZ)
+	ws, code := e.dial(p.ID, lanFZ, e.tok.Action)
+	if ws == nil {
+		t.Fatal("after a renewal:", code)
+	}
+	e.connect(u.ID, true, lanFZ)
+	e.closed("new secrets", ws)
 	// A device moved to another site; a token without the right, without an
 	// address, or deleted.
 	_, p = e.ask(lanGateway, "22")

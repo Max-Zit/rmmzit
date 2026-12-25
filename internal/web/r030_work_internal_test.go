@@ -148,6 +148,23 @@ func TestScheduleCoversDeviceStill(t *testing.T) {
 	if still(d.ID, sc.ID) {
 		t.Fatal("a moved device still runs the script")
 	}
+	if _, err := e.st.MoveDevice(e.ctx, d.ID, d.SiteID); err != nil || !still(d.ID, sc.ID) {
+		t.Fatal("back again:", err)
+	}
+	if err := e.st.SetScheduleEnabled(e.ctx, sc.ID, false); err != nil || still(d.ID, sc.ID) {
+		t.Fatal("a schedule that is off still runs:", err)
+	}
+	// Deleting a schedule cancels what still waits.
+	j := &store.ScriptJob{ScriptID: &lib.ID, ScheduleID: &sc.ID, Name: "x", Shell: "powershell", Body: "x", Timeout: 60, CreatedBy: "ana", ExpiresAt: e.now.Add(time.Hour)}
+	if err := e.st.CreateJob(e.ctx, j, []int64{d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.DeleteSchedule(e.ctx, sc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := e.st.ClaimJobRuns(e.ctx, []int64{d.ID}, 5); err != nil || len(runs) != 0 {
+		t.Fatal("a run of a deleted schedule starts:", runs, err)
+	}
 }
 
 // A reset or disabled account takes its waiting work with it; other

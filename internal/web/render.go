@@ -203,9 +203,10 @@ var funcs = template.FuncMap{
 		}
 		return *p
 	},
-	"add":         func(a, b int) int { return a + b },
-	"shell":       shellName,
-	"hourChoices": func() []int { return []int{2, 4, 8, 24, maxLanSiteHours} },
+	"add":           func(a, b int) int { return a + b },
+	"shell":         shellName,
+	"hourChoices":   func() []int { return []int{2, 4, 8, 24, maxLanSiteHours} },
+	"passageTarget": func(p store.LanPassage) string { return lanTarget(&p) },
 	"passages": func(p *Page, list []store.LanPassage, back string) map[string]any {
 		return map[string]any{"P": p, "List": list, "Back": back}
 	},
@@ -294,6 +295,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 		p.DevNo2FAIgnored = s.DevNo2FAIgnored
 		p.TwoFAMode = s.twoFABanner(r)
 		p.Approvals, _ = s.store.PendingTaskCount(r.Context())
+		if n, err := s.store.WaitingPassages(r.Context()); err == nil {
+			p.Approvals += n
+		}
 	}
 	p.Asset = assetVersion
 	p.Path = r.URL.RequestURI()

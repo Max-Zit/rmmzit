@@ -41,18 +41,24 @@ func copyXauthority(dir string, x xServer) (string, func(), error) {
 	return f.Name(), remove, nil
 }
 
+// sweepXauthority removes copies that an agent left that was stopped with
+// its helper.
+func sweepXauthority(dir string) {
+	old, _ := filepath.Glob(filepath.Join(dir, "xauth-*"))
+	for _, f := range old {
+		_ = os.Remove(f)
+	}
+}
+
 // readXauthority reads the file: a regular one of sensible size, and for the
-// server of a user one that belongs to this user (so not a file only root
-// may read that the name leads to).
+// server of a user one that belongs to this user or that everybody may read
+// (so not a file only root may read that the name leads to).
 func readXauthority(path string, uid int) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("not a full path")
 	}
-	flags := os.O_RDONLY | syscall.O_NONBLOCK // a pipe must not hold up the agent
-	if uid != 0 {
-		flags |= syscall.O_NOFOLLOW
-	}
-	f, err := os.OpenFile(path, flags, 0) // #nosec G304 -- checked right below, on the open file
+	// O_NONBLOCK: a pipe must not hold up the agent.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- checked right below, on the open file (also behind a link)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +70,7 @@ func readXauthority(path string, uid int) ([]byte, error) {
 	if !fi.Mode().IsRegular() || fi.Size() > maxXauthority {
 		return nil, errors.New("not a regular file of sensible size")
 	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); uid != 0 && (!ok || int(st.Uid) != uid) {
+	if st, ok := fi.Sys().(*syscall.Stat_t); uid != 0 && (!ok || int(st.Uid) != uid && fi.Mode().Perm()&0o004 == 0) {
 		return nil, errors.New("it does not belong to the user of the X server")
 	}
 	return io.ReadAll(io.LimitReader(f, maxXauthority))

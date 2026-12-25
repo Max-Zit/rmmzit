@@ -24,6 +24,14 @@ func (p *Page) EndReason(why string) string {
 	return p.T(why)
 }
 
+// passageRow is a waiting passage under Approvals, with what the device
+// really is.
+type passageRow struct {
+	store.LanPassage
+	Target string
+	D      *store.Device
+}
+
 type lanData struct {
 	S     LanSettings
 	Ports string

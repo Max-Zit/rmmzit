@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -130,17 +129,28 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 
 type approvalsData struct {
 	Rows     []approvalRow
-	Passages []store.LanPassage // that wait
+	Passages []passageRow // that wait
 }
 
-func (s *Server) waitingPassages(ctx context.Context) ([]store.LanPassage, error) {
+func (s *Server) waitingPassages(ctx context.Context) ([]passageRow, error) {
 	list, err := s.store.Passages(ctx, 0, lanListed)
-	return slices.DeleteFunc(list, func(p store.LanPassage) bool { return p.Status != store.StatusPending || !p.ExpiresAt.After(s.now()) }), err
+	var out []passageRow
+	for _, p := range list {
+		if p.Status != store.StatusPending || !p.ExpiresAt.After(s.now()) {
+			continue
+		}
+		d, err := s.store.Device(ctx, p.DeviceID)
+		if err != nil {
+			continue
+		}
+		out = append(out, passageRow{LanPassage: p, Target: lanTarget(&p), D: d})
+	}
+	return out, err
 }
 
 func (s *Server) showApprovals(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
 	rows, err := s.approvalRows(r.Context())
-	var waiting []store.LanPassage
+	var waiting []passageRow
 	if err == nil {
 		waiting, err = s.waitingPassages(r.Context())
 	}

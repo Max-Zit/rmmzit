@@ -2234,5 +2234,6 @@
   "The passage has ended.": "Проход завершён.",
   "Approved: the passage is open.": "Одобрено: проход открыт.",
   "This passage is not open any more.": "Этот проход больше не открыт.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Политику с настройками удалённого рабочего стола или BitLocker может назначить только администратор."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Политику с настройками удалённого рабочего стола или BitLocker может назначить только администратор.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "Вы вошли через FullZit, который запрашивает доступ, поэтому ваш вход не может дать ему больше прав, чем у него есть. Для этого войдите под локальной учётной записью администратора."
 }

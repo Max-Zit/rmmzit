@@ -2234,5 +2234,6 @@
   "The passage has ended.": "De doorgang is beëindigd.",
   "Approved: the passage is open.": "Goedgekeurd: de doorgang is open.",
   "This passage is not open any more.": "Deze doorgang is niet meer open.",
-  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Alleen een beheerder mag een beleid met instellingen voor extern bureaublad of BitLocker toewijzen."
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Alleen een beheerder mag een beleid met instellingen voor extern bureaublad of BitLocker toewijzen.",
+  "You signed in through the FullZit that asks, so your sign-in cannot give it more rights than it has. Sign in with a local administrator account for that.": "U hebt zich aangemeld via de FullZit die erom vraagt; uw aanmelding kan die daarom niet meer rechten geven dan hij heeft. Meld u daarvoor aan met een lokaal beheerdersaccount."
 }

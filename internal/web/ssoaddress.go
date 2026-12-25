@@ -74,11 +74,21 @@ func (s *Server) ssoBase(ctx context.Context, c SSOSettings, r *http.Request) (s
 	return baseURL(r), nil
 }
 
-// ownHost reports whether the console knows a name as its own. A wildcard
-// in the certificate does not count: other services share it.
+// ownHost reports whether the console knows a name as its own: from its
+// certificate (also a wildcard of it: a sign-in that worked before 0.30 must
+// go on), from the address agents are told, or because an administrator used
+// the console there.
 func (s *Server) ownHost(ctx context.Context, host string) bool {
 	if s.TLS != nil {
-		if i := s.TLS.Info(); i != nil && slices.ContainsFunc(i.Names, func(n string) bool { return strings.EqualFold(n, host) }) {
+		if i := s.TLS.Info(); i != nil && slices.ContainsFunc(i.Names, func(n string) bool { return certNames(n, host) }) {
+			return true
+		}
+	}
+	if strings.EqualFold(s.Cert(ctx).Hostname, host) {
+		return true
+	}
+	if n, err := s.Network(ctx); err == nil && n.PublicAgentURL != "" {
+		if u, err := url.Parse(n.PublicAgentURL); err == nil && strings.EqualFold(u.Hostname(), host) {
 			return true
 		}
 	}
@@ -86,6 +96,16 @@ func (s *Server) ownHost(ctx context.Context, host string) bool {
 	defer s.ssoHosts.mu.Unlock()
 	s.ssoHosts.load(ctx, s)
 	return slices.Contains(s.ssoHosts.list, host)
+}
+
+// certNames reports whether a name of a certificate covers host ("*" for
+// exactly one label).
+func certNames(name, host string) bool {
+	if rest, ok := strings.CutPrefix(name, "*."); ok {
+		_, parent, dot := strings.Cut(host, ".")
+		return dot && net.ParseIP(host) == nil && strings.EqualFold(parent, rest)
+	}
+	return strings.EqualFold(name, host)
 }
 
 // ssoHostList are the names of settingSSOHosts, read once.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // LibScript is a saved script of the library.
@@ -387,10 +389,37 @@ func (s *Store) SetScheduleEnabled(ctx context.Context, id int64, on bool) error
 	return err
 }
 
-// DeleteSchedule removes a schedule.
+// DeleteSchedule removes a schedule with its runs that still wait for a
+// device.
 func (s *Store) DeleteSchedule(ctx context.Context, id int64) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM script_schedules WHERE id=$1`, id)
-	return err
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE script_job_devices jd SET status='cancelled', updated_at=$2 FROM script_jobs j
+			WHERE j.schedule_id=$1 AND jd.job_id=j.id AND jd.status='pending'`, id, s.now()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM script_schedules WHERE id=$1`, id)
+		return err
+	})
+}
+
+// ScheduleCovers reports whether a schedule is switched on and covers a
+// device now.
+func (s *Store) ScheduleCovers(ctx context.Context, id, deviceID int64) (bool, error) {
+	list, err := s.Schedules(ctx, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, sc := range list {
+		if sc.ID != id {
+			continue
+		}
+		t := sc.Target
+		var ok bool
+		err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+deviceFrom+`WHERE d.id=$1 AND ($2 OR x.customer_id = ANY($3::bigint[]) OR d.site_id = ANY($4::bigint[]) OR d.id = ANY($5::bigint[])
+			OR d.id IN (SELECT device_id FROM device_tags WHERE tag_id = ANY($6::bigint[]))))`, deviceID, t.All, t.Customers, t.Sites, t.Devices, t.Tags).Scan(&ok)
+		return ok && sc.Enabled, err
+	}
+	return false, nil
 }
 
 // MarkScheduleFired records the time a schedule created a job; it fails

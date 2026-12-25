@@ -5,6 +5,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -189,11 +190,15 @@ func startHelper(dir string, a proto.RDStart) error {
 	removeAuth := func() {}
 	if x.auth != "" {
 		file, remove, err := copyXauthority(dir, x)
-		if err != nil {
+		switch {
+		case errors.Is(err, os.ErrNotExist): // cleaned up; many servers admit local root without it
+			env = append(env, "XAUTHORITY=/nonexistent")
+		case err != nil:
 			return err
+		default:
+			removeAuth = remove
+			env = append(env, "XAUTHORITY="+file)
 		}
-		removeAuth = remove
-		env = append(env, "XAUTHORITY="+file)
 	} else {
 		env = append(env, "XAUTHORITY=/nonexistent")
 	}
