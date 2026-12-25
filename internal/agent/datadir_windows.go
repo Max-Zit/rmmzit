@@ -394,12 +394,9 @@ func ownEnrollment(path string, full []*windows.SID) (bool, error) {
 
 // ownEntry: a real file (with no second name elsewhere, through which a
 // write would reach another file) or a real folder that belongs to SYSTEM,
-// Administrators or one of full. A missing one is not.
+// Administrators or one of full. A missing one is os.ErrNotExist.
 func ownEntry(path string, full []*windows.SID) (bool, error) {
 	fi, err := os.Lstat(path) // #nosec G703 -- in the agent's own fixed folders
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
 	if err != nil {
 		return false, err
 	}

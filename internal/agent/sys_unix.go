@@ -11,6 +11,8 @@ import (
 
 func makeDataDir(dir string) error { return os.MkdirAll(dir, 0o700) }
 
+func createProtectedDir(dir string) error { return os.Mkdir(dir, 0o700) }
+
 func protectDir(dir string) error { return os.Chmod(dir, 0o700) } // #nosec G302 -- a directory needs the x bit; root only
 
 func markEnrolled(bool) {}

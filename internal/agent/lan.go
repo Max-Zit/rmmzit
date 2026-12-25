@@ -75,7 +75,7 @@ func init() {
 			return nil, err
 		}
 		server := serverAddrs(ctx, self.Cfg.ServerURL)
-		if c := self.connAddr.Load(); c != nil && c.IsValid() && !viaProxy(self.Cfg.ServerURL) {
+		if c := self.connAddr.Load(); c != nil && c.IsValid() && (len(server) == 0 || !viaProxy(self.Cfg.ServerURL)) {
 			server = append(server, c.Addr().Unmap().WithZone(""))
 		}
 		if len(server) == 0 {

@@ -99,6 +99,10 @@ func adoptLegacy(dir, old string) string {
 		// the enrollment out of the old folder; the next start removes what
 		// is left of it.
 		if os.Rename(old, dir) != nil {
+			// Made new and closed; one that somebody made meanwhile is not used.
+			if createProtectedDir(dir) != nil {
+				return old
+			}
 			if err := copyDir(old, dir); err != nil {
 				_ = os.RemoveAll(dir)
 				return old // used where it is; the next start tries again
@@ -122,14 +126,6 @@ func adoptLegacy(dir, old string) string {
 // copyDir copies a directory tree. Files that cannot be read (in use) are
 // skipped, except the enrollment itself.
 func copyDir(src, dst string) error {
-	// Closed before anything is in it; without the mark, so it is looked
-	// through once more.
-	if err := os.Mkdir(dst, 0o700); err != nil && !os.IsExist(err) { // #nosec G703 -- the agent's own fixed folder
-		return err
-	}
-	if err := ProtectDir(dst); err != nil {
-		return err
-	}
 	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -142,7 +138,7 @@ func copyDir(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o700)
 		}
-		if !d.Type().IsRegular() || strings.HasPrefix(rel, "folder-") {
+		if !d.Type().IsRegular() || strings.HasPrefix(rel, "folder-") { // the marks: the copy is looked through itself
 			return nil
 		}
 		b, err := os.ReadFile(p) // #nosec G304 G122 -- the agent's own folder, writable only by SYSTEM and administrators

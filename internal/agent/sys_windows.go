@@ -369,7 +369,7 @@ func publicStatusDir() string {
 	}
 	// What could not be removed (held open) is never written through.
 	status := filepath.Join(dir, statusFile)
-	if own, err := ownEntry(status, nil); !dirTrusted(dir) || err != nil || !own && exists(status) {
+	if own, err := ownEntry(status, nil); !dirTrusted(dir) || !own && !errors.Is(err, os.ErrNotExist) {
 		return ""
 	}
 	return dir
