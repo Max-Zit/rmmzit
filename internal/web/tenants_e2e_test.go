@@ -150,7 +150,12 @@ func TestTenantsWrite(t *testing.T) {
 	seeds := w.harvest(w.admin, web)
 	f := &findings{t: t}
 	total, works := 0, map[string]bool{}
-	for i, r := range web {
+	// The administrator, who only shows that the forms do something, comes
+	// after everybody else: some of these requests start work that goes on in
+	// the background and would be taken for that of the next request.
+	for n := range 2 * len(web) {
+		i, last := n%len(web), n >= len(web)
+		r := web[i]
 		if r.method != "POST" || skipRoute(r) {
 			continue
 		}
@@ -160,9 +165,9 @@ func TestTenantsWrite(t *testing.T) {
 			c         *client
 			tries     int
 		}{{"technician", w.secA, w.techA, 2 * more()}, {"read-only", w.secR, w.readA, more()}, {"administrator", w.secAdm, w.admin, 3}} {
-			control := who.name == "administrator" // shows that the forms do something
-			if control && strings.HasPrefix(r.pat, "/vulnerabilities/") {
-				continue // starts a scan that goes on beside the next requests
+			control := who.name == "administrator"
+			if control != last {
+				continue
 			}
 			cookies := map[string]string{}
 			for k, v := range who.c.cookies {
