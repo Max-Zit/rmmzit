@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -137,13 +138,17 @@ func (s *Server) removeDevice(r *http.Request, d *store.Device) (removing bool, 
 		// the seconds since the check above.
 		del = s.store.DeleteDeviceAnyway
 	}
-	if err := del(r.Context(), d.ID); err != nil {
+	kept, err := del(r.Context(), d.ID, s.issuer(r))
+	if err != nil {
 		return removing, err
 	}
 	s.disconnect(d.ID)
 	what := "its agent can no longer connect"
 	if removing {
 		what = "its agent is uninstalling itself"
+	}
+	if kept > 0 {
+		what += fmt.Sprintf("; its %d BitLocker recovery keys were kept (Settings → Keys of removed devices)", kept)
 	}
 	s.audit(r, "device.delete", "device:"+strconv.FormatInt(d.ID, 10), "removed device %q from site %q of %q; %s", d.Hostname, d.Site, d.Customer, what)
 	return removing, nil

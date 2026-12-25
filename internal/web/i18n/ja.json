@@ -2216,5 +2216,18 @@
   "too many at once": "同時に実行できる数を超えています",
   "too many recovery keys of this device": "このデバイスの回復キーが多すぎます",
   "until %s": "%s まで",
-  "update the agent of this device to 0.30 or newer": "このデバイスのエージェントを 0.30 以降に更新してください"
+  "update the agent of this device to 0.30 or newer": "このデバイスのエージェントを 0.30 以降に更新してください",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "BitLocker 回復キーは管理者のために保持されます（設定 → 削除したデバイスのキー）。ドライブは暗号化されたままです。",
+  "BitLocker recovery keys that were kept": "保持されている BitLocker 回復キー",
+  "Delete for good": "完全に削除",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "%s の回復キーを完全に削除しますか？ドライブがまだ暗号化されていてキーを要求された場合、データは失われます。",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "BitLocker 回復キー（%d 件）は管理者のために保持されます: 設定 → 削除したデバイスのキー。ドライブは暗号化されたままです。",
+  "Keys of removed devices": "削除したデバイスのキー",
+  "Name, customer or key ID": "名前、顧客、またはキー ID",
+  "No keys of removed devices.": "削除したデバイスのキーはありません。",
+  "Only the newest %d are shown: search for the device.": "最新の %d 件だけを表示しています。デバイスを検索してください。",
+  "Removed on": "削除日時",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "キーの表示にはパスワード（ディレクトリのアカウントでは認証アプリのコード）が必要で、監査ログに記録されます。キーはサーバーに暗号化して保存されます。古いキーは、デバイスを削除した後も保持されます。",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "デバイスを削除しても、その BitLocker 回復キーはここに残ります。ドライブはまだ暗号化されており、いつかキーを要求される可能性があるためです。このページを見られるのは管理者だけです。キーの表示には確認が必要で、監査ログに記録されます。",
+  "The key was deleted.": "キーを削除しました。"
 }

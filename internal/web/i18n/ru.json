@@ -2216,5 +2216,18 @@
   "too many at once": "слишком много одновременно",
   "too many recovery keys of this device": "слишком много ключей восстановления этого устройства",
   "until %s": "до %s",
-  "update the agent of this device to 0.30 or newer": "обновите агента этого устройства до версии 0.30 или новее"
+  "update the agent of this device to 0.30 or newer": "обновите агента этого устройства до версии 0.30 или новее",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "Ключи восстановления BitLocker сохраняются для администраторов (Настройки → Ключи удалённых устройств); диски остаются зашифрованными.",
+  "BitLocker recovery keys that were kept": "Сохранённые ключи восстановления BitLocker",
+  "Delete for good": "Удалить навсегда",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Удалить ключ восстановления устройства %s навсегда? Если его диск всё ещё зашифрован и запросит ключ, данные будут потеряны.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Его ключи восстановления BitLocker (%d) сохраняются для администраторов: Настройки → Ключи удалённых устройств. Диск остаётся зашифрованным.",
+  "Keys of removed devices": "Ключи удалённых устройств",
+  "Name, customer or key ID": "Имя, клиент или ID ключа",
+  "No keys of removed devices.": "Нет ключей удалённых устройств.",
+  "Only the newest %d are shown: search for the device.": "Показаны только %d последних: найдите устройство поиском.",
+  "Removed on": "Удалено",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Для показа ключа нужен ваш пароль (для учётных записей каталога — код из приложения-аутентификатора), и это записывается в журнал аудита. Ключи хранятся на сервере в зашифрованном виде; старые ключи сохраняются и после удаления устройства.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Когда устройство удаляют, его ключи восстановления BitLocker остаются здесь: его диск всё ещё зашифрован и однажды может запросить ключ. Эту страницу видят только администраторы. Показ ключа требует вашего подтверждения и записывается в журнал аудита.",
+  "The key was deleted.": "Ключ удалён."
 }

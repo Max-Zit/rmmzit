@@ -1,0 +1,29 @@
+{{template "app" .}}
+{{define "content"}}
+<h1>{{.T "Settings"}}</h1>
+<div class="settings">
+{{template "settingstabs" .}}
+<div class="settings-body">
+<section class="panel">
+  <h2>{{template "icon" "key"}}{{.T "Keys of removed devices"}}</h2>
+  <p class="muted">{{.T "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log."}}</p>
+  <form method="get" action="/settings/removed-keys" class="row"><input name="q" value="{{.Data.Q}}" maxlength="100" placeholder="{{.T "Name, customer or key ID"}}" aria-label="{{.T "Name, customer or key ID"}}"><button class="secondary">{{.T "Search"}}</button></form>
+  {{if .Data.Keys}}<div class="table-wrap"><table>
+    <thead><tr><th>{{.T "Device"}}</th><th>{{.T "Key ID"}}</th><th class="hide-sm">{{.T "Removed on"}}</th><th>{{.T "Recovery key"}}</th></tr></thead>
+    <tbody>{{range .Data.Keys}}<tr>
+      <td><b>{{.Name}}</b>{{if ne .Name .Hostname}} <span class="small muted">({{.Hostname}})</span>{{end}}<br><span class="small muted">{{.Customer}} / {{.Site}}</span></td>
+      <td class="small"><b>{{.Volume}}</b> <span class="mono">{{.ProtectorID}}</span>{{with .ReplacedAt}}<br><span class="muted">{{$.T "replaced %s; kept in case it is still the right one" ($.Time .)}}</span>{{end}}</td>
+      <td class="hide-sm small">{{$.Time .RemovedAt}}<br><span class="muted">{{.RemovedBy}}</span></td>
+      <td>{{with index $.Data.Revealed .ID}}<code class="mono recovery-key">{{.}}</code>{{else}}<form method="post" action="/settings/removed-keys/{{.ID}}" class="row">
+          <input type="hidden" name="q" value="{{$.Data.Q}}">{{template "confirmfield" $}}
+          <button class="secondary sm" name="action" value="reveal">{{$.T "Show"}}</button>
+          <button class="danger sm" name="action" value="delete" data-confirm="{{$.T "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost." .Name}}">{{$.T "Delete for good"}}</button>
+        </form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if .Data.More}}<p class="small muted">{{.T "Only the newest %d are shown: search for the device." .Data.Max}}</p>{{end}}
+  {{else}}<p class="muted">{{.T "No keys of removed devices."}}</p>{{end}}
+</section>
+</div>
+</div>
+{{end}}

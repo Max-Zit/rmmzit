@@ -34,7 +34,7 @@
         </form>{{else}}<span class="small muted">{{$.T "administrators only"}}</span>{{end}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  <p class="small muted mt">{{.T "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys stay until the device is removed."}}</p>
+  <p class="small muted mt">{{.T "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed."}}</p>
   {{else}}
   <p class="muted">{{.T "No recovery keys stored yet. They are read once a day from devices with BitLocker, or now with the button above."}}</p>
   {{end}}

@@ -170,7 +170,7 @@ func TestAPIDeviceRecentUsers(t *testing.T) {
 	if got := recent(); got[0].Name != "user5" {
 		t.Fatalf("a known name did not move at the cap: %+v", got[0])
 	}
-	if err := e.st.DeleteDevice(ctx, d.ID); err != nil {
+	if _, err := e.st.DeleteDevice(ctx, d.ID, "admin"); err != nil {
 		t.Fatal(err)
 	}
 	if count() != 0 {

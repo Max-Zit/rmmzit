@@ -249,3 +249,63 @@ func TestRemoveLockedDeviceAsksNobody(t *testing.T) {
 		t.Fatal("without the lock: not asked, or still there")
 	}
 }
+
+// Removing a device keeps its BitLocker recovery keys, for administrators.
+func TestKeysOutliveTheDevice(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	admin, _ := e.setupAdmin("192.168.1.10")
+	const key, pw = "123456-654321-111111-222222-333333-444444-555555-666666", "admin password 123"
+	add := func(host string) *store.Device {
+		t.Helper()
+		d := e.device(t, host, "Windows 11")
+		if _, _, err := e.st.SaveRecoveryKey(ctx, d.ID, "{P-"+host+"}", "C:", e.st.SealSecret("bitlocker", key), func(string) bool { return false }); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	one, two, three := add("PC-ONE"), add("PC-TWO"), add("PC-THREE")
+	if b := admin.get("/devices/" + itoa(one.ID)).body; strings.Count(b, "Its BitLocker recovery keys (1) are kept") != 2 {
+		t.Fatal("the page and the question do not name the keys")
+	}
+	tech := e.signedInFor(t, admin, "tina", one.CustomerID, "192.168.1.20")
+	tech.post("/devices/" + itoa(one.ID) + "/delete")
+	if _, err := e.st.Device(ctx, one.ID); err == nil {
+		t.Fatal("not removed")
+	}
+	admin.post("/devices/bulk", "do", "delete", "ids", itoa(two.ID))
+	// A locked device stays, and leaves nothing behind.
+	if _, err := e.st.Pool().Exec(ctx, `UPDATE devices SET locked_at=now(), locked_by='x' WHERE id=$1`, three.ID); err != nil {
+		t.Fatal(err)
+	}
+	admin.post("/devices/" + itoa(three.ID) + "/delete")
+	list, err := e.st.RemovedKeys(ctx, "", 10)
+	if err != nil || len(list) != 2 || list[1].Hostname != "PC-ONE" || list[1].RemovedBy != "tina" || list[1].ProtectorID != "{P-PC-ONE}" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	const page = "/settings/removed-keys"
+	if r := tech.get(page); r.code != http.StatusForbidden {
+		t.Fatalf("a technician: %d", r.code)
+	}
+	if b := admin.get(page + "?q=pc-one").body; !strings.Contains(b, "PC-ONE") || strings.Contains(b, "PC-TWO") || strings.Contains(b, key) {
+		t.Fatal("the list")
+	}
+	at := page + "/" + itoa(list[1].ID)
+	if r := tech.post(at, "action", "reveal", "password", pw); r.code != http.StatusForbidden || strings.Contains(r.body, key) {
+		t.Fatalf("shown to a technician: %d", r.code)
+	}
+	if r := admin.post(at, "action", "reveal", "password", "wrong"); strings.Contains(r.body, key) {
+		t.Fatal("shown without the password")
+	}
+	if r := admin.post(at, "action", "reveal", "password", pw); !strings.Contains(r.body, key) {
+		t.Fatalf("not shown: %d %s", r.code, r.loc)
+	}
+	admin.post(at, "action", "delete", "password", "wrong")
+	if l, _ := e.st.RemovedKeys(ctx, "", 10); len(l) != 2 {
+		t.Fatal("deleted without the password")
+	}
+	admin.post(at, "action", "delete", "password", pw)
+	if l, _ := e.st.RemovedKeys(ctx, "", 10); len(l) != 1 || l[0].Hostname != "PC-TWO" {
+		t.Fatalf("%+v", l)
+	}
+}

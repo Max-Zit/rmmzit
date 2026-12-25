@@ -2216,5 +2216,18 @@
   "too many at once": "zu viele gleichzeitig",
   "too many recovery keys of this device": "zu viele Wiederherstellungsschlüssel dieses Geräts",
   "until %s": "bis %s",
-  "update the agent of this device to 0.30 or newer": "aktualisieren Sie den Agenten dieses Geräts auf 0.30 oder neuer"
+  "update the agent of this device to 0.30 or newer": "aktualisieren Sie den Agenten dieses Geräts auf 0.30 oder neuer",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "BitLocker-Wiederherstellungsschlüssel bleiben für Administratoren erhalten (Einstellungen → Schlüssel entfernter Geräte); die Laufwerke bleiben verschlüsselt.",
+  "BitLocker recovery keys that were kept": "Aufbewahrte BitLocker-Wiederherstellungsschlüssel",
+  "Delete for good": "Endgültig löschen",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Den Wiederherstellungsschlüssel von %s endgültig löschen? Ist das Laufwerk noch verschlüsselt und fragt danach, sind die Daten verloren.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Die BitLocker-Wiederherstellungsschlüssel (%d) bleiben für Administratoren erhalten: Einstellungen → Schlüssel entfernter Geräte. Das Laufwerk bleibt verschlüsselt.",
+  "Keys of removed devices": "Schlüssel entfernter Geräte",
+  "Name, customer or key ID": "Name, Kunde oder Schlüssel-ID",
+  "No keys of removed devices.": "Keine Schlüssel entfernter Geräte.",
+  "Only the newest %d are shown: search for the device.": "Nur die neuesten %d werden angezeigt: Suchen Sie nach dem Gerät.",
+  "Removed on": "Entfernt am",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Das Anzeigen eines Schlüssels erfordert Ihr Passwort (Konten eines Verzeichnisses: einen Code aus der Authenticator-App) und wird im Audit-Protokoll festgehalten. Schlüssel liegen verschlüsselt auf dem Server; alte Schlüssel bleiben erhalten, auch nachdem das Gerät entfernt wurde.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Wird ein Gerät entfernt, bleiben seine BitLocker-Wiederherstellungsschlüssel hier: Sein Laufwerk ist weiterhin verschlüsselt und fragt vielleicht eines Tages nach dem Schlüssel. Nur Administratoren sehen diese Seite. Das Anzeigen eines Schlüssels erfordert Ihre Bestätigung und wird im Audit-Protokoll festgehalten.",
+  "The key was deleted.": "Der Schlüssel wurde gelöscht."
 }

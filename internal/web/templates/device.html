@@ -201,6 +201,7 @@
 {{template "fieldspanel" (fieldsctx . (printf "/devices/%d/fields" .Data.D.ID) .Data.Fields)}}
 <section class="panel">
   <h2>{{.T "Name and site"}}</h2>
+  {{if .Data.KeptKeys}}<p class="small">{{template "icon" "key"}}{{.T "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted." .Data.KeptKeys}}</p>{{end}}
   {{if $d.Locked}}<p class="small lock-note">{{template "icon" "lock"}}{{.T "This device is locked. Unlock it first."}}</p>{{end}}
   <form method="post" action="/devices/{{$d.ID}}/name" class="row">
     <label>{{.T "Display name"}} <small>{{.T "empty = the hostname"}}</small><input name="name" value="{{$d.Name}}" maxlength="100" placeholder="{{$d.RealHostname}}"></label>
@@ -217,7 +218,7 @@
   <p class="small muted">{{.T "If the computer is online, its agent uninstalls itself and Windows Update gets its own settings back. An offline computer can no longer connect; uninstall the agent there by hand."}}</p>
   {{if $d.Locked}}<p class="small lock-note">{{template "icon" "lock"}}{{.T "This device is locked. Unlock it first."}}</p>{{end}}
   <div class="actionbar">
-    <form method="post" action="/devices/{{$d.ID}}/delete" data-confirm="{{.T "Remove this device? If it is online, the agent uninstalls itself from the computer (Windows Update gets its own settings back)."}}"><button class="danger"{{if $d.Locked}} disabled{{end}}>{{template "icon" "trash"}}{{.T "Remove device"}}</button></form>
+    <form method="post" action="/devices/{{$d.ID}}/delete" data-confirm="{{.T "Remove this device? If it is online, the agent uninstalls itself from the computer (Windows Update gets its own settings back)."}}{{if .Data.KeptKeys}} {{.T "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted." .Data.KeptKeys}}{{end}}"><button class="danger"{{if $d.Locked}} disabled{{end}}>{{template "icon" "trash"}}{{.T "Remove device"}}</button></form>
   </div>
 </section>
 {{end}}

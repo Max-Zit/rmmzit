@@ -2216,5 +2216,18 @@
   "too many at once": "zbyt wiele naraz",
   "too many recovery keys of this device": "zbyt wiele kluczy odzyskiwania tego urządzenia",
   "until %s": "do %s",
-  "update the agent of this device to 0.30 or newer": "zaktualizuj agenta tego urządzenia do wersji 0.30 lub nowszej"
+  "update the agent of this device to 0.30 or newer": "zaktualizuj agenta tego urządzenia do wersji 0.30 lub nowszej",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "Klucze odzyskiwania BitLocker są zachowywane dla administratorów (Ustawienia → Klucze usuniętych urządzeń); dyski pozostają zaszyfrowane.",
+  "BitLocker recovery keys that were kept": "Zachowane klucze odzyskiwania BitLocker",
+  "Delete for good": "Usuń trwale",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Trwale usunąć klucz odzyskiwania urządzenia %s? Jeśli jego dysk jest nadal zaszyfrowany i poprosi o klucz, dane będą utracone.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Klucze odzyskiwania BitLocker tego urządzenia (%d) są zachowywane dla administratorów: Ustawienia → Klucze usuniętych urządzeń. Dysk pozostaje zaszyfrowany.",
+  "Keys of removed devices": "Klucze usuniętych urządzeń",
+  "Name, customer or key ID": "Nazwa, klient lub ID klucza",
+  "No keys of removed devices.": "Brak kluczy usuniętych urządzeń.",
+  "Only the newest %d are shown: search for the device.": "Pokazano tylko najnowsze (%d): wyszukaj urządzenie.",
+  "Removed on": "Data usunięcia",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Pokazanie klucza wymaga hasła (konta z katalogu: kodu z aplikacji uwierzytelniającej) i jest zapisywane w dzienniku audytu. Klucze są przechowywane na serwerze w postaci zaszyfrowanej; stare klucze są zachowywane, także po usunięciu urządzenia.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Po usunięciu urządzenia jego klucze odzyskiwania BitLocker zostają tutaj: dysk jest nadal zaszyfrowany i może kiedyś poprosić o klucz. Tę stronę widzą tylko administratorzy. Pokazanie klucza wymaga potwierdzenia i jest zapisywane w dzienniku audytu.",
+  "The key was deleted.": "Klucz został usunięty."
 }

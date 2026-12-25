@@ -62,6 +62,8 @@ type deviceData struct {
 	IsoError string
 	// Passages through this device that wait or are open.
 	Passages []store.LanPassage
+	// KeptKeys is how many BitLocker recovery keys a removal would keep.
+	KeptKeys int
 }
 
 func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +77,9 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 		dd.Passages = slices.DeleteFunc(list, func(p store.LanPassage) bool { return !p.Active() })
 	}
 	if userFrom(r).CanWrite() {
+		if keys, err := s.store.RecoveryKeys(r.Context(), d.ID); err == nil {
+			dd.KeptKeys = len(keys)
+		}
 		dd.Sites, _ = s.sitesFor(r.Context(), userFrom(r))
 	}
 	dd.Forecast = s.deviceForecasts(d.ID)

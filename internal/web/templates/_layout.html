@@ -93,6 +93,7 @@
   <a href="/settings/sso" class="{{if eq .Title "Single sign-on"}}on{{end}}">{{template "icon" "key"}}<span>{{.T "Single sign-on"}}<small>OpenID Connect, SAML</small></span></a>
   <a href="/settings/connections" class="{{if eq .Title "FullZit connections"}}on{{end}}">{{template "icon" "network"}}<span>{{.T "FullZit connections"}}<small>{{.T "The central console"}}</small></span></a>
   <a href="/settings/passages" class="{{if eq .Title "Network passages"}}on{{end}}">{{template "icon" "network"}}<span>{{.T "Network passages"}}<small>{{.T "FullZit reaches a device in a network"}}</small></span></a>
+  <a href="/settings/removed-keys" class="{{if eq .Title "Keys of removed devices"}}on{{end}}">{{template "icon" "key"}}<span>{{.T "Keys of removed devices"}}<small>{{.T "BitLocker recovery keys that were kept"}}</small></span></a>
   <a href="/settings/monitoring" class="{{if eq .Title "Monitoring and alerts"}}on{{end}}">{{template "icon" "online"}}<span>{{.T "Monitoring and alerts"}}<small>{{.T "Alert emails and channels"}}</small></span></a>
   <a href="/settings/remote" class="{{if eq .Title "Remote desktop"}}on{{end}}">{{template "icon" "screen"}}<span>{{.T "Remote desktop"}}<small>{{.T "Notice on the remote screen"}}</small></span></a>
   <a href="/settings/reports" class="{{if eq .Title "Reports"}}on{{end}}">{{template "icon" "mail"}}<span>{{.T "Reports"}}<small>{{.T "Email reports to customers"}}</small></span></a>

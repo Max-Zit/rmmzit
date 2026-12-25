@@ -2216,5 +2216,18 @@
   "too many at once": "同时数量过多",
   "too many recovery keys of this device": "此设备的恢复密钥过多",
   "until %s": "直到 %s",
-  "update the agent of this device to 0.30 or newer": "请将此设备的代理程序更新到 0.30 或更高版本"
+  "update the agent of this device to 0.30 or newer": "请将此设备的代理程序更新到 0.30 或更高版本",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "BitLocker 恢复密钥会为管理员保留（设置 → 已移除设备的密钥）；驱动器仍保持加密。",
+  "BitLocker recovery keys that were kept": "已保留的 BitLocker 恢复密钥",
+  "Delete for good": "永久删除",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "要永久删除 %s 的恢复密钥吗？如果其驱动器仍处于加密状态并要求输入密钥，数据将丢失。",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "其 BitLocker 恢复密钥（%d）会为管理员保留：设置 → 已移除设备的密钥。驱动器仍保持加密。",
+  "Keys of removed devices": "已移除设备的密钥",
+  "Name, customer or key ID": "名称、客户或密钥 ID",
+  "No keys of removed devices.": "没有已移除设备的密钥。",
+  "Only the newest %d are shown: search for the device.": "仅显示最新的 %d 个：请搜索设备。",
+  "Removed on": "移除时间",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "显示密钥需要您的密码（目录账户：身份验证器应用中的代码），并会记录在审计日志中。密钥以加密形式存储在服务器上；旧密钥会保留，设备移除后也是如此。",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "设备移除后，其 BitLocker 恢复密钥会保留在这里：其驱动器仍处于加密状态，将来可能会要求输入密钥。只有管理员能看到此页面。显示密钥需要您的确认，并会记录在审计日志中。",
+  "The key was deleted.": "密钥已删除。"
 }

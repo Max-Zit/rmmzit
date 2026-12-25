@@ -2216,5 +2216,18 @@
   "too many at once": "příliš mnoho najednou",
   "too many recovery keys of this device": "příliš mnoho obnovovacích klíčů tohoto zařízení",
   "until %s": "do %s",
-  "update the agent of this device to 0.30 or newer": "aktualizujte agenta tohoto zařízení na 0.30 nebo novější"
+  "update the agent of this device to 0.30 or newer": "aktualizujte agenta tohoto zařízení na 0.30 nebo novější",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "Obnovovací klíče BitLocker zůstávají uložené pro správce (Nastavení → Klíče odebraných zařízení); jednotky zůstávají šifrované.",
+  "BitLocker recovery keys that were kept": "Uložené obnovovací klíče BitLocker",
+  "Delete for good": "Trvale smazat",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Trvale smazat obnovovací klíč zařízení %s? Pokud je jeho jednotka stále šifrovaná a klíč si vyžádá, data budou ztracena.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Jeho obnovovací klíče BitLocker (%d) zůstávají uložené pro správce: Nastavení → Klíče odebraných zařízení. Jednotka zůstává šifrovaná.",
+  "Keys of removed devices": "Klíče odebraných zařízení",
+  "Name, customer or key ID": "Název, zákazník nebo ID klíče",
+  "No keys of removed devices.": "Žádné klíče odebraných zařízení.",
+  "Only the newest %d are shown: search for the device.": "Zobrazeno je jen %d nejnovějších: vyhledejte zařízení.",
+  "Removed on": "Odebráno",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Zobrazení klíče vyžaduje vaše heslo (účty z adresáře: kód z ověřovací aplikace) a zapisuje se do auditního protokolu. Klíče jsou na serveru uloženy šifrovaně; staré klíče zůstávají uložené i po odebrání zařízení.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Když je zařízení odebráno, jeho obnovovací klíče BitLocker zůstanou zde: jeho jednotka je stále šifrovaná a jednou si může klíč vyžádat. Tuto stránku vidí jen správci. Zobrazení klíče vyžaduje vaše potvrzení a zapisuje se do auditního protokolu.",
+  "The key was deleted.": "Klíč byl smazán."
 }

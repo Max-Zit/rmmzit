@@ -2216,5 +2216,18 @@
   "too many at once": "previše istovremeno",
   "too many recovery keys of this device": "previše ključeva za oporavak ovog uređaja",
   "until %s": "do %s",
-  "update the agent of this device to 0.30 or newer": "ažurirajte agenta na ovom uređaju na 0.30 ili noviji"
+  "update the agent of this device to 0.30 or newer": "ažurirajte agenta na ovom uređaju na 0.30 ili noviji",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "BitLocker ključevi za oporavak čuvaju se za administratore (Podešavanja → Ključevi uklonjenih uređaja); diskovi ostaju šifrovani.",
+  "BitLocker recovery keys that were kept": "Sačuvani BitLocker ključevi za oporavak",
+  "Delete for good": "Obriši trajno",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Trajno obrisati ključ za oporavak uređaja %s? Ako je njegov disk i dalje šifrovan i zatraži ključ, podaci su izgubljeni.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Njegovi BitLocker ključevi za oporavak (%d) čuvaju se za administratore: Podešavanja → Ključevi uklonjenih uređaja. Disk ostaje šifrovan.",
+  "Keys of removed devices": "Ključevi uklonjenih uređaja",
+  "Name, customer or key ID": "Ime, klijent ili ID ključa",
+  "No keys of removed devices.": "Nema ključeva uklonjenih uređaja.",
+  "Only the newest %d are shown: search for the device.": "Prikazano je samo najnovijih %d: potražite uređaj.",
+  "Removed on": "Uklonjeno",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Za prikaz ključa potrebna je vaša lozinka (za naloge iz direktorijuma: kod iz aplikacije za autentifikaciju), a prikaz se upisuje u dnevnik. Ključevi se na serveru čuvaju šifrovani; stari ključevi ostaju sačuvani i posle uklanjanja uređaja.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Kada se uređaj ukloni, njegovi BitLocker ključevi za oporavak ostaju ovde: disk je i dalje šifrovan i jednog dana može zatražiti ključ. Ovu stranicu vide samo administratori. Prikaz ključa traži vašu potvrdu i upisuje se u dnevnik.",
+  "The key was deleted.": "Ključ je obrisan."
 }

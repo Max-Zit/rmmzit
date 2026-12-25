@@ -445,16 +445,12 @@ func (s *Store) SameHostname(ctx context.Context, u *User) (map[int64]int, error
 
 // DeleteDevice removes a device; its agent can no longer connect. A
 // locked device stays (ErrDeviceLocked).
-func (s *Store) DeleteDevice(ctx context.Context, id int64) error {
-	defer s.scopesChanged()
-	tag, err := s.db.Exec(ctx, `DELETE FROM devices WHERE id=$1 AND locked_at IS NULL`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		return s.lockedOrMissing(ctx, id)
+func (s *Store) DeleteDevice(ctx context.Context, id int64, by string) (keptKeys int, err error) {
+	n, err := s.deleteDevice(ctx, id, by, false)
+	if errors.Is(err, ErrNotFound) {
+		return 0, s.lockedOrMissing(ctx, id)
 	}
-	if err == nil {
-		_, err = s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type='device' AND target_id=$1`, id)
-	}
-	return err
+	return n, err
 }
 
 // IsWindows reports whether the device runs Windows (unknown counts as
@@ -466,11 +462,10 @@ func (d *Device) IsWindows() bool {
 // DeleteDeviceAnyway deletes a device even if it was locked meanwhile:
 // its agent has already uninstalled itself (removeDevice checked the lock
 // before asking it).
-func (s *Store) DeleteDeviceAnyway(ctx context.Context, id int64) error {
-	defer s.scopesChanged()
-	if _, err := s.db.Exec(ctx, `DELETE FROM devices WHERE id=$1`, id); err != nil {
-		return err
+func (s *Store) DeleteDeviceAnyway(ctx context.Context, id int64, by string) (keptKeys int, err error) {
+	n, err := s.deleteDevice(ctx, id, by, true)
+	if errors.Is(err, ErrNotFound) {
+		return 0, nil // gone already
 	}
-	_, err := s.db.Exec(ctx, `DELETE FROM policy_assignments WHERE target_type='device' AND target_id=$1`, id)
-	return err
+	return n, err
 }

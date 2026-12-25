@@ -410,6 +410,8 @@ func (s *Server) Handler() http.Handler {
 	admin("GET /settings/connections", s.handleConnections)
 	admin("POST /settings/connections/{cid}/end", s.handleConnectionEnd)
 	admin("POST /settings/connections/{cid}/address", s.handleConnectionAddress)
+	admin("GET /settings/removed-keys", s.handleRemovedKeys)
+	admin("POST /settings/removed-keys/{kid}", s.handleRemovedKey)
 	admin("GET /settings/passages", s.handleLanSettings)
 	admin("POST /settings/passages", s.handleLanSave)
 	admin("POST /sites/{id}/passages", s.handleSiteLan)

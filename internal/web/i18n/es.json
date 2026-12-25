@@ -2216,5 +2216,18 @@
   "too many at once": "demasiados a la vez",
   "too many recovery keys of this device": "demasiadas claves de recuperación de este dispositivo",
   "until %s": "hasta %s",
-  "update the agent of this device to 0.30 or newer": "actualice el agente de este dispositivo a 0.30 o posterior"
+  "update the agent of this device to 0.30 or newer": "actualice el agente de este dispositivo a 0.30 o posterior",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "Las claves de recuperación de BitLocker se conservan para los administradores (Configuración → Claves de dispositivos eliminados); las unidades siguen cifradas.",
+  "BitLocker recovery keys that were kept": "Claves de recuperación de BitLocker conservadas",
+  "Delete for good": "Eliminar definitivamente",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "¿Eliminar definitivamente la clave de recuperación de %s? Si su unidad sigue cifrada y la pide, los datos se pierden.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Sus claves de recuperación de BitLocker (%d) se conservan para los administradores: Configuración → Claves de dispositivos eliminados. La unidad sigue cifrada.",
+  "Keys of removed devices": "Claves de dispositivos eliminados",
+  "Name, customer or key ID": "Nombre, cliente o ID de clave",
+  "No keys of removed devices.": "No hay claves de dispositivos eliminados.",
+  "Only the newest %d are shown: search for the device.": "Solo se muestran las %d más recientes: busque el dispositivo.",
+  "Removed on": "Eliminado el",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Mostrar una clave requiere su contraseña (cuentas de un directorio: un código de la aplicación de autenticación) y queda en el registro de auditoría. Las claves se guardan cifradas en el servidor; las claves antiguas se conservan, también después de eliminar el dispositivo.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Cuando se elimina un dispositivo, sus claves de recuperación de BitLocker se quedan aquí: su unidad sigue cifrada y algún día puede pedir la clave. Solo los administradores ven esta página. Mostrar una clave requiere su confirmación y queda en el registro de auditoría.",
+  "The key was deleted.": "La clave se eliminó."
 }

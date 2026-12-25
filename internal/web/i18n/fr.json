@@ -2216,5 +2216,18 @@
   "too many at once": "trop à la fois",
   "too many recovery keys of this device": "trop de clés de récupération pour cet appareil",
   "until %s": "jusqu'au %s",
-  "update the agent of this device to 0.30 or newer": "mettez à jour l'agent de cet appareil vers la version 0.30 ou plus récente"
+  "update the agent of this device to 0.30 or newer": "mettez à jour l'agent de cet appareil vers la version 0.30 ou plus récente",
+  "BitLocker recovery keys are kept for administrators (Settings → Keys of removed devices); the drives stay encrypted.": "Les clés de récupération BitLocker sont conservées pour les administrateurs (Paramètres → Clés des appareils supprimés) ; les lecteurs restent chiffrés.",
+  "BitLocker recovery keys that were kept": "Clés de récupération BitLocker conservées",
+  "Delete for good": "Supprimer définitivement",
+  "Delete the recovery key of %s for good? If its drive is still encrypted and asks for it, the data is lost.": "Supprimer définitivement la clé de récupération de %s ? Si son lecteur est encore chiffré et la demande, les données sont perdues.",
+  "Its BitLocker recovery keys (%d) are kept for administrators: Settings → Keys of removed devices. The drive stays encrypted.": "Ses clés de récupération BitLocker (%d) sont conservées pour les administrateurs : Paramètres → Clés des appareils supprimés. Le lecteur reste chiffré.",
+  "Keys of removed devices": "Clés des appareils supprimés",
+  "Name, customer or key ID": "Nom, client ou ID de clé",
+  "No keys of removed devices.": "Aucune clé d'appareil supprimé.",
+  "Only the newest %d are shown: search for the device.": "Seules les %d plus récentes sont affichées : recherchez l'appareil.",
+  "Removed on": "Supprimé le",
+  "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Afficher une clé demande votre mot de passe (comptes d'un annuaire : un code de l'application d'authentification) et est consigné dans le journal d'audit. Les clés sont stockées chiffrées sur le serveur ; les anciennes clés sont conservées, même après la suppression de l'appareil.",
+  "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Quand un appareil est supprimé, ses clés de récupération BitLocker restent ici : son lecteur est encore chiffré et peut demander la clé un jour. Seuls les administrateurs voient cette page. Afficher une clé demande votre confirmation et est consigné dans le journal d'audit.",
+  "The key was deleted.": "La clé a été supprimée."
 }
