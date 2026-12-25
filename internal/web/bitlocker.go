@@ -38,6 +38,9 @@ func (pr *policyResolver) bitlocker(deviceID int64) (*BitLockerPolicy, *policyLe
 	return nil, nil
 }
 
+// maxKeysPerAnswer limits what one answer of a device may store.
+const maxKeysPerAnswer = 100
+
 // collectKeys asks a device for its BitLocker volumes and stores their
 // recovery keys; it returns the report and how many keys were new.
 func (s *Server) collectKeys(ctx context.Context, d *store.Device, by string, action string) (*proto.BitLockerReport, int, error) {
@@ -45,15 +48,24 @@ func (s *Server) collectKeys(ctx context.Context, d *store.Device, by string, ac
 	if err := s.call(ctx, d.ID, by, proto.KindBitLocker, proto.BitLockerArgs{Action: action}, &rep, 4*time.Minute); err != nil {
 		return nil, 0, err
 	}
-	added := 0
+	added, seen := 0, 0
 	for _, v := range rep.Volumes {
 		for _, k := range v.Keys {
-			if k.ID == "" || k.Password == "" {
+			if k.ID == "" || k.Password == "" || len(k.ID) > 100 || len(k.Password) > 200 {
 				continue
 			}
-			isNew, err := s.store.SaveRecoveryKey(ctx, d.ID, k.ID, v.Mount, s.store.SealSecret(sealBitLocker, k.Password))
+			if seen++; seen > maxKeysPerAnswer {
+				return nil, added, store.ErrTooManyKeys
+			}
+			isNew, replaced, err := s.store.SaveRecoveryKey(ctx, d.ID, k.ID, clipText(v.Mount, 100), s.store.SealSecret(sealBitLocker, k.Password), func(stored string) bool {
+				old, err := s.store.OpenSecret(sealBitLocker, stored)
+				return err == nil && old == k.Password
+			})
 			if err != nil {
 				return nil, added, err
+			}
+			if replaced {
+				_ = s.store.Audit(context.WithoutCancel(ctx), by, "", "bitlocker.keys", deviceTarget(d), fmt.Sprintf("%q reports another recovery key for the known protector %s of %s; the old key was kept", d.Hostname, k.ID, clipText(v.Mount, 100)))
 			}
 			if isNew {
 				added++
@@ -183,7 +195,7 @@ func (s *Server) RunBitLocker(ctx context.Context) {
 		if t, err := s.store.Marked(ctx, key); err != nil || s.now().Sub(t) < enableRetry {
 			continue
 		}
-		if _, err := s.queueTask(ctx, d, "policy "+l.Policy.Name, "bitlocker.enable", "Switch on BitLocker", nil, struct{}{}); err != nil {
+		if _, err := s.queueTask(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "bitlocker.enable", "Switch on BitLocker", nil, struct{}{}); err != nil {
 			continue
 		}
 		_ = s.store.Mark(ctx, key)
@@ -195,7 +207,7 @@ func (s *Server) RunBitLocker(ctx context.Context) {
 type bitlockerData struct {
 	D        *store.Device
 	Keys     []store.RecoveryKey
-	Revealed map[string]string // protector ID → key, after a confirmed reveal
+	Revealed map[int64]string // ID of the stored key → key, after a confirmed reveal
 	Policy   *policyLevel
 	Require  bool
 }
@@ -208,7 +220,7 @@ func (s *Server) handleBitLocker(w http.ResponseWriter, r *http.Request) {
 	s.showBitLocker(w, r, d, nil)
 }
 
-func (s *Server) showBitLocker(w http.ResponseWriter, r *http.Request, d *store.Device, revealed map[string]string) {
+func (s *Server) showBitLocker(w http.ResponseWriter, r *http.Request, d *store.Device, revealed map[int64]string) {
 	keys, err := s.store.RecoveryKeys(r.Context(), d.ID)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -249,7 +261,13 @@ func (s *Server) handleBitLockerReveal(w http.ResponseWriter, r *http.Request) {
 	}
 	u := userFrom(r)
 	back := s.deviceURL(d, "/bitlocker")
-	k, err := s.store.RecoveryKey(r.Context(), d.ID, r.FormValue("protector"))
+	var k *store.RecoveryKey
+	var err error
+	if id, _ := strconv.ParseInt(r.FormValue("key"), 10, 64); id > 0 {
+		k, err = s.store.RecoveryKeyByID(r.Context(), d.ID, id)
+	} else { // a page opened before 0.30
+		k, err = s.store.RecoveryKey(r.Context(), d.ID, r.FormValue("protector"))
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
@@ -275,5 +293,5 @@ func (s *Server) handleBitLockerReveal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "bitlocker.reveal", deviceTarget(d), "showed the BitLocker recovery key of %s on %q (protector %s)", k.Volume, d.Hostname, k.ProtectorID)
-	s.showBitLocker(w, r, d, map[string]string{k.ProtectorID: key})
+	s.showBitLocker(w, r, d, map[int64]string{k.ID: key})
 }

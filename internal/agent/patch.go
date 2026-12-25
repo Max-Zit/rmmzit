@@ -161,13 +161,19 @@ func (a *Agent) startPatchJob(installs bool, job func(ctx context.Context)) erro
 	return nil
 }
 
-func (a *Agent) scanJob(ctx context.Context) {
+func (a *Agent) scanJob(ctx context.Context) { a.scanJobFor(ctx, "") }
+
+// scanJobFor is a scan the console asked for (tag: its name for it).
+func (a *Agent) scanJobFor(ctx context.Context, tag string) {
 	a.changePatches(func(r *proto.PatchReport) { r.State = proto.PatchScanning })
 	sctx, cancel := context.WithTimeout(ctx, patchScanLimit)
 	defer cancel()
 	res, err := PatchScan(sctx)
 	a.changePatches(func(r *proto.PatchReport) {
 		r.State = proto.PatchIdle
+		if tag != "" {
+			r.ScanTag = tag
+		}
 		if err != nil {
 			r.ScanError = err.Error()
 			if ctx.Err() != nil && a.runCtx.Err() == nil {
@@ -187,7 +193,7 @@ func (a *Agent) scanJob(ctx context.Context) {
 }
 
 func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
-	run := &proto.PatchInstallRun{By: in.By, Started: time.Now().UTC(), Requested: len(in.IDs)}
+	run := &proto.PatchInstallRun{By: in.By, Started: time.Now().UTC(), Requested: len(in.IDs), Tag: in.Tag}
 	a.changePatches(func(r *proto.PatchReport) {
 		r.State = proto.PatchInstalling
 		cp := *run
@@ -301,18 +307,24 @@ func (a *Agent) currentDefinitions(ctx context.Context, ids []string) []string {
 }
 
 func init() {
-	register(proto.KindPatchScan, func(context.Context, json.RawMessage) (any, error) {
+	register(proto.KindPatchScan, func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in proto.PatchScan
+		if len(raw) > 0 && string(raw) != "null" {
+			if err := args(raw, &in); err != nil || len(in.Tag) > 100 {
+				return nil, errors.New("bad request")
+			}
+		}
 		if self == nil || self.patch == nil {
 			return nil, errors.New("the agent is not running")
 		}
-		return nil, self.startPatchJob(false, self.scanJob)
+		return nil, self.startPatchJob(false, func(ctx context.Context) { self.scanJobFor(ctx, in.Tag) })
 	})
 	register(proto.KindPatchInstall, func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in proto.PatchInstall
 		if err := args(raw, &in); err != nil {
 			return nil, err
 		}
-		if len(in.IDs) == 0 || len(in.IDs) > proto.MaxPatchInstall || len(in.By) > 120 {
+		if len(in.IDs) == 0 || len(in.IDs) > proto.MaxPatchInstall || len(in.By) > 120 || len(in.Tag) > 100 {
 			return nil, errors.New("bad list of updates")
 		}
 		for _, id := range in.IDs {

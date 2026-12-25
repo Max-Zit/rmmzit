@@ -108,19 +108,26 @@ func (s *Server) runJob(jr store.JobRun) {
 		s.tasks.add(task.ID, cancelTask)
 		defer s.tasks.remove(task.ID)
 	}
-	// A schedule runs as the server; other jobs only while their creator
-	// may still manage the device.
-	ok, err := s.creatorMayRun(ctx, jr.CreatedBy, d)
-	gone := errCreatorGone
-	if ok && err == nil {
-		ok, err = s.policyJobStill(ctx, jr)
-		gone = errPolicyGone
+	// A schedule runs as the server, on the devices it covers now; other
+	// jobs only while their creator may still manage the device.
+	var ok bool
+	var gone error
+	if jr.ScheduleID != nil {
+		ok, err = s.scheduleStill(ctx, jr)
+		gone = errScheduleGone
+	} else {
+		ok, err = s.creatorMayRun(ctx, jr.CreatedBy, d)
+		gone = errCreatorGone
+		if ok && err == nil {
+			ok, err = s.policyJobStill(ctx, jr)
+			gone = errPolicyGone
+		}
+		if ok && err == nil {
+			ok, err = s.workTokenStill(ctx, jr.TokenID)
+			gone = errTokenGone
+		}
 	}
-	if ok && err == nil {
-		ok, err = s.workTokenStill(ctx, jr.TokenID)
-		gone = errTokenGone
-	}
-	if !jr.Scheduled && (err != nil || !ok) {
+	if err != nil || !ok {
 		status, result := "expired", gone.Error()
 		if err != nil {
 			status, result = "failed", err.Error()

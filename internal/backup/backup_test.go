@@ -91,3 +91,11 @@ func TestSafeRel(t *testing.T) {
 		}
 	}
 }
+
+// With a passphrase only the encrypted backup is taken.
+func TestPassphraseWantsEncryption(t *testing.T) {
+	plain := bytes.NewReader([]byte{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0})
+	if _, err := Inspect(plain, "secret"); err == nil || !strings.Contains(err.Error(), "not encrypted") {
+		t.Fatal(err)
+	}
+}

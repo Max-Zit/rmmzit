@@ -97,7 +97,7 @@ func TestQueuedWorkNeedsItsCreator(t *testing.T) {
 	if err := st.SaveLibScript(ctx, lib); err != nil {
 		t.Fatal(err)
 	}
-	sched := &store.ScriptSchedule{ScriptID: lib.ID, Days: []int{1}, CreatedBy: "deleted-user"}
+	sched := &store.ScriptSchedule{ScriptID: lib.ID, Days: []int{1}, CreatedBy: "deleted-user", Target: store.ScriptTarget{Devices: []int64{d.ID}}}
 	if err := st.AddSchedule(ctx, sched); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestQueuedWorkNeedsItsCreator(t *testing.T) {
 			t.Fatal(err)
 		}
 		runs, err := st.ClaimJobRuns(ctx, []int64{d.ID}, 1)
-		if err != nil || len(runs) != 1 || runs[0].Scheduled != scheduled {
+		if err != nil || len(runs) != 1 || (runs[0].ScheduleID != nil) != scheduled {
 			t.Fatalf("claim job: %+v %v", runs, err)
 		}
 		srv.runJob(runs[0])

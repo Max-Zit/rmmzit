@@ -100,6 +100,19 @@ func (s *Store) EnrollDevice(ctx context.Context, token string, pub []byte, host
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	// The answer to an earlier try got lost: the same agent (the handshake
+	// proved its key) asks again with the code it was enrolled with. It gets
+	// its device; nothing is counted twice.
+	var known int64
+	err = tx.QueryRow(ctx, `SELECT d.id FROM devices d JOIN enrollment_tokens t ON t.id=d.token_id
+		WHERE d.key_id=$1 AND d.public_key=$2 AND t.token_hash=$3 AND t.revoked_at IS NULL AND t.expires_at > $4`,
+		proto.KeyID(pub), pub, auth.HashToken("enroll", token), s.now()).Scan(&known)
+	if err == nil {
+		return s.Device(ctx, known)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
 	var siteID, tokenID int64
 	err = tx.QueryRow(ctx, `UPDATE enrollment_tokens SET uses=uses+1
 		WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at > $2 AND uses < max_uses RETURNING site_id, id`,

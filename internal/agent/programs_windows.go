@@ -43,7 +43,7 @@ func init() {
 		if !proto.ValidProgramKey(a.Key) {
 			return nil, errors.New("bad program key")
 		}
-		return uninstallProgram(ctx, a.Key)
+		return uninstallProgram(ctx, a.Key, a.Auto)
 	})
 }
 
@@ -105,6 +105,9 @@ func regDword(k registry.Key, name string) uint64 {
 	return n
 }
 
+// maxPrograms limits the list (per-user entries are written by users).
+const maxPrograms = 5000
+
 func listPrograms() *proto.ProgramsResult {
 	res := &proto.ProgramsResult{Programs: []proto.Program{}}
 	seen := map[string]bool{}
@@ -121,20 +124,28 @@ func listPrograms() *proto.ProgramsResult {
 				continue
 			}
 			p := proto.Program{
-				Key: v.id + ":" + name, Name: regString(e, "DisplayName"), Version: regString(e, "DisplayVersion"),
-				Publisher: regString(e, "Publisher"), User: v.user,
+				Key: v.id + ":" + name, Name: trim(regString(e, "DisplayName"), 300), Version: trim(regString(e, "DisplayVersion"), 100),
+				Publisher: trim(regString(e, "Publisher"), 300), User: v.user,
 			}
 			hidden := p.Name == "" || regDword(e, "SystemComponent") == 1 || regString(e, "ParentKeyName") != ""
-			if !hidden {
+			// Per-user entries are the user's own text: nothing they name is
+			// opened or run (see uninstallProgram). The agent does not remove
+			// itself either.
+			if !hidden && v.root != registry.USERS && !ownProduct(p.Name) {
 				m := silentMethod(e, name)
-				// Per-user entries: only the Windows Installer (see uninstallProgram).
-				p.Silent = m != "" && (v.root != registry.USERS || m == "msi")
+				p.Silent = m != ""
+				if p.Silent && m != "msi" {
+					p.Unsafe = uninstallerTrusted(registeredUninstaller(e, m)) != nil
+				}
 			}
 			_ = e.Close()
 			// The same program can be in both registry views.
 			dup := p.Name + "|" + p.Version + "|" + p.User
 			if hidden || seen[dup] || !proto.ValidProgramKey(p.Key) {
 				continue
+			}
+			if len(res.Programs) >= maxPrograms {
+				break
 			}
 			seen[dup] = true
 			res.Programs = append(res.Programs, p)
@@ -186,8 +197,60 @@ func splitCommand(cmd string) (exe, rest string) {
 	return "", ""
 }
 
+// ownProduct: the agent under its names. Removed through the console it
+// would end the control of the device in the middle of the task; the console
+// has its own way to remove a device.
+func ownProduct(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	return strings.HasPrefix(n, "rmmzit agent") || strings.HasPrefix(n, "controlzit agent")
+}
+
+// registeredUninstaller is the program a silent removal runs.
+func registeredUninstaller(e registry.Key, method string) string {
+	cmd := regString(e, "UninstallString")
+	if method == "quiet" {
+		cmd = regString(e, "QuietUninstallString")
+	}
+	exe, _ := splitCommand(cmd)
+	return resolveExe(exe)
+}
+
+func resolveExe(exe string) string {
+	if exe != "" && !filepath.IsAbs(exe) {
+		if p, err := exec.LookPath(exe); err == nil {
+			return p
+		}
+	}
+	return exe
+}
+
+// uninstallerTrusted reports why others could have changed an uninstaller:
+// the program itself or its folder.
+func uninstallerTrusted(exe string) error {
+	if !localFixed(exe) {
+		return fmt.Errorf("%s is not on a drive of this computer", exe)
+	}
+	if err := pathTrusted(filepath.Dir(exe)); err != nil {
+		return err
+	}
+	return pathTrusted(exe)
+}
+
+// localFixed: a full path on a built-in drive (not a share or a removable
+// or mapped drive).
+func localFixed(path string) bool {
+	if len(path) < 3 || path[1] != ':' || (path[2] != '\\' && path[2] != '/') {
+		return false
+	}
+	root, err := windows.UTF16PtrFromString(path[:2] + `\`)
+	return err == nil && windows.GetDriveType(root) == windows.DRIVE_FIXED
+}
+
 // isNSIS reports whether the uninstaller was made with NSIS (Nullsoft).
 func isNSIS(exe string) bool {
+	if !localFixed(exe) {
+		return false
+	}
 	f, err := os.Open(exe) // #nosec G304 -- the registered uninstaller
 	if err != nil {
 		return false
@@ -197,7 +260,7 @@ func isNSIS(exe string) bool {
 	return bytes.Contains(b, []byte("Nullsoft"))
 }
 
-func uninstallProgram(ctx context.Context, key string) (*proto.UninstallResult, error) {
+func uninstallProgram(ctx context.Context, key string, auto bool) (*proto.UninstallResult, error) {
 	var view *arpView
 	for _, v := range arpViews() {
 		if strings.HasPrefix(key, v.id+":") {
@@ -214,15 +277,18 @@ func uninstallProgram(ctx context.Context, key string) (*proto.UninstallResult, 
 	if err != nil {
 		return nil, errors.New("the program is not installed anymore; refresh the list")
 	}
+	// A per-user entry (HKU) is written by that user, and the agent runs as
+	// SYSTEM: its command would run the user's program as SYSTEM, and a
+	// product code in it may name a program of the whole computer.
+	if view.root == registry.USERS {
+		_ = e.Close()
+		return nil, errors.New("this program is installed for one user only; remove it in that user's session or with a script run as the user")
+	}
 	res := &proto.UninstallResult{Name: regString(e, "DisplayName"), Method: silentMethod(e, name)}
 	quiet, plain := regString(e, "QuietUninstallString"), regString(e, "UninstallString")
 	_ = e.Close()
-
-	// A per-user entry (HKU) is written by that user, and the agent runs as
-	// SYSTEM: running its uninstall command would run the user's program
-	// as SYSTEM. Only the Windows Installer's own msiexec is safe there.
-	if view.root == registry.USERS && res.Method != "msi" {
-		return nil, errors.New("this program is installed for one user only; remove it in that user's session or with a script run as the user")
+	if ownProduct(res.Name) {
+		return nil, errors.New("this is the RMMZit agent itself; remove the device in the console, then uninstall the agent on the computer")
 	}
 	var exe, rest string
 	switch res.Method {
@@ -242,9 +308,10 @@ func uninstallProgram(ctx context.Context, key string) (*proto.UninstallResult, 
 	if exe == "" {
 		return nil, errors.New("this program has no silent uninstaller; remove it on the computer or with a script")
 	}
-	if !filepath.IsAbs(exe) {
-		if p, err := exec.LookPath(exe); err == nil {
-			exe = p
+	exe = resolveExe(exe)
+	if auto && res.Method != "msi" {
+		if err := uninstallerTrusted(exe); err != nil {
+			return nil, fmt.Errorf("not removed automatically, other users could have changed the uninstaller: %w", err)
 		}
 	}
 	start := time.Now()

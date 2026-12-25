@@ -85,7 +85,7 @@ func taskBlockedRemove(s *Server, ctx context.Context, d *store.Device, t *store
 			continue
 		}
 		var res proto.UninstallResult
-		if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindUninstall, proto.Uninstall{Key: p.Key}, &res, 30*time.Minute); err != nil {
+		if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindUninstall, proto.Uninstall{Key: p.Key, Auto: true}, &res, 30*time.Minute); err != nil {
 			failed++
 			s.taskAudit(ctx, t, d, "software.uninstall", "blocked program %s on %q: removal failed: %v", p.Name, d.Hostname, err)
 			continue

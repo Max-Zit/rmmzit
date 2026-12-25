@@ -346,11 +346,12 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 		name := r.FormValue("tagname")
 		var t *store.Tag
 		var err error
+		tagged := false
 		if action == "tag-add" {
 			var created bool
 			t, created, err = s.ensureTagFor(ctx, u, name)
 			if created {
-				s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
+				defer s.keepNewTag(r, t, &tagged)
 			}
 		} else {
 			t, err = s.store.TagByNameFor(ctx, u, name) // a tag the user cannot see does not exist
@@ -374,6 +375,7 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
+		tagged = true
 		verb := map[bool]string{true: "added to", false: "removed from"}[action == "tag-add"]
 		s.audit(r, "device.tag", "tag:"+strconv.FormatInt(t.ID, 10), "tag %q %s %d devices (device list)", t.Name, verb, len(ids))
 		s.redirect(w, r, back, "Saved.")
@@ -381,7 +383,10 @@ func (s *Server) handleDevicesBulk(w http.ResponseWriter, r *http.Request) {
 	}
 	switch action {
 	case "move":
-		x := s.targetSite(ctx, u, r.FormValue("site"))
+		x, err := s.targetSite(ctx, u, r.FormValue("site"))
+		if s.dbFailed(w, r, err) {
+			return
+		}
 		if x == nil {
 			s.redirect(w, r, back, "Choose a site.")
 			return

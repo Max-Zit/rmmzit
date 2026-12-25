@@ -447,6 +447,14 @@ type enrollData struct {
 }
 
 // handleEnroll sets up the mandatory authenticator app.
+// enrollKey derives the keys of handleEnroll; per process (after a restart
+// the page shows a new key).
+var enrollKey = func() []byte {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b
+}()
+
 func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	x, u := s.mfaUser(r)
 	if u == nil {
@@ -470,41 +478,27 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	d := &enrollData{Next: safeNext(r.FormValue("next")), Action: "/login/enroll"}
 	p := &Page{Title: "Set up two-factor sign-in", Data: d, Lang: s.lang(r, u)}
+	// The key belongs to this sign-in: whoever saw the key of another one
+	// (somebody else knew the password too) knows nothing about this one.
+	secret := auth.TOTPSecretFor(enrollKey, x.Hash)
 	show := func(status int) {
-		tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		if tf.Secret == "" {
-			tf.Secret = auth.NewTOTPSecret()
-			if err := s.store.SetPendingTOTP(r.Context(), u.ID, tf.Secret); err != nil {
-				s.serverError(w, r, err)
-				return
-			}
-		}
-		d.Secret = tf.Secret
-		d.QR, _ = auth.QRFor(auth.TOTPURI(tf.Secret, u.Username))
+		d.Secret = secret
+		d.QR, _ = auth.QRFor(auth.TOTPURI(secret, u.Username))
 		s.render(w, r, status, "enroll", p)
 	}
 	if r.Method == http.MethodGet {
 		show(http.StatusOK)
 		return
 	}
-	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	step, ok := auth.TOTPVerify(tf.Secret, r.FormValue("code"), s.now(), 0)
-	if tf.Secret == "" || !ok {
+	step, ok := auth.TOTPVerify(secret, r.FormValue("code"), s.now(), 0)
+	if !ok {
 		s.guard.fail(r.Context(), clientIP(r), u.Username, "second factor setup")
 		p.Error = p.T("The code is wrong. Check that the time of your phone is correct and try again.")
 		show(http.StatusBadRequest)
 		return
 	}
 	plain, hashed := auth.NewRecoveryCodes()
-	if err := s.store.EnableTOTP(r.Context(), u.ID, step, hashed); err != nil {
+	if err := s.store.EnableNewTOTP(r.Context(), u.ID, secret, step, hashed); err != nil {
 		s.serverError(w, r, err)
 		return
 	}

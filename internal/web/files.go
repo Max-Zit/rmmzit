@@ -80,6 +80,7 @@ func validName(n string) error {
 
 type crumb struct{ Name, Path string }
 
+// crumbs are the folders of a path, the first fsMaxCrumbs of them.
 func crumbs(p string) []crumb {
 	var out []crumb
 	if isPosix(p) {
@@ -88,6 +89,9 @@ func crumbs(p string) []crumb {
 		for _, part := range strings.Split(strings.Trim(p, "/"), "/") {
 			if part == "" {
 				continue
+			}
+			if len(out) > fsMaxCrumbs {
+				break
 			}
 			acc += "/" + part
 			out = append(out, crumb{Name: part, Path: acc})
@@ -99,6 +103,9 @@ func crumbs(p string) []crumb {
 	for i, part := range parts {
 		if part == "" {
 			continue
+		}
+		if len(out) > fsMaxCrumbs {
+			break
 		}
 		if i == 0 {
 			acc = part + `\`
@@ -191,11 +198,10 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 	if fd.Path == "" {
 		var drives []proto.FSDrive
 		err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSDrives, nil, &drives, fsTimeout)
-		fd.Drives = drives
+		fd.Drives = limitDrives(drives)
 		s.fsError(fd, lang, err)
 	} else {
-		var l proto.FSListing
-		err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSList, proto.FSPath{Path: fd.Path}, &l, fsTimeout)
+		l, err := s.listFolder(r.Context(), d.ID, s.issuer(r), fd.Path)
 		if err == nil {
 			fd.List, fd.Path = &l, l.Path
 			s.audit(r, "file.list", "device:"+strconv.FormatInt(d.ID, 10), "listed %s on %q", l.Path, d.Hostname)

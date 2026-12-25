@@ -483,14 +483,15 @@ func TestExpiredRestartDoesNotCount(t *testing.T) {
 func TestPolicyJobOfMovedDevice(t *testing.T) {
 	e := newRestartEnv(t)
 	d := e.device("j")
-	still := func(by, shell string, scheduled bool) bool {
-		ok, err := e.srv.policyJobStill(e.ctx, store.JobRun{DeviceID: d.ID, CreatedBy: by, Shell: shell, Scheduled: scheduled})
+	script := int64(1)
+	still := func(by, shell string) bool {
+		ok, err := e.srv.policyJobStill(e.ctx, store.JobRun{DeviceID: d.ID, CreatedBy: by, Shell: shell, ScriptID: &script})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return ok
 	}
-	if !still("ana", "powershell", false) || still("policy Restarts", "powershell", false) || still("policy Restarts", "package", false) {
+	if !still("ana", "powershell") || still("policy Restarts", "powershell") || still("policy Restarts", "package") {
 		t.Fatal("before")
 	}
 	p, _ := e.st.Policy(e.ctx, e.pid)
@@ -498,7 +499,7 @@ func TestPolicyJobOfMovedDevice(t *testing.T) {
 	if err := e.st.SavePolicy(e.ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	if !still("policy Restarts", "powershell", false) || still("policy Old", "powershell", false) {
+	if !still("policy Restarts", "powershell") || still("policy Old", "powershell") {
 		t.Fatal("with an automation")
 	}
 }

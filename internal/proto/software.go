@@ -62,6 +62,9 @@ type Program struct {
 	Publisher string `json:"publisher,omitempty"`
 	User      string `json:"user,omitempty"`   // installed for this user only
 	Silent    bool   `json:"silent,omitempty"` // can be removed without questions
+	// Unsafe: other users of the computer may change its uninstaller, which
+	// runs with full rights. Never run automatically.
+	Unsafe bool `json:"unsafe,omitempty"`
 }
 
 // ProgramsResult is the answer of sw.programs.
@@ -72,6 +75,8 @@ type ProgramsResult struct {
 // Uninstall is the argument of sw.uninstall.
 type Uninstall struct {
 	Key string `json:"key"`
+	// Auto: a policy removes it, nobody looked at it.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // UninstallResult is the answer of sw.uninstall; the program is gone when

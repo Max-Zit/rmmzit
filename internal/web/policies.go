@@ -423,7 +423,7 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 		if err != nil || d.Inventory == nil {
 			continue
 		}
-		s.removeBlocked(ctx, d, sw, l.Policy.Name)
+		s.removeBlocked(withPolicy(ctx, l.Policy), d, sw, l.Policy.Name)
 		for _, a := range sw.Required {
 			if appInstalled(d.Inventory, a.Match) || (a.Source == "choco" && !choco) {
 				continue // Chocolatey is off: nothing is installed with it
@@ -432,7 +432,7 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 			if t, err := s.store.Marked(ctx, key); err != nil || s.now().Sub(t) < requiredRetry {
 				continue
 			}
-			if err := s.installRequired(ctx, d, a, l.Policy.Name); err != nil {
+			if err := s.installRequired(withPolicy(ctx, l.Policy), d, a, l.Policy.Name); err != nil {
 				s.log.Warn("policies: cannot install a required program", "device", id, "app", a.Key(), "err", err)
 				continue
 			}
@@ -517,8 +517,8 @@ func (s *Server) RunPolicyAutomations(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		sid := x.ID
-		j := &store.ScriptJob{ScriptID: &sid, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: x.Timeout,
+		sid, pid := x.ID, r.policy.ID
+		j := &store.ScriptJob{ScriptID: &sid, PolicyID: &pid, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: x.Timeout,
 			CreatedBy: "policy " + r.policy.Name, ExpiresAt: s.now().Add(jobLifetime)}
 		if err := s.store.CreateJob(ctx, j, r.devices); err != nil {
 			s.log.Warn("policies: cannot create a job", "policy", r.policy.ID, "err", err)

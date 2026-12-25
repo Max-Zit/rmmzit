@@ -77,6 +77,11 @@ func (a *Agent) learnCommandKey(k []byte) {
 	}
 }
 
+// maxResult is the largest answer that fits into a message.
+const maxResult = proto.MaxMessageSize - 64<<10
+
+const errResultTooLarge = "the answer of the device is too large"
+
 // runCommand verifies a command, runs it and sends the result.
 func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.SignedCommand) {
 	res := proto.Result{}
@@ -128,6 +133,10 @@ func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.Sig
 	} else if out != nil {
 		if res.Data, err = json.Marshal(out); err != nil {
 			res.Error = err.Error()
+		}
+		if len(res.Data) > maxResult {
+			// The server would end the connection.
+			res = proto.Result{ID: res.ID, Error: errResultTooLarge}
 		}
 	}
 	if keep {

@@ -24,17 +24,23 @@ func (s *Server) sitesFor(ctx context.Context, u *store.User) ([]store.Site, err
 }
 
 // targetSite returns the site of a form value when the user may see its
-// customer, or nil.
-func (s *Server) targetSite(ctx context.Context, u *store.User, v string) *store.Site {
+// customer (nil: none; an error only when the server cannot tell).
+func (s *Server) targetSite(ctx context.Context, u *store.User, v string) (*store.Site, error) {
 	id, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || id <= 0 {
-		return nil
+		return nil, nil
 	}
 	x, err := s.store.Site(ctx, id)
-	if err != nil || !u.SeesCustomer(x.CustomerID) {
-		return nil
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
 	}
-	return x
+	if err != nil {
+		return nil, err
+	}
+	if !u.SeesCustomer(x.CustomerID) {
+		return nil, nil
+	}
+	return x, nil
 }
 
 func (s *Server) handleDeviceRename(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +81,10 @@ func (s *Server) handleDeviceMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := "/devices/" + strconv.FormatInt(d.ID, 10)
-	x := s.targetSite(r.Context(), u, r.FormValue("site"))
+	x, err := s.targetSite(r.Context(), u, r.FormValue("site"))
+	if s.dbFailed(w, r, err) {
+		return
+	}
 	if x == nil {
 		s.redirect(w, r, to, "Choose a site.")
 		return

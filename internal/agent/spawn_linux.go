@@ -186,8 +186,14 @@ func startHelper(dir string, a proto.RDStart) error {
 	}
 	cmd := exec.Command(exe, args...) // #nosec G204 -- our own executable
 	env := []string{"DISPLAY=" + x.display, "HOME=/root", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "CZ_XSERVER_UID=" + strconv.Itoa(x.uid)}
+	removeAuth := func() {}
 	if x.auth != "" {
-		env = append(env, "XAUTHORITY="+x.auth)
+		file, remove, err := copyXauthority(dir, x)
+		if err != nil {
+			return err
+		}
+		removeAuth = remove
+		env = append(env, "XAUTHORITY="+file)
 	} else {
 		env = append(env, "XAUTHORITY=/nonexistent")
 	}
@@ -195,8 +201,12 @@ func startHelper(dir string, a proto.RDStart) error {
 	cmd.Stdin = bytes.NewReader([]byte(a.Token + "\n"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
+		removeAuth()
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
+	go func() {
+		_ = cmd.Wait()
+		removeAuth()
+	}()
 	return nil
 }

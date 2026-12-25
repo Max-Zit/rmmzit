@@ -187,6 +187,9 @@ func open(r io.Reader, passphrase string) (*tar.Reader, error) {
 			return nil, err
 		}
 		in = dr
+	} else if passphrase != "" {
+		// Somebody may have put another file in its place.
+		return nil, errors.New("this file is not encrypted, but a passphrase was given: it is not the encrypted backup it should be. If you know that this backup was made without a passphrase, restore it without one")
 	}
 	gz, err := gzip.NewReader(in)
 	if err != nil {

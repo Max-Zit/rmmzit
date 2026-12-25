@@ -139,6 +139,7 @@ type ScriptJob struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	TokenID    *int64 // the API token that queued it (nil: none)
+	PolicyID   *int64 // the policy that queued it (nil: none)
 	// Counts by status (lists only).
 	Total, Pending, Running, Done, Failed, Expired int
 }
@@ -151,8 +152,8 @@ func (s *Store) CreateJob(ctx context.Context, j *ScriptJob, devices []int64) er
 	}
 	defer tx.Rollback(ctx)
 	j.CreatedAt = s.now()
-	if err := tx.QueryRow(ctx, `INSERT INTO script_jobs(script_id, schedule_id, name, shell, body, timeout, created_by, created_at, expires_at, token_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, j.ScriptID, j.ScheduleID, j.Name, j.Shell, j.Body, j.Timeout, j.CreatedBy, j.CreatedAt, j.ExpiresAt, j.TokenID).Scan(&j.ID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO script_jobs(script_id, schedule_id, name, shell, body, timeout, created_by, created_at, expires_at, token_id, policy_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, j.ScriptID, j.ScheduleID, j.Name, j.Shell, j.Body, j.Timeout, j.CreatedBy, j.CreatedAt, j.ExpiresAt, j.TokenID, j.PolicyID).Scan(&j.ID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO script_job_devices(job_id, device_id, status, updated_at) SELECT $1, unnest($2::bigint[]), 'pending', $3`, j.ID, devices, j.CreatedAt); err != nil {
@@ -242,8 +243,10 @@ type JobRun struct {
 	Body            string
 	Timeout         int
 	CreatedBy       string
-	Scheduled       bool   // started by a schedule
+	ScheduleID      *int64 // the schedule that started it (nil: none)
 	TokenID         *int64 // the API token that queued it (nil: none)
+	ScriptID        *int64 // the library script (nil: none, or deleted)
+	PolicyID        *int64 // the policy that queued it (nil: none)
 }
 
 // ClaimJobRuns marks the next pending job of each given device as running
@@ -259,7 +262,7 @@ func (s *Store) ClaimJobRuns(ctx context.Context, devices []int64, limit int) ([
 		c AS (SELECT job_id, device_id FROM n ORDER BY job_id, device_id LIMIT $3)
 		UPDATE script_job_devices x SET status='running', updated_at=$2 FROM c, script_jobs j
 		WHERE x.job_id=c.job_id AND x.device_id=c.device_id AND x.status='pending' AND j.id=x.job_id
-		RETURNING x.job_id, x.device_id, j.name, j.shell, j.body, j.timeout, j.created_by, j.schedule_id IS NOT NULL, j.token_id`, devices, now, limit)
+		RETURNING x.job_id, x.device_id, j.name, j.shell, j.body, j.timeout, j.created_by, j.schedule_id, j.token_id, j.script_id, j.policy_id`, devices, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +270,7 @@ func (s *Store) ClaimJobRuns(ctx context.Context, devices []int64, limit int) ([
 	var out []JobRun
 	for rows.Next() {
 		var r JobRun
-		if err := rows.Scan(&r.JobID, &r.DeviceID, &r.Name, &r.Shell, &r.Body, &r.Timeout, &r.CreatedBy, &r.Scheduled, &r.TokenID); err != nil {
+		if err := rows.Scan(&r.JobID, &r.DeviceID, &r.Name, &r.Shell, &r.Body, &r.Timeout, &r.CreatedBy, &r.ScheduleID, &r.TokenID, &r.ScriptID, &r.PolicyID); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

@@ -112,7 +112,7 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 	}
 	d := e.device(t, "bl-host", "Windows 11")
 	const key = "123456-123456-123456-123456-123456-123456-123456-123456"
-	if _, err := e.st.SaveRecoveryKey(ctx, d.ID, "{P1}", "C:", e.st.SealSecret("bitlocker", key)); err != nil {
+	if _, _, err := e.st.SaveRecoveryKey(ctx, d.ID, "{P1}", "C:", e.st.SealSecret("bitlocker", key), func(string) bool { return false }); err != nil {
 		t.Fatal(err)
 	}
 	reveal := "/devices/" + itoa(d.ID) + "/bitlocker/reveal"

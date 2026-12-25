@@ -34,6 +34,7 @@ const (
 	regMaxItems  = 3000 // subkeys or values listed at most
 	regMaxBinary = 512  // bytes of a binary value shown
 	regMaxString = 64 << 10
+	regMaxTotal  = 2 << 20 // text of all values of a key
 )
 
 var regRootKeys = map[string]registry.Key{"HKLM": registry.LOCAL_MACHINE, "HKU": registry.USERS, "HKCR": registry.CLASSES_ROOT, "HKCC": registry.CURRENT_CONFIG}
@@ -92,8 +93,13 @@ func regList(_ context.Context, raw json.RawMessage) (any, error) {
 		names, out.More = names[:regMaxItems], true
 	}
 	sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
+	total := 0
 	for _, n := range names {
 		if v, err := regRead(k, n); err == nil {
+			if total += len(v.Name) + len(v.Data); total > regMaxTotal {
+				out.More = true
+				break
+			}
 			out.Values = append(out.Values, v)
 		}
 	}

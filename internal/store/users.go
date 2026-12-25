@@ -71,6 +71,15 @@ func ValidUsername(u string) error {
 	return nil
 }
 
+// reservedName refuses names for new accounts that the work of the server
+// itself carries ("policy <name>"); accounts that have one keep it.
+func reservedName(u string) error {
+	if strings.EqualFold(u, "policy") {
+		return errors.New("the username \"policy\" is reserved")
+	}
+	return nil
+}
+
 const userCols = `id, username, display_name, role, all_customers, totp_enabled, must_change_password, disabled, lang, created_at, last_login_at, source, email, update_hidden_version, update_hidden_until`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
@@ -116,6 +125,9 @@ type NewUser struct {
 func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 	n.Username = strings.TrimSpace(n.Username)
 	if err := ValidUsername(n.Username); err != nil {
+		return nil, err
+	}
+	if err := reservedName(n.Username); err != nil {
 		return nil, err
 	}
 	if !ValidRole(n.Role) {
@@ -227,23 +239,33 @@ func (s *Store) SetPassword(ctx context.Context, userID int64, password string, 
 	if err != nil {
 		return err
 	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 	// known_epoch: browsers known before no longer lift the username throttle.
-	tag, err := s.db.Exec(ctx, `UPDATE users SET password_hash=$2, must_change_password=$3, known_epoch=known_epoch+1 WHERE id=$1`, userID, h, mustChange)
+	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2, must_change_password=$3, known_epoch=known_epoch+1 WHERE id=$1`, userID, h, mustChange)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	if _, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, keepSession); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, keepSession); err != nil {
 		return err
 	}
 	if keepSession == "" {
 		// Set by an administrator (a lost or leaked password): the user's
-		// API tokens end too.
-		err = s.deleteTokensOf(ctx, userID)
+		// API tokens end too, and what was queued with the account.
+		if err := deleteTokensOf(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := cancelWorkOf(ctx, tx, userID, s.now()); err != nil {
+			return err
+		}
 	}
-	return err
+	return tx.Commit(ctx)
 }
 
 // UpdateUser changes role, access and state of an account.
@@ -284,6 +306,9 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, displayName, role stri
 	}
 	if disabled {
 		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+			return err
+		}
+		if err := cancelWorkOf(ctx, tx, id, s.now()); err != nil {
 			return err
 		}
 	}
@@ -353,6 +378,17 @@ func (s *Store) EnableTOTP(ctx context.Context, userID, step int64, recoveryHash
 	return err
 }
 
+// EnableNewTOTP stores and confirms a secret in one step (set up at the
+// sign-in, where it belongs to that sign-in only).
+func (s *Store) EnableNewTOTP(ctx context.Context, userID int64, secret string, step int64, recoveryHashes []string) error {
+	tag, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=true, totp_secret=$2, totp_last_step=$3, recovery_codes=$4 WHERE id=$1 AND NOT totp_enabled`,
+		userID, s.box.seal("users.totp_secret", secret), step, recoveryHashes)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errors.New("two-factor sign-in is already set up")
+	}
+	return err
+}
+
 // UseTOTPStep records the last accepted step; it fails when another
 // request used the same or a later step in the meantime (no replay).
 func (s *Store) UseTOTPStep(ctx context.Context, userID, step int64) (bool, error) {
@@ -376,26 +412,37 @@ func (s *Store) SetRecoveryCodes(ctx context.Context, userID int64, hashes []str
 // ResetTwoFactor removes the second factor (an administrator does this for
 // a user who lost the phone); the user sets it up again at the next sign-in.
 func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret='', totp_last_step=0, recovery_codes='{}', known_epoch=known_epoch+1 WHERE id=$1`, userID)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret='', totp_last_step=0, recovery_codes='{}', known_epoch=known_epoch+1 WHERE id=$1`, userID)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	if _, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
 		return err
 	}
-	return s.deleteTokensOf(ctx, userID)
+	if err := deleteTokensOf(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := cancelWorkOf(ctx, tx, userID, s.now()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // deleteTokensOf deletes the API tokens of a user and the FullZit
 // connections they approved.
-func (s *Store) deleteTokensOf(ctx context.Context, userID int64) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM fullzit_connections WHERE user_id=$1`, userID); err != nil {
+func deleteTokensOf(ctx context.Context, tx pgx.Tx, userID int64) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM fullzit_connections WHERE user_id=$1`, userID); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
+	_, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, userID)
 	return err
 }
 
@@ -455,6 +502,9 @@ func (s *Store) UpsertDirectoryUser(ctx context.Context, d DirectoryUser) (*User
 		_, err = tx.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, all_customers=$5 WHERE id=$1`,
 			id, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers)
 	case errors.Is(err, pgx.ErrNoRows):
+		if err := reservedName(d.Username); err != nil {
+			return nil, err
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO users(username, display_name, email, password_hash, role, all_customers, source)
 			VALUES($1,$2,$3,'',$4,$5,$6) RETURNING id`, d.Username, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers, d.Source).Scan(&id)
 	}

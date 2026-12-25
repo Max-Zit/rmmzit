@@ -32,8 +32,9 @@ func (s *Server) handleDeviceTagAdd(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, to, uiErr("Type the name of a tag (1 to 40 characters, no commas)."))
 		return
 	}
+	tagged := false
 	if created {
-		s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
+		defer s.keepNewTag(r, t, &tagged)
 	}
 	if ok, err := s.adminPartsKept(r.Context(), u, []int64{d.ID}, withTag(t)); err != nil {
 		s.serverError(w, r, err)
@@ -46,6 +47,7 @@ func (s *Server) handleDeviceTagAdd(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	tagged = true
 	s.audit(r, "device.tag", "device:"+strconv.FormatInt(d.ID, 10), "tag %q added to %q", t.Name, d.Hostname)
 	s.redirect(w, r, to, "")
 }
@@ -179,6 +181,16 @@ func (s *Server) handleGroupDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "group.delete", "group:"+strconv.FormatInt(g.ID, 10), "deleted device group %q", g.Name)
 	s.redirect(w, r, "/devices", "Saved.")
+}
+
+// keepNewTag ends the creation of a tag for devices: it is recorded when the
+// devices got it, and removed again when that failed.
+func (s *Server) keepNewTag(r *http.Request, t *store.Tag, tagged *bool) {
+	if *tagged {
+		s.audit(r, "tag.create", "tag:"+strconv.FormatInt(t.ID, 10), "created tag %q", t.Name)
+		return
+	}
+	s.store.DropUnusedTag(context.WithoutCancel(r.Context()), t.ID)
 }
 
 // ensureTagFor finds or creates the tag of a name for user u; a tag that is

@@ -284,7 +284,7 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 		}
 		d := &store.Device{ID: id, Hostname: sc.Hostname}
 		args := appsUpdateTask{Winget: a.Winget, Choco: a.Choco, Exclude: a.Exclude, DelayDays: a.DelayDays, Until: until}
-		if _, err := s.queueTaskUntil(ctx, d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until); err != nil {
+		if _, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until); err != nil {
 			s.log.Warn("program updates", "device", id, "err", err)
 		}
 	}
@@ -539,7 +539,7 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				continue
 			}
 		}
-		s.forceRestart(ctx, d, l.Policy.Name, req, n, key, until)
+		s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
 	}
 }
 

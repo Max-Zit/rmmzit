@@ -205,8 +205,12 @@ var funcs = template.FuncMap{
 	},
 	"add":   func(a, b int) int { return a + b },
 	"shell": shellName,
-	"div":   func(a, b int) int { return a / b },
-	"clock": func(m int) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) },
+	// controls shows hidden characters, isDC marks a domain controller
+	// (approvals).
+	"controls": showControls,
+	"isDC":     isDC,
+	"div":      func(a, b int) int { return a / b },
+	"clock":    func(m int) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) },
 	"firstLine": func(s string) string {
 		s = strings.TrimSpace(s)
 		if i := strings.IndexByte(s, '\n'); i >= 0 {

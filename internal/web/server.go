@@ -758,6 +758,16 @@ func (s *Server) serverError(w http.ResponseWriter, r *http.Request, err error) 
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
+// dbFailed answers with the error page when err is a problem of the server
+// (the database), not a row that does not exist; it reports whether it did.
+func (s *Server) dbFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil || errors.Is(err, store.ErrNotFound) {
+		return false
+	}
+	s.serverError(w, r, err)
+	return true
+}
+
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusNotFound, "notfound", &Page{Title: "Not found"})
 }

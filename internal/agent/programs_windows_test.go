@@ -3,7 +3,12 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -47,5 +52,58 @@ func TestValidProgramKey(t *testing.T) {
 		if proto.ValidProgramKey(k) != want {
 			t.Errorf("%q: want %v", k, want)
 		}
+	}
+}
+
+// Entries of single users are only shown: nothing they name is opened or
+// run, and the agent never removes itself.
+func TestUninstallRefused(t *testing.T) {
+	for _, p := range listPrograms().Programs {
+		if (strings.HasPrefix(p.Key, "HKU:") || ownProduct(p.Name)) && p.Silent {
+			t.Errorf("%s is offered for removal", p.Key)
+		}
+	}
+	sid := ""
+	for _, v := range arpViews() {
+		if v.root == registry.USERS {
+			sid = strings.TrimPrefix(v.id, "HKU:")
+		}
+	}
+	if sid == "" {
+		t.Skip("nobody is signed in")
+	}
+	k, _, err := registry.CreateKey(registry.USERS, sid+`\`+uninstallPath+`\{11111111-1111-1111-1111-111111111111}`, registry.ALL_ACCESS)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer func() {
+		_ = k.Close()
+		_ = registry.DeleteKey(registry.USERS, sid+`\`+uninstallPath+`\{11111111-1111-1111-1111-111111111111}`)
+	}()
+	_ = k.SetStringValue("DisplayName", "RMMZit test entry")
+	_ = k.SetDWordValue("WindowsInstaller", 1)
+	if _, err := uninstallProgram(t.Context(), "HKU:"+sid+":{11111111-1111-1111-1111-111111111111}", false); err == nil || !strings.Contains(err.Error(), "one user only") {
+		t.Fatalf("removal of a user's entry: %v", err)
+	}
+	for _, p := range listPrograms().Programs {
+		if p.Name == "RMMZit test entry" && p.Silent {
+			t.Fatal("a user's Windows Installer entry is offered for removal")
+		}
+	}
+}
+
+func TestOwnProductAndDrives(t *testing.T) {
+	for n, want := range map[string]bool{"RMMZit Agent": true, " rmmzit agent 0.30.0": true, "ControlZit Agent": true, "Winamp": false, "RMM": false} {
+		if ownProduct(n) != want {
+			t.Errorf("%q: want %v", n, want)
+		}
+	}
+	for p, want := range map[string]bool{`C:\Windows\x.exe`: true, `\\server\share\x.exe`: false, `x.exe`: false, `C:x.exe`: false, ``: false, `\\?\C:\x.exe`: false} {
+		if localFixed(p) != want {
+			t.Errorf("%q: want %v", p, want)
+		}
+	}
+	if err := uninstallerTrusted(filepath.Join(os.Getenv("SystemRoot"), "System32", "msiexec.exe")); err != nil {
+		t.Errorf("a program of Windows: %v", err)
 	}
 }

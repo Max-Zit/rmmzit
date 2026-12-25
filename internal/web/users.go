@@ -134,6 +134,9 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
 		return
 	}
+	if disabled || role != store.RoleAdmin {
+		s.dropConnects(u.ID)
+	}
 	s.audit(r, "user.update", "user:"+u.Username, "role %s, all customers %v, customers %v, disabled %v", role, all, ids, disabled)
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Saved.")
 }
@@ -151,7 +154,8 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request) {
 		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
 		return
 	}
-	s.audit(r, "user.password", "user:"+u.Username, "password set by an administrator; all sessions of the user ended")
+	s.dropConnects(u.ID)
+	s.audit(r, "user.password", "user:"+u.Username, "password set by an administrator; all sessions and API tokens of the user ended, waiting work of the user was cancelled")
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Password set. The user must change it at the next sign-in.")
 }
 
@@ -168,7 +172,8 @@ func (s *Server) handleUserReset2FA(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.audit(r, "2fa.reset", "user:"+u.Username, "two-factor sign-in reset by an administrator")
+	s.dropConnects(u.ID)
+	s.audit(r, "2fa.reset", "user:"+u.Username, "two-factor sign-in reset by an administrator; waiting work of the user was cancelled")
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Two-factor sign-in reset. The user sets it up again at the next sign-in.")
 }
 
@@ -381,6 +386,9 @@ func (s *Server) handleAPITokenDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteAPIToken(r.Context(), u.ID, id); err != nil {
+		if s.dbFailed(w, r, err) {
+			return
+		}
 		s.redirect(w, r, "/account", "Unknown action.")
 		return
 	}

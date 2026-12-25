@@ -136,6 +136,13 @@ func (s *Store) DeleteTag(ctx context.Context, id int64) error {
 	})
 }
 
+// DropUnusedTag removes a tag made a moment ago whose device step failed,
+// unless somebody uses it already.
+func (s *Store) DropUnusedTag(ctx context.Context, id int64) {
+	_, _ = s.db.Exec(ctx, `DELETE FROM tags t WHERE t.id=$1 AND NOT EXISTS (SELECT 1 FROM device_tags WHERE tag_id=t.id)
+		AND NOT EXISTS (SELECT 1 FROM policy_assignments WHERE target_type='tag' AND target_id=t.id)`, id)
+}
+
 // SetDeviceTag adds (on) or removes a tag on devices.
 func (s *Store) SetDeviceTag(ctx context.Context, tagID int64, deviceIDs []int64, on bool) error {
 	defer s.scopesChanged()

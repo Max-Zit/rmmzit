@@ -57,6 +57,9 @@ func (s *Server) handleAlertAck(w http.ResponseWriter, r *http.Request) {
 	if back == "/" {
 		back = "/alerts"
 	}
+	if s.dbFailed(w, r, err) {
+		return
+	}
 	if err != nil {
 		s.redirect(w, r, back, "The alert is already acknowledged or resolved.")
 		return

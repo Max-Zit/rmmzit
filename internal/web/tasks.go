@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
 )
@@ -106,7 +107,7 @@ func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, t
 	if err != nil {
 		return nil, err
 	}
-	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx), Note: note}
+	t := &store.DeviceTask{DeviceID: d.ID, Kind: kind, Title: title, TitleArgs: titleArgs, Args: raw, CreatedBy: by, ExpiresAt: s.now().Add(taskLifetime), TokenID: apiTokenID(ctx), PolicyID: policyFrom(ctx), Note: note}
 	if !until.IsZero() && until.Before(t.ExpiresAt) {
 		t.ExpiresAt = until
 	}
@@ -216,13 +217,15 @@ var errCreatorGone = uiErr("Not run: the user who started it can no longer manag
 
 // errPolicyGone ends queued work of a policy that no longer applies to the
 // device (it was moved, or the policy was changed or removed).
+var errScheduleGone = uiErr("Not run: the schedule no longer covers this device.")
+
 var errPolicyGone = uiErr("Not run: the policy that asked for it no longer applies to this device.")
 
 // policyStill reports whether the policy that queued a task still asks for
 // it. Tasks of people always may run.
 func (s *Server) policyStill(ctx context.Context, t *store.DeviceTask, id int64) (bool, error) {
-	name, ok := strings.CutPrefix(t.CreatedBy, "policy ")
-	if !ok {
+	name, ok := policyName(t.CreatedBy)
+	if !ok && t.PolicyID == nil {
 		return true, nil
 	}
 	pr, err := s.cachedPolicies(ctx)
@@ -240,6 +243,10 @@ func (s *Server) policyStill(ctx context.Context, t *store.DeviceTask, id int64)
 		var u PatchPolicy
 		u, l = pr.updates(id, defaultPatchPolicy())
 		asks = u.restartMode() == RestartDeadline
+	case "patch.install":
+		var u PatchPolicy
+		u, l = pr.updates(id, defaultPatchPolicy())
+		asks = u.Mode != PatchAutoOff
 	case "bitlocker.enable":
 		var b *BitLockerPolicy
 		b, l = pr.bitlocker(id)
@@ -261,14 +268,58 @@ func (s *Server) policyStill(ctx context.Context, t *store.DeviceTask, id int64)
 	default:
 		return true, nil
 	}
-	return asks && l != nil && l.Policy.Name == name, nil
+	return asks && samePolicy(l, t.PolicyID, name), nil
+}
+
+// samePolicy reports whether a level comes from the policy that queued the
+// work: by its ID, or by the name when it was queued before 0.30 (names are
+// unique per customer only).
+func samePolicy(l *policyLevel, id *int64, name string) bool {
+	if l == nil {
+		return false
+	}
+	if id != nil {
+		return l.Policy.ID == *id
+	}
+	return l.Policy.Name == name
+}
+
+type policyKey struct{}
+
+// withPolicy marks the work queued with ctx as work of a policy.
+func withPolicy(ctx context.Context, p *store.Policy) context.Context {
+	return context.WithValue(ctx, policyKey{}, p.ID)
+}
+
+// policyFrom is the policy of withPolicy (nil: none).
+func policyFrom(ctx context.Context) *int64 {
+	if id, ok := ctx.Value(policyKey{}).(int64); ok {
+		return &id
+	}
+	return nil
+}
+
+// scheduleStill reports whether the schedule of a waiting run still covers
+// the device (it may have been moved or lost its tag since).
+func (s *Server) scheduleStill(ctx context.Context, jr store.JobRun) (bool, error) {
+	list, err := s.store.Schedules(ctx, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, sc := range list {
+		if sc.ID == *jr.ScheduleID {
+			ids, err := s.store.ResolveTarget(ctx, nil, sc.Target)
+			return slices.Contains(ids, jr.DeviceID), err
+		}
+	}
+	return false, nil
 }
 
 // policyJobStill is policyStill for a job of a policy: a script of its
 // automations or the installation of a required program from the library.
 func (s *Server) policyJobStill(ctx context.Context, jr store.JobRun) (bool, error) {
-	name, ok := strings.CutPrefix(jr.CreatedBy, "policy ")
-	if !ok || jr.Scheduled {
+	name, ok := policyName(jr.CreatedBy)
+	if !ok && jr.PolicyID == nil {
 		return true, nil
 	}
 	pr, err := s.cachedPolicies(ctx)
@@ -276,12 +327,47 @@ func (s *Server) policyJobStill(ctx context.Context, jr store.JobRun) (bool, err
 		return false, err
 	}
 	var l *policyLevel
+	asks := false
 	if jr.Shell == "package" {
-		_, l = pr.software(jr.DeviceID)
+		var sw *SoftwarePolicy
+		sw, l = pr.software(jr.DeviceID)
+		if sw != nil {
+			if asks, err = s.requiresPackage(ctx, sw, jr.Body); err != nil {
+				return false, err
+			}
+		}
 	} else {
-		_, l = pr.automations(jr.DeviceID)
+		var au *AutomationPolicy
+		au, l = pr.automations(jr.DeviceID)
+		asks = au != nil && jr.ScriptID != nil && slices.ContainsFunc(au.Runs, func(a Automation) bool { return a.ScriptID == *jr.ScriptID })
 	}
-	return l != nil && l.Policy.Name == name, nil
+	return asks && samePolicy(l, jr.PolicyID, name), nil
+}
+
+// requiresPackage reports whether a policy still requires the library
+// package of a job.
+func (s *Server) requiresPackage(ctx context.Context, sw *SoftwarePolicy, body string) (bool, error) {
+	var p proto.PackageInstall
+	if json.Unmarshal([]byte(body), &p) != nil {
+		return false, nil
+	}
+	for _, a := range sw.Required {
+		id, err := strconv.ParseInt(a.ID, 10, 64)
+		if a.Source != "library" || err != nil {
+			continue
+		}
+		x, err := s.store.SoftwarePackage(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if x.SHA256 == p.SHA256 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // errTokenGone ends queued work of an API token that was deleted since.
@@ -306,12 +392,23 @@ func (s *Server) workTokenStill(ctx context.Context, id *int64) (bool, error) {
 	return s.store.TokenExists(ctx, *id)
 }
 
+// policyName is the policy in the creator of work ("policy <name>"). An
+// older account may be called "policy" too: its API work is
+// `policy (API token "name")`.
+func policyName(by string) (string, bool) {
+	n, ok := strings.CutPrefix(by, "policy ")
+	if !ok || strings.HasPrefix(n, `(API token "`) {
+		return "", false
+	}
+	return n, true
+}
+
 // creatorMayRun reports whether the user who queued work for device d may
 // still have it run: not when the account is gone, disabled or read-only,
 // or no longer sees the device's customer. Work of the server itself
 // (automatic updates, policies) always may.
 func (s *Server) creatorMayRun(ctx context.Context, by string, d *store.Device) (bool, error) {
-	if by == "system" || strings.HasPrefix(by, "policy ") {
+	if _, ok := policyName(by); ok || by == "system" {
 		return true, nil
 	}
 	// Through the API: `alice (API token "name")` (usernames have no spaces).
@@ -427,6 +524,9 @@ func (s *Server) handleTaskCancel(w http.ResponseWriter, r *http.Request) {
 	back := s.deviceURL(d, "/activity")
 	id, ok := pathID(r, "tid")
 	t, err := s.store.Task(r.Context(), id)
+	if ok && s.dbFailed(w, r, err) {
+		return
+	}
 	if !ok || err != nil || t.DeviceID != d.ID {
 		s.redirect(w, r, back, "Unknown action.")
 		return
@@ -665,17 +765,31 @@ func (s *Server) patchWait(ctx context.Context, d *store.Device, ended func(r *p
 	}
 }
 
+// patchTag names a request to the agent, so that its report can be matched
+// whatever the clock of the computer says ("" for an agent that does not
+// return it).
+func patchTag(d *store.Device, t *store.DeviceTask) string {
+	if tooOldFor(d, proto.PatchTagVersion) {
+		return ""
+	}
+	return "task-" + strconv.FormatInt(t.ID, 10) + "-" + auth.RandomToken(6)
+}
+
 func taskPatchScan(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask) (taskOutcome, error) {
 	before := time.Time{}
 	if rep, _, err := s.store.PatchReport(ctx, d.ID); err == nil && rep != nil {
 		before = rep.ScannedAt
 	}
-	if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindPatchScan, nil, nil, actionTimeout); err != nil {
+	tag := patchTag(d, t)
+	if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindPatchScan, proto.PatchScan{Tag: tag}, nil, actionTimeout); err != nil {
 		return taskOutcome{}, err
 	}
 	s.taskAudit(ctx, t, d, "patch.scan", "search for Windows updates on %q", d.Hostname)
 	link := s.deviceURL(d, "/updates")
 	rep, err := s.patchWait(ctx, d, func(r *proto.PatchReport) bool {
+		if tag != "" {
+			return r.State == proto.PatchIdle && r.ScanTag == tag
+		}
 		return r.State == proto.PatchIdle && (r.ScannedAt.After(before) || r.ScanError != "")
 	}, 35*time.Minute)
 	if errors.Is(context.Cause(ctx), errTaskCancelled) {
@@ -684,7 +798,7 @@ func taskPatchScan(s *Server, ctx context.Context, d *store.Device, t *store.Dev
 	if err != nil {
 		return taskOutcome{Link: link}, err
 	}
-	if rep.ScanError != "" && !rep.ScannedAt.After(before) {
+	if rep.ScanError != "" && (rep.ScannedAt.Equal(before) || tag == "" && rep.ScannedAt.Before(before)) {
 		return outcome(false, link, rep.ScanError), nil
 	}
 	return outcome(true, link, "%s updates missing", len(rep.Updates)), nil
@@ -706,12 +820,16 @@ func taskPatchInstall(s *Server, ctx context.Context, d *store.Device, t *store.
 	if rep, _, err := s.store.PatchReport(ctx, d.ID); err == nil && rep != nil && rep.Install != nil {
 		before = rep.Install.Started
 	}
+	a.Tag = patchTag(d, t)
 	if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindPatchInstall, a.PatchInstall, nil, actionTimeout); err != nil {
 		return taskOutcome{}, err
 	}
 	link := s.deviceURL(d, "/updates")
 	s.taskAudit(ctx, t, d, "patch.install", "install %d Windows updates on %q (restart if needed: %v): %s", len(a.IDs), d.Hostname, a.Reboot, strings.Join(a.Titles, "; "))
 	rep, err := s.patchWait(ctx, d, func(r *proto.PatchReport) bool {
+		if a.Tag != "" {
+			return r.Install != nil && r.Install.Tag == a.Tag && !r.Install.Finished.IsZero()
+		}
 		return r.Install != nil && r.Install.Started.After(before) && !r.Install.Finished.IsZero()
 	}, 4*time.Hour+10*time.Minute)
 	if errors.Is(context.Cause(ctx), errTaskCancelled) {

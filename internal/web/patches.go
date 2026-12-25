@@ -299,7 +299,7 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 	}
 	for _, dp := range list {
 		// The device's policy, or the built-in settings (off).
-		p, _ := pr.updates(dp.ID, def)
+		p, l := pr.updates(dp.ID, def)
 		mw, _ := pr.maintenance(dp.ID)
 		if p.Mode == PatchAutoOff {
 			continue
@@ -328,7 +328,11 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		}
 		in := proto.PatchInstall{IDs: ids, Reboot: p.restartMode() == RestartAuto, By: "automatic"}
 		d := &store.Device{ID: dp.ID, Hostname: dp.Hostname}
-		if _, err := s.queueTaskUntil(ctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until); err != nil {
+		qctx := ctx
+		if l != nil { // it runs only while this policy still asks for it
+			qctx = withPolicy(ctx, l.Policy)
+		}
+		if _, err := s.queueTaskUntil(qctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until); err != nil {
 			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 		}
 	}

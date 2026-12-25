@@ -98,6 +98,8 @@ type PatchInstallRun struct {
 	Rebooting      bool          `json:"rebooting,omitempty"`
 	Results        []PatchResult `json:"results,omitempty"`
 	Error          string        `json:"error,omitempty"`
+	// Tag of the request that started it (from 0.30).
+	Tag string `json:"tag,omitempty"`
 }
 
 // PatchReport is the Windows Update state of a device.
@@ -109,6 +111,18 @@ type PatchReport struct {
 	History        []PatchHistoryItem `json:"history,omitempty"`
 	RebootRequired bool               `json:"reboot_required,omitempty"`
 	Install        *PatchInstallRun   `json:"install,omitempty"`
+	// ScanTag is the tag of the last finished scan that was asked for, also
+	// one that failed (from 0.30).
+	ScanTag string `json:"scan_tag,omitempty"`
+}
+
+// PatchTagVersion: agents from this version return the tags. Before, the
+// server recognizes the end by the agent's clock.
+const PatchTagVersion = "0.30.0"
+
+// PatchScan asks the agent to look for updates.
+type PatchScan struct {
+	Tag string `json:"tag,omitempty"`
 }
 
 // PatchInstall asks the agent to install updates.
@@ -118,6 +132,7 @@ type PatchInstall struct {
 	// installation needs it.
 	Reboot bool   `json:"reboot,omitempty"`
 	By     string `json:"by"`
+	Tag    string `json:"tag,omitempty"`
 }
 
 var (

@@ -440,7 +440,7 @@ func (s *Server) packageJob(ctx context.Context, by string, p *store.SoftwarePac
 		return nil, err
 	}
 	name := strings.TrimSpace(p.Name + " " + p.Version)
-	j := &store.ScriptJob{Name: name, Shell: "package", Body: string(body), Timeout: packageJobTimeout, CreatedBy: by, ExpiresAt: s.now().Add(jobLifetime), TokenID: apiTokenID(ctx)}
+	j := &store.ScriptJob{Name: name, Shell: "package", Body: string(body), Timeout: packageJobTimeout, CreatedBy: by, ExpiresAt: s.now().Add(jobLifetime), TokenID: apiTokenID(ctx), PolicyID: policyFrom(ctx)}
 	return j, s.store.CreateJob(ctx, j, devices)
 }
 

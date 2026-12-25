@@ -25,9 +25,11 @@ type zipJob struct {
 	r      *http.Request
 	d      *store.Device
 	zw     *zip.Writer
-	files  int
+	files  int // and folders
 	bytes  int64
 	failed []string
+	// skipped counts all, failed has the first zipMaxFailed.
+	skipped int
 }
 
 func (s *Server) handleFolderZip(w http.ResponseWriter, r *http.Request) {
@@ -41,8 +43,8 @@ func (s *Server) handleFolderZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := r.FormValue("path")
-	var top proto.FSListing
-	if err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSList, proto.FSPath{Path: dir}, &top, fsTimeout); err != nil {
+	top, err := s.listFolder(r.Context(), d.ID, s.issuer(r), dir)
+	if err != nil {
 		s.redirect(w, r, s.filesURL(d, winParent(dir)), err.Error())
 		return
 	}
@@ -56,16 +58,10 @@ func (s *Server) handleFolderZip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	j := &zipJob{s: s, r: r, d: d, zw: zip.NewWriter(w)}
 	j.folder(r.Context(), top, "", 0)
-	if len(j.failed) > 0 {
-		if f, err := j.zw.Create("_rmmzit-skipped.txt"); err == nil {
-			for _, p := range j.failed {
-				_, _ = f.Write([]byte(p + "\r\n"))
-			}
-		}
-	}
+	j.writeSkipped()
 	_ = j.zw.Close()
 	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded folder %s as ZIP from %q: %d files, %d bytes, %d skipped",
-		top.Path, d.Hostname, j.files, j.bytes, len(j.failed))
+		top.Path, d.Hostname, j.files, j.bytes, j.skipped)
 }
 
 // folder adds the entries of one listing under prefix.
@@ -75,23 +71,28 @@ func (j *zipJob) folder(ctx context.Context, l proto.FSListing, prefix string, d
 			return
 		}
 		if !zipEntryName(e.Name) {
-			j.failed = append(j.failed, strconv.Quote(e.Name)+" in "+l.Path+" (not a valid name)")
+			j.skip(strconv.Quote(e.Name) + " in " + l.Path + " (not a valid name)")
 			continue
 		}
 		full := winJoin(l.Path, e.Name)
 		rel := prefix + e.Name
 		if e.Link {
-			j.failed = append(j.failed, full+" (link, not followed)")
+			j.skip(full + " (link, not followed)")
 			continue
 		}
 		if e.Dir {
 			if depth >= zipMaxDepth {
-				j.failed = append(j.failed, full+" (too deep)")
+				j.skip(full + " (too deep)")
 				continue
 			}
-			var sub proto.FSListing
-			if err := j.s.call(ctx, j.d.ID, j.s.issuer(j.r), proto.KindFSList, proto.FSPath{Path: full}, &sub, fsTimeout); err != nil {
-				j.failed = append(j.failed, full+" ("+err.Error()+")")
+			if j.files >= zipMaxFiles {
+				j.skip(full + " (file limit reached)")
+				continue
+			}
+			j.files++
+			sub, err := j.s.listFolder(ctx, j.d.ID, j.s.issuer(j.r), full)
+			if err != nil {
+				j.skip(full + " (" + err.Error() + ")")
 				continue
 			}
 			_, _ = j.zw.CreateHeader(&zip.FileHeader{Name: rel + "/", Modified: e.Modified})
@@ -99,13 +100,13 @@ func (j *zipJob) folder(ctx context.Context, l proto.FSListing, prefix string, d
 			continue
 		}
 		if j.files >= zipMaxFiles {
-			j.failed = append(j.failed, full+" (file limit reached)")
+			j.skip(full + " (file limit reached)")
 			continue
 		}
 		j.file(ctx, full, rel, e)
 	}
 	if l.Truncated {
-		j.failed = append(j.failed, l.Path+" (only the first 5000 entries)")
+		j.skip(l.Path + " (only the first 5000 entries)")
 	}
 }
 
@@ -117,7 +118,7 @@ func (j *zipJob) file(ctx context.Context, full, rel string, e proto.FSEntry) {
 	for {
 		var c proto.FSReadResult
 		if err := j.s.call(ctx, j.d.ID, j.s.issuer(j.r), proto.KindFSRead, proto.FSRead{Path: full, Offset: off, Length: proto.FSChunk}, &c, fsTimeout); err != nil {
-			j.failed = append(j.failed, full+" ("+err.Error()+")")
+			j.skip(full + " (" + err.Error() + ")")
 			return // a partly written entry stays as far as it got
 		}
 		if out == nil {
@@ -165,9 +166,9 @@ func (s *Server) zipSelection(w http.ResponseWriter, r *http.Request, d *store.D
 	w.Header().Set("Cache-Control", "no-store")
 	j := &zipJob{s: s, r: r, d: d, zw: zip.NewWriter(w)}
 	for _, parent := range parents {
-		var l proto.FSListing
-		if err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSList, proto.FSPath{Path: parent}, &l, fsTimeout); err != nil {
-			j.failed = append(j.failed, parent+" ("+err.Error()+")")
+		l, err := s.listFolder(r.Context(), d.ID, s.issuer(r), parent)
+		if err != nil {
+			j.skip(parent + " (" + err.Error() + ")")
 			continue
 		}
 		sel := proto.FSListing{Path: l.Path}
@@ -178,16 +179,10 @@ func (s *Server) zipSelection(w http.ResponseWriter, r *http.Request, d *store.D
 		}
 		j.folder(r.Context(), sel, "", 0)
 	}
-	if len(j.failed) > 0 {
-		if f, err := j.zw.Create("_rmmzit-skipped.txt"); err == nil {
-			for _, p := range j.failed {
-				_, _ = f.Write([]byte(p + "\r\n"))
-			}
-		}
-	}
+	j.writeSkipped()
 	_ = j.zw.Close()
 	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded %d copied items as ZIP from %q: %d files, %d bytes, %d skipped",
-		len(paths), d.Hostname, j.files, j.bytes, len(j.failed))
+		len(paths), d.Hostname, j.files, j.bytes, j.skipped)
 }
 
 // zipEntryName: one path element as the agent listed it. Names come from

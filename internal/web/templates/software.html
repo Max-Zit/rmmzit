@@ -60,7 +60,7 @@
       <td class="hide-sm small">{{.Publisher}}</td>
       <td class="small">{{.Version}}</td>
       <td class="nowrap actions">
-        {{if .Silent}}<form method="post" action="/devices/{{$d.ID}}/software" class="inline" data-confirm="{{$.T "Uninstall %s?" .Name}}" data-busy="{{$.T "Working… installers can take several minutes."}}">
+        {{if .Silent}}<form method="post" action="/devices/{{$d.ID}}/software" class="inline" data-confirm="{{$.T "Uninstall %s?" .Name}}{{if .Unsafe}} {{$.T "Careful: other users of this computer can change its uninstaller, and it runs with full rights."}}{{end}}" data-busy="{{$.T "Working… installers can take several minutes."}}">
           <input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="view" value="list"><input type="hidden" name="q" value="{{$.Data.Query}}">
           <button class="ghost sm" name="action" value="remove">{{$.T "Uninstall"}}</button>
         </form>{{else}}<span class="small muted" title="{{$.T "This program has no silent uninstaller; remove it on the computer or with a script."}}">{{$.T "no silent uninstaller"}}</span>{{end}}

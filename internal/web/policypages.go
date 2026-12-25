@@ -583,7 +583,10 @@ func (s *Server) handlePolicyAssign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Choose a customer, site or device.")
 		return
 	}
-	if !s.mayAssign(r.Context(), userFrom(r), p, kind, id) {
+	if ok, err := s.mayAssign(r.Context(), userFrom(r), p, kind, id); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !ok {
 		s.redirect(w, r, back, "Choose a customer, site or device of this policy.")
 		return
 	}
@@ -591,7 +594,10 @@ func (s *Server) handlePolicyAssign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Only an administrator may assign a policy with remote desktop or BitLocker settings.")
 		return
 	}
-	if !s.mayReplace(r.Context(), userFrom(r), kind, id) {
+	if ok, err := s.mayReplace(r.Context(), userFrom(r), kind, id); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if !ok {
 		s.redirect(w, r, back, "This target has a policy only an administrator may change.")
 		return
 	}
@@ -615,7 +621,15 @@ func (s *Server) handlePolicyUnassign(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
-	if !s.mayAssign(r.Context(), userFrom(r), p, kind, id) || !s.mayReplace(r.Context(), userFrom(r), kind, id) {
+	may, err := s.mayAssign(r.Context(), userFrom(r), p, kind, id)
+	if err == nil && may {
+		may, err = s.mayReplace(r.Context(), userFrom(r), kind, id)
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if !may {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
@@ -748,15 +762,21 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 	id, err := strconv.ParseInt(r.FormValue("policy"), 10, 64)
 	if err != nil || id == 0 {
 		// Removing needs the right to manage the policy the device has.
-		if pr, err := s.loadPolicies(r.Context()); err == nil {
-			for _, l := range pr.chain(d.ID) {
-				if l.Level == "device" && !canManagePolicy(u, l.Policy) {
-					s.redirect(w, r, back, "Unknown action.")
-					return
-				}
+		pr, err := s.loadPolicies(r.Context())
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		for _, l := range pr.chain(d.ID) {
+			if l.Level == "device" && !canManagePolicy(u, l.Policy) {
+				s.redirect(w, r, back, "Unknown action.")
+				return
 			}
 		}
-		if !s.mayReplace(r.Context(), u, "device", d.ID) {
+		if ok, err := s.mayReplace(r.Context(), u, "device", d.ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		} else if !ok {
 			s.redirect(w, r, back, "Unknown action.")
 			return
 		}
@@ -770,7 +790,17 @@ func (s *Server) handleDevicePolicyAssign(w http.ResponseWriter, r *http.Request
 		return
 	}
 	p, err := s.store.Policy(r.Context(), id)
-	if err != nil || !s.mayAssign(r.Context(), u, p, "device", d.ID) || !s.mayReplace(r.Context(), u, "device", d.ID) {
+	may := false
+	if err == nil {
+		may, err = s.mayAssign(r.Context(), u, p, "device", d.ID)
+	}
+	if err == nil && may {
+		may, err = s.mayReplace(r.Context(), u, "device", d.ID)
+	}
+	if s.dbFailed(w, r, err) {
+		return
+	}
+	if !may {
 		s.redirect(w, r, back, "Unknown action.")
 		return
 	}
@@ -798,40 +828,53 @@ func canManagePolicy(u *store.User, p *store.Policy) bool {
 	return u.CanWrite() && p.CustomerID != nil && u.SeesCustomer(*p.CustomerID)
 }
 
-// targetCustomer is the customer of a customer, site or device.
-func (s *Server) targetCustomer(ctx context.Context, kind string, id int64) (int64, bool) {
+// targetCustomer is the customer of a customer, site or device (false:
+// there is no such target).
+func (s *Server) targetCustomer(ctx context.Context, kind string, id int64) (cid int64, ok bool, err error) {
 	switch kind {
 	case "customer":
-		if _, err := s.store.Customer(ctx, id); err == nil {
-			return id, true
-		}
+		_, err = s.store.Customer(ctx, id)
+		cid = id
 	case "site":
-		if x, err := s.store.Site(ctx, id); err == nil {
-			return x.CustomerID, true
+		var x *store.Site
+		if x, err = s.store.Site(ctx, id); err == nil {
+			cid = x.CustomerID
 		}
 	case "device":
-		if d, err := s.store.Device(ctx, id); err == nil {
-			return d.CustomerID, true
+		var d *store.Device
+		if d, err = s.store.Device(ctx, id); err == nil {
+			cid = d.CustomerID
 		}
+	default:
+		return 0, false, nil
 	}
-	return 0, false
+	if errors.Is(err, store.ErrNotFound) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return cid, true, nil
 }
 
 // mayAssign reports whether the user may give policy p to the target: the
 // user sees the target, and a customer's policy stays within its customer.
-func (s *Server) mayAssign(ctx context.Context, u *store.User, p *store.Policy, kind string, id int64) bool {
+func (s *Server) mayAssign(ctx context.Context, u *store.User, p *store.Policy, kind string, id int64) (bool, error) {
 	if kind == "tag" {
 		// Tags are shared by all customers and a tag has one policy, so
 		// only administrators assign them (a customer's policy then applies
 		// to that customer's devices with the tag only).
 		_, err := s.store.TagByID(ctx, id)
-		return u.IsAdmin() && err == nil
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		return u.IsAdmin() && err == nil, err
 	}
-	cid, ok := s.targetCustomer(ctx, kind, id)
-	if !ok || !u.SeesCustomer(cid) || !canManagePolicy(u, p) {
-		return false
+	cid, ok, err := s.targetCustomer(ctx, kind, id)
+	if err != nil || !ok || !u.SeesCustomer(cid) || !canManagePolicy(u, p) {
+		return false, err
 	}
-	return p.CustomerID == nil || *p.CustomerID == cid
+	return p.CustomerID == nil || *p.CustomerID == cid, nil
 }
 
 // hasAdminParts reports a policy with parts only administrators set
@@ -857,30 +900,34 @@ func mayGiveAdminParts(u *store.User, p *store.Policy) bool {
 // mayReplace reports whether the user may replace or remove the policy now
 // assigned to a target: administrators always; technicians only a policy
 // they manage that has no administrator-only parts.
-func (s *Server) mayReplace(ctx context.Context, u *store.User, kind string, id int64) bool {
+func (s *Server) mayReplace(ctx context.Context, u *store.User, kind string, id int64) (bool, error) {
 	if u.IsAdmin() {
-		return true
+		return true, nil
 	}
 	cur, err := s.store.AssignedPolicy(ctx, kind, id)
 	if err != nil {
-		return false
+		return false, err
 	}
 	if cur == 0 {
-		return true
+		return true, nil
 	}
 	p, err := s.store.Policy(ctx, cur)
 	if err != nil {
-		return false
+		return false, err
 	}
 	if kind == "device" && p.CustomerID != nil {
 		// Another customer's policy left on a moved device (before 0.22)
 		// does not apply there: anyone who may manage the device may
 		// replace it.
-		if cid, ok := s.targetCustomer(ctx, kind, id); ok && cid != *p.CustomerID {
-			return true
+		cid, ok, err := s.targetCustomer(ctx, kind, id)
+		if err != nil {
+			return false, err
+		}
+		if ok && cid != *p.CustomerID {
+			return true, nil
 		}
 	}
-	return canManagePolicy(u, p) && !hasAdminParts(p)
+	return canManagePolicy(u, p) && !hasAdminParts(p), nil
 }
 
 // policiesChanged applies changed alert rules at once; the other parts

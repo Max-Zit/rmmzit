@@ -32,6 +32,14 @@ func NewTOTPSecret() string {
 	return b32.EncodeToString(b)
 }
 
+// TOTPSecretFor derives a secret from a key and a name: the same for the
+// same pair, unknown to whoever does not have the key.
+func TOTPSecretFor(key []byte, name string) string {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(name))
+	return b32.EncodeToString(m.Sum(nil)[:20])
+}
+
 // TOTPCode is the code of a time step.
 func TOTPCode(secret string, step int64) (string, error) {
 	key, err := b32.DecodeString(strings.ToUpper(secret))

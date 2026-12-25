@@ -468,6 +468,18 @@ func (s *Server) handleConnectAnswer(w http.ResponseWriter, r *http.Request) {
 	s.connectBack(w, r, req, url.Values{"code": {code}, "state": {req.State}})
 }
 
+// dropConnects ends the allowed connections of a user that were not made
+// yet (the account was reset or disabled).
+func (s *Server) dropConnects(userID int64) {
+	s.connects.mu.Lock()
+	defer s.connects.mu.Unlock()
+	for k, x := range s.connects.codes {
+		if x.grant.Approver == userID {
+			delete(s.connects.codes, k)
+		}
+	}
+}
+
 // connectBack sends the browser to the checked callback of FullZit.
 func (s *Server) connectBack(w http.ResponseWriter, r *http.Request, req connectRequest, q url.Values) {
 	csp := w.Header().Get("Content-Security-Policy")
@@ -564,6 +576,12 @@ func (s *Server) apiConnectToken(w http.ResponseWriter, r *http.Request) {
 	// The lock keeps a second use of the code from missing the connection.
 	s.connects.mu.Lock()
 	defer s.connects.mu.Unlock()
+	if s.connects.codes[sha256.Sum256([]byte(q.Code))] != x {
+		// Withdrawn meanwhile (dropConnects).
+		s.auditAs(r, "system", "connect.refuse", target, "exchange refused for %s", ip)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the code is not valid"})
+		return
+	}
 	c, read, action, known, err := s.store.Connect(r.Context(), g)
 	if errors.Is(err, store.ErrNotAllowed) {
 		s.auditAs(r, "system", "connect.refuse", target, "exchange refused: %s is no longer an active administrator", x.by)

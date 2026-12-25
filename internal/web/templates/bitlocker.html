@@ -24,11 +24,11 @@
     <thead><tr><th>{{.T "Drive"}}</th><th>{{.T "Key ID"}}</th><th class="hide-sm">{{.T "Last seen"}}</th><th>{{.T "Recovery key"}}</th></tr></thead>
     <tbody>{{range .Data.Keys}}<tr>
       <td><b>{{.Volume}}</b></td>
-      <td class="small mono">{{.ProtectorID}}</td>
+      <td class="small mono">{{.ProtectorID}}{{with .ReplacedAt}}<br><span class="muted">{{$.T "replaced %s; kept in case it is still the right one" ($.Time .)}}</span>{{end}}</td>
       <td class="hide-sm small">{{$.Time .LastSeen}}</td>
-      <td>{{with index $.Data.Revealed .ProtectorID}}<code class="mono recovery-key">{{.}}</code>
+      <td>{{with index $.Data.Revealed .ID}}<code class="mono recovery-key">{{.}}</code>
         {{else}}{{if $.User.IsAdmin}}<form method="post" action="/devices/{{$d.ID}}/bitlocker/reveal" class="row">
-          <input type="hidden" name="protector" value="{{.ProtectorID}}">
+          <input type="hidden" name="key" value="{{.ID}}">
           {{template "confirmfield" $}}
           <button class="secondary sm">{{$.T "Show"}}</button>
         </form>{{else}}<span class="small muted">{{$.T "administrators only"}}</span>{{end}}{{end}}</td>

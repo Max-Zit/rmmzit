@@ -210,8 +210,8 @@
       case "F": y = Math.max(top, y - n); x = 0; wrapPending = false; break;
       case "G": case "`": x = n - 1; clampX(); break;
       case "H": case "f": moveTo((ps[0] || 1) - 1, (ps[1] || 1) - 1); break;
-      case "I": for (i = 0; i < n; i++) x = Math.min(cols - 1, (Math.floor(x / 8) + 1) * 8); wrapPending = false; break;
-      case "Z": for (i = 0; i < n; i++) x = Math.max(0, (Math.ceil(x / 8) - 1) * 8); wrapPending = false; break;
+      case "I": for (i = 0; i < Math.min(n, cols); i++) x = Math.min(cols - 1, (Math.floor(x / 8) + 1) * 8); wrapPending = false; break;
+      case "Z": for (i = 0; i < Math.min(n, cols); i++) x = Math.max(0, (Math.ceil(x / 8) - 1) * 8); wrapPending = false; break;
       case "J": eraseDisplay(ps[0] || 0); break;
       case "K":
         var k = ps[0] || 0;
@@ -220,8 +220,8 @@
       case "L": if (y >= top && y <= bottom) { var t0 = top; top = y; scrollDown(Math.min(n, bottom - y + 1)); top = t0; x = 0; } break;
       case "M": if (y >= top && y <= bottom) { var t1 = top; top = y; scrollUp(Math.min(n, bottom - y + 1), false); top = t1; x = 0; } break;
       case "P": for (i = 0; i < Math.min(n, cols - x); i++) { lines[y].c.splice(x, 1); lines[y].a.splice(x, 1); lines[y].c.push(" "); lines[y].a.push(eraseAttr()); } dirty[y] = true; break;
-      case "S": scrollUp(n, false); break;
-      case "T": scrollDown(n); break;
+      case "S": scrollUp(Math.min(n, rows), false); break;
+      case "T": scrollDown(Math.min(n, rows)); break;
       case "X": eraseLine(lines[y], x, Math.min(cols, x + n)); dirty[y] = true; break;
       case "b": for (i = 0; i < Math.min(n, 1000); i++) put(lastChar, lastChar.codePointAt(0)); break;
       case "c": if (prefix === "") send("\x1b[?62;22c"); break;
@@ -552,8 +552,9 @@
   input.addEventListener("compositionend", function () { if (input.value) { send(input.value); input.value = ""; } });
   function pasteText(text) {
     if (!text) return;
-    text = text.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
-    if (mode.paste) text = "\x1b[200~" + text.replace(/\x1b\[20[01]~/g, "") + "\x1b[201~";
+    // An escape character in pasted text could end the paste mode or press keys.
+    text = text.replace(/[\x1b\x9b]/g, "").replace(/\r\n/g, "\r").replace(/\n/g, "\r");
+    if (mode.paste) text = "\x1b[200~" + text + "\x1b[201~";
     send(text);
   }
   function onPaste(ev) {
