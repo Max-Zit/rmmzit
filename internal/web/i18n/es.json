@@ -2229,5 +2229,10 @@
   "Removed on": "Eliminado el",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Mostrar una clave requiere su contraseña (cuentas de un directorio: un código de la aplicación de autenticación) y queda en el registro de auditoría. Las claves se guardan cifradas en el servidor; las claves antiguas se conservan, también después de eliminar el dispositivo.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Cuando se elimina un dispositivo, sus claves de recuperación de BitLocker se quedan aquí: su unidad sigue cifrada y algún día puede pedir la clave. Solo los administradores ven esta página. Mostrar una clave requiere su confirmación y queda en el registro de auditoría.",
-  "The key was deleted.": "La clave se eliminó."
+  "The key was deleted.": "La clave se eliminó.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Aquí también esperan, hasta 4 horas, los pasos a redes hacia una dirección que no es el router.",
+  "The passage has ended.": "El paso ha terminado.",
+  "Approved: the passage is open.": "Aprobado: el paso está abierto.",
+  "This passage is not open any more.": "Este paso ya no está abierto.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Solo un administrador puede asignar una directiva con ajustes de escritorio remoto o BitLocker."
 }

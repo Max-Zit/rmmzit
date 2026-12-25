@@ -265,7 +265,8 @@ func TestKeysOutliveTheDevice(t *testing.T) {
 		return d
 	}
 	one, two, three := add("PC-ONE"), add("PC-TWO"), add("PC-THREE")
-	if b := admin.get("/devices/" + itoa(one.ID)).body; strings.Count(b, "Its BitLocker recovery keys (1) are kept") != 2 {
+	_, b, _ := strings.Cut(admin.get("/devices/"+itoa(one.ID)).body, "<h2>Remove device</h2>")
+	if strings.Count(b, "Its BitLocker recovery keys (1) are kept") != 2 {
 		t.Fatal("the page and the question do not name the keys")
 	}
 	tech := e.signedInFor(t, admin, "tina", one.CustomerID, "192.168.1.20")

@@ -2229,5 +2229,10 @@
   "Removed on": "Uklonjeno",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Za prikaz ključa potrebna je vaša lozinka (za naloge iz direktorijuma: kod iz aplikacije za autentifikaciju), a prikaz se upisuje u dnevnik. Ključevi se na serveru čuvaju šifrovani; stari ključevi ostaju sačuvani i posle uklanjanja uređaja.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Kada se uređaj ukloni, njegovi BitLocker ključevi za oporavak ostaju ovde: disk je i dalje šifrovan i jednog dana može zatražiti ključ. Ovu stranicu vide samo administratori. Prikaz ključa traži vašu potvrdu i upisuje se u dnevnik.",
-  "The key was deleted.": "Ključ je obrisan."
+  "The key was deleted.": "Ključ je obrisan.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Ovde, najduže 4 sata, čekaju i mrežni prolazi do adrese koja nije ruter.",
+  "The passage has ended.": "Prolaz je prekinut.",
+  "Approved: the passage is open.": "Odobreno: prolaz je otvoren.",
+  "This passage is not open any more.": "Ovaj prolaz više nije otvoren.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Smernicu sa podešavanjima udaljene radne površine ili BitLocker-a može da dodeli samo administrator."
 }

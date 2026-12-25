@@ -2229,5 +2229,10 @@
   "Removed on": "Odebráno",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Zobrazení klíče vyžaduje vaše heslo (účty z adresáře: kód z ověřovací aplikace) a zapisuje se do auditního protokolu. Klíče jsou na serveru uloženy šifrovaně; staré klíče zůstávají uložené i po odebrání zařízení.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Když je zařízení odebráno, jeho obnovovací klíče BitLocker zůstanou zde: jeho jednotka je stále šifrovaná a jednou si může klíč vyžádat. Tuto stránku vidí jen správci. Zobrazení klíče vyžaduje vaše potvrzení a zapisuje se do auditního protokolu.",
-  "The key was deleted.": "Klíč byl smazán."
+  "The key was deleted.": "Klíč byl smazán.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Čekají zde také síťové průchody na jinou adresu než router, nejvýše 4 hodiny.",
+  "The passage has ended.": "Průchod byl ukončen.",
+  "Approved: the passage is open.": "Schváleno: průchod je otevřený.",
+  "This passage is not open any more.": "Tento průchod už není otevřený.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Zásadu s nastavením vzdálené plochy nebo BitLockeru může přiřadit jen správce."
 }

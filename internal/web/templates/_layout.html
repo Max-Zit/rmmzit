@@ -268,13 +268,11 @@
 {{define "freshnote"}}<small class="muted">{{.T "Confirmed by your recent sign-in (within 15 minutes); sign in again if it is older."}}</small>{{end}}
 
 {{define "passagetable"}}{{$p := .P}}{{$back := .Back}}<div class="table-wrap"><table>
-  <thead><tr><th>{{$p.T "Target"}}</th><th>{{$p.T "Through"}}</th><th>{{$p.T "Status"}}</th><th class="hide-sm">{{$p.T "Traffic"}}</th><th></th></tr></thead>
+  <thead><tr><th>{{$p.T "Target"}}</th><th>{{$p.T "Through"}}</th><th>{{$p.T "Status"}}</th></tr></thead>
   <tbody>{{range .List}}<tr>
-    <td><b class="mono">{{.Address}}:{{.Port}}</b><br><span class="small muted">{{controls .Reason}}</span></td>
+    <td><b class="mono">{{.Address}}:{{.Port}}</b><br><span class="small muted">{{controls .Reason}}</span>{{if and .Active $p.User.CanWrite}}<form method="post" action="/passages/{{.ID}}/end" class="mt"><input type="hidden" name="back" value="{{$back}}"><button class="danger sm">{{$p.T "End now"}}</button></form>{{end}}</td>
     <td><a href="/devices/{{.DeviceID}}">{{.Device}}</a><br><span class="small muted">{{.Customer}} / {{.Site}}</span></td>
     <td class="small">{{if eq .Status "open"}}<span class="badge ok"><i></i>{{$p.T "Open now"}}</span> {{$p.T "until %s" ($p.Time .ExpiresAt)}}{{else if eq .Status "pending_approval"}}<span class="badge warn">{{$p.T "Waits for approval"}}</span>{{else if eq .Status "refused"}}<span class="badge">{{$p.T "Refused"}}</span>{{else}}<span class="badge">{{$p.T "Ended"}}</span>{{end}}
-      <br><span class="muted">{{.CreatedBy}}, {{$p.Time .CreatedAt}}{{with .ApprovedBy}} · {{$p.T "approved by %s" .}}{{end}}{{with .EndReason}} · {{$p.EndReason .}}{{end}}</span></td>
-    <td class="hide-sm small">{{$p.T "%d connections" .Connections}}<br><span class="muted">↑ {{$p.Bytes (u64 .BytesTo)}} · ↓ {{$p.Bytes (u64 .BytesFrom)}}</span></td>
-    <td class="actions">{{if and .Active $p.User.CanWrite}}<form method="post" action="/passages/{{.ID}}/end" class="inline"><input type="hidden" name="back" value="{{$back}}"><button class="danger sm">{{$p.T "End now"}}</button></form>{{end}}</td>
+      <br><span class="muted">{{.CreatedBy}}, {{$p.Time .CreatedAt}}{{with .ApprovedBy}} · {{$p.T "approved by %s" .}}{{end}}{{with .EndReason}} · {{$p.EndReason .}}{{end}}{{if .Connections}}<br>{{$p.T "%d connections" .Connections}} · ↑ {{$p.Bytes (u64 .BytesTo)}} · ↓ {{$p.Bytes (u64 .BytesFrom)}}{{end}}</span></td>
   </tr>{{end}}</tbody>
 </table></div>{{end}}

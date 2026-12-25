@@ -2229,5 +2229,10 @@
   "Removed on": "Verwijderd op",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Een sleutel tonen vraagt uw wachtwoord (accounts van een directory: een code uit de authenticator-app) en wordt in het auditlogboek vastgelegd. Sleutels staan versleuteld op de server; oude sleutels blijven bewaard, ook nadat het apparaat is verwijderd.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Als een apparaat wordt verwijderd, blijven de BitLocker-herstelsleutels hier: het station is nog versleuteld en kan ooit om de sleutel vragen. Alleen beheerders zien deze pagina. Een sleutel tonen vraagt uw bevestiging en wordt in het auditlogboek vastgelegd.",
-  "The key was deleted.": "De sleutel is verwijderd."
+  "The key was deleted.": "De sleutel is verwijderd.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Ook netwerkdoorgangen naar een ander adres dan de router wachten hier, tot 4 uur.",
+  "The passage has ended.": "De doorgang is beëindigd.",
+  "Approved: the passage is open.": "Goedgekeurd: de doorgang is open.",
+  "This passage is not open any more.": "Deze doorgang is niet meer open.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Alleen een beheerder mag een beleid met instellingen voor extern bureaublad of BitLocker toewijzen."
 }

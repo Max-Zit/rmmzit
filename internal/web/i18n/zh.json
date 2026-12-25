@@ -2229,5 +2229,10 @@
   "Removed on": "移除时间",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "显示密钥需要您的密码（目录账户：身份验证器应用中的代码），并会记录在审计日志中。密钥以加密形式存储在服务器上；旧密钥会保留，设备移除后也是如此。",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "设备移除后，其 BitLocker 恢复密钥会保留在这里：其驱动器仍处于加密状态，将来可能会要求输入密钥。只有管理员能看到此页面。显示密钥需要您的确认，并会记录在审计日志中。",
-  "The key was deleted.": "密钥已删除。"
+  "The key was deleted.": "密钥已删除。",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "通往路由器以外地址的网络通道也在此等待，最长 4 小时。",
+  "The passage has ended.": "通道已结束。",
+  "Approved: the passage is open.": "已批准：通道已打开。",
+  "This passage is not open any more.": "此通道已不再打开。",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "只有管理员才能分配包含远程桌面或 BitLocker 设置的策略。"
 }

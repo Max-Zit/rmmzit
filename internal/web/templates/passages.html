@@ -11,7 +11,7 @@
   <form method="post" action="/settings/passages" class="stack">
     <label class="check"><input type="checkbox" name="enabled" value="1" {{if .Data.S.Enabled}}checked{{end}}>{{.T "Allow network passages"}}</label>
     <label>{{.T "More ports"}}<input name="ports" value="{{.Data.Ports}}" class="mono" spellcheck="false" placeholder="8291, 4443"><small>{{.T "Always possible: %s." .Data.Fixed}}</small></label>
-    <div class="row">{{template "confirmfield" .}}<button class="primary">{{.T "Save"}}</button></div>
+    <div class="confirmrow">{{template "confirmfield" .}}<button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
 <section class="panel">

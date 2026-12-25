@@ -2229,5 +2229,10 @@
   "Removed on": "Kaldırılma tarihi",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Bir anahtarı göstermek parolanızı gerektirir (dizin hesapları: kimlik doğrulama uygulamasındaki kod) ve denetim günlüğüne yazılır. Anahtarlar sunucuda şifreli saklanır; eski anahtarlar cihaz kaldırıldıktan sonra da saklanır.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Bir cihaz kaldırıldığında BitLocker kurtarma anahtarları burada kalır: sürücüsü hâlâ şifrelidir ve bir gün anahtarı isteyebilir. Bu sayfayı yalnızca yöneticiler görür. Bir anahtarı göstermek onayınızı gerektirir ve denetim günlüğüne yazılır.",
-  "The key was deleted.": "Anahtar silindi."
+  "The key was deleted.": "Anahtar silindi.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Yönlendirici dışındaki bir adrese yapılan ağ geçişleri de burada en fazla 4 saat bekler.",
+  "The passage has ended.": "Geçiş sonlandırıldı.",
+  "Approved: the passage is open.": "Onaylandı: geçiş açık.",
+  "This passage is not open any more.": "Bu geçiş artık açık değil.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Uzak masaüstü veya BitLocker ayarları olan bir ilkeyi yalnızca bir yönetici atayabilir."
 }

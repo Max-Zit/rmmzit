@@ -1,7 +1,7 @@
 {{template "app" .}}
 {{define "content"}}
 <h1>{{.T "Approvals"}}</h1>
-<p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: disabling an account, a new password, scripts and new programs."}}</p>
+<p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: disabling an account, a new password, scripts and new programs."}} {{.T "Network passages to an address other than the router wait here too, up to 4 hours."}}</p>
 {{range .Data.Passages}}<section class="panel">
   <h2>{{$.T "Network passage to %s" (print .Address ":" .Port)}}</h2>
   <p>{{$.T "Through"}}: <a href="/devices/{{.DeviceID}}">{{.Device}}</a> <span class="muted">({{.Customer}} / {{.Site}})</span><br>

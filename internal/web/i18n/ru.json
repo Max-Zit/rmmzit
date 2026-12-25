@@ -2229,5 +2229,10 @@
   "Removed on": "Удалено",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "Для показа ключа нужен ваш пароль (для учётных записей каталога — код из приложения-аутентификатора), и это записывается в журнал аудита. Ключи хранятся на сервере в зашифрованном виде; старые ключи сохраняются и после удаления устройства.",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "Когда устройство удаляют, его ключи восстановления BitLocker остаются здесь: его диск всё ещё зашифрован и однажды может запросить ключ. Эту страницу видят только администраторы. Показ ключа требует вашего подтверждения и записывается в журнал аудита.",
-  "The key was deleted.": "Ключ удалён."
+  "The key was deleted.": "Ключ удалён.",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "Здесь также ждут, до 4 часов, сетевые проходы к адресу, отличному от маршрутизатора.",
+  "The passage has ended.": "Проход завершён.",
+  "Approved: the passage is open.": "Одобрено: проход открыт.",
+  "This passage is not open any more.": "Этот проход больше не открыт.",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "Политику с настройками удалённого рабочего стола или BitLocker может назначить только администратор."
 }

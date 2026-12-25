@@ -2229,5 +2229,10 @@
   "Removed on": "削除日時",
   "Showing a key needs your password (accounts of a directory: a code from the authenticator app) and is recorded in the audit log. Keys are stored encrypted on the server; old keys are kept, also after the device is removed.": "キーの表示にはパスワード（ディレクトリのアカウントでは認証アプリのコード）が必要で、監査ログに記録されます。キーはサーバーに暗号化して保存されます。古いキーは、デバイスを削除した後も保持されます。",
   "When a device is removed, its BitLocker recovery keys stay here: its drive is still encrypted and may ask for the key one day. Only administrators see this page. Showing a key needs your confirmation and is recorded in the audit log.": "デバイスを削除しても、その BitLocker 回復キーはここに残ります。ドライブはまだ暗号化されており、いつかキーを要求される可能性があるためです。このページを見られるのは管理者だけです。キーの表示には確認が必要で、監査ログに記録されます。",
-  "The key was deleted.": "キーを削除しました。"
+  "The key was deleted.": "キーを削除しました。",
+  "Network passages to an address other than the router wait here too, up to 4 hours.": "ルーター以外のアドレスへのネットワーク通路も、ここで最長 4 時間待機します。",
+  "The passage has ended.": "通路を終了しました。",
+  "Approved: the passage is open.": "承認しました: 通路は開いています。",
+  "This passage is not open any more.": "この通路はもう開いていません。",
+  "Only an administrator may assign a policy with remote desktop or BitLocker settings.": "リモート デスクトップまたは BitLocker の設定を含むポリシーを割り当てられるのは管理者だけです。"
 }
