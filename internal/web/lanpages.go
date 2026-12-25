@@ -14,6 +14,16 @@ import (
 // Settings → Network passages, the switch of a site, the answer under
 // Approvals and "End now".
 
+// EndReason is why a passage ended, in the user's language.
+func (p *Page) EndReason(why string) string {
+	for _, by := range []string{"ended by ", "refused by "} {
+		if n, ok := strings.CutPrefix(why, by); ok {
+			return p.T(by+"%s", n)
+		}
+	}
+	return p.T(why)
+}
+
 type lanData struct {
 	S     LanSettings
 	Ports string

@@ -2,9 +2,13 @@ package web_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -196,5 +200,52 @@ func TestConnectOwnSSOWithFactor(t *testing.T) {
 	b := e.directoryClient(t, u, "192.168.1.21").get(fzQuery("name", "Trusted Company")).body
 	if !strings.Contains(b, "Sign in with a local administrator account") || strings.Contains(b, `value="allow"`) || strings.Contains(b, "Trusted Company") {
 		t.Fatal(b)
+	}
+}
+
+// syncLog is a log that can be read while it is written.
+type syncLog struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *syncLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *syncLog) has(s string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Contains(l.b.String(), s)
+}
+
+// The agent of a locked device is not even asked to remove itself.
+func TestRemoveLockedDeviceAsksNobody(t *testing.T) {
+	log := &syncLog{}
+	agentLog = log
+	defer func() { agentLog = io.Discard }()
+	e := newEnv(t)
+	e.useRealClock()
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	e.srv.CommandKey = key
+	d, stop := startAgent(t, e)
+	defer stop()
+	admin, _ := e.setupAdmin("192.168.1.10")
+	lock := func(on string) {
+		if _, err := e.st.Pool().Exec(t.Context(), `UPDATE devices SET locked_at=`+on+`, locked_by='admin'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lock("now()")
+	admin.post("/devices/" + itoa(d.ID) + "/delete")
+	if _, err := e.st.Device(t.Context(), d.ID); err != nil || log.has(proto.KindAgentRemove) {
+		t.Fatal("asked, or removed:", err)
+	}
+	lock("NULL")
+	admin.post("/devices/" + itoa(d.ID) + "/delete")
+	if _, err := e.st.Device(t.Context(), d.ID); err == nil || !log.has(proto.KindAgentRemove) {
+		t.Fatal("without the lock: not asked, or still there")
 	}
 }

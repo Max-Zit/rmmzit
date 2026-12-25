@@ -7,7 +7,7 @@
 
 <nav class="tabs" aria-label="{{.T "Programs"}}">
   <a href="/devices/{{$d.ID}}/software" class="{{if eq .Data.View "upgrades"}}on{{end}}">{{.T "Updates available"}}</a>
-  <a href="/devices/{{$d.ID}}/software?view=list" class="{{if eq .Data.View "list"}}on{{end}}">{{.T "Installed"}}</a>
+  <a href="/devices/{{$d.ID}}/software?view=list" class="{{if eq .Data.View "list"}}on{{end}}">{{.T "Installed programs"}}</a>
   <a href="/devices/{{$d.ID}}/software?view=search" class="{{if eq .Data.View "search"}}on{{end}}">{{.T "Install a program"}}</a>
 </nav>
 

@@ -49,6 +49,10 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	return s, nil
 }
 
+// Tracer, set before Connect, sees every query: a test makes chosen ones
+// fail with it. Never set in the programs.
+var Tracer pgx.QueryTracer
+
 // Connect connects to PostgreSQL without changing the database (a backup
 // is made with it before a new version migrates the database).
 func Connect(ctx context.Context, url string) (*Store, error) {
@@ -57,6 +61,9 @@ func Connect(ctx context.Context, url string) (*Store, error) {
 		return nil, err
 	}
 	cfg.MaxConns = 20
+	if Tracer != nil {
+		cfg.ConnConfig.Tracer = Tracer
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

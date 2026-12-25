@@ -83,7 +83,7 @@ func (s *Server) passageRefusal(ctx context.Context, p *store.LanPassage) error 
 		return &refusal{"passages into networks are switched off (Settings → Network passages)"}
 	}
 	if !slices.Contains(lanPorts, p.Port) && !slices.Contains(x.Ports, p.Port) {
-		return &refusal{"port " + strconv.Itoa(p.Port) + " is not allowed (Settings → Network passages)"}
+		return &refusal{"the port is not allowed (Settings → Network passages)"}
 	}
 	if ok, err := s.store.LanTokenStill(ctx, p.TokenID); err != nil {
 		return err

@@ -96,7 +96,7 @@
   <dl class="facts">
     <dt>{{.T "Operating system"}}</dt><dd>{{$i.OS.Name}}{{if $i.OS.DisplayVer}} {{$i.OS.DisplayVer}}{{end}} ({{$i.OS.Arch}})</dd>
     <dt>{{.T "Version"}}</dt><dd>{{$i.OS.Version}} · {{.T "build"}} {{$i.OS.Build}}</dd>
-    <dt>{{.T "Installed"}}</dt><dd>{{.Time $i.OS.InstallDate}}</dd>
+    <dt>{{.T "Installed on"}}</dt><dd>{{.Time $i.OS.InstallDate}}</dd>
     <dt>{{.T "Started"}}</dt><dd>{{.Time $i.OS.BootTime}}</dd>
     <dt>{{.T "Domain"}}</dt><dd>{{$i.Domain}}{{if not $i.PartOfDomain}} <span class="muted">({{.T "workgroup"}})</span>{{end}}</dd>
     <dt>{{.T "Agent"}}</dt><dd>{{$d.AgentVersion}} · {{.T "enrolled"}} {{.Time $d.EnrolledAt}}</dd>

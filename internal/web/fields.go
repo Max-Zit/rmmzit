@@ -107,11 +107,24 @@ func (s *Server) saveFields(r *http.Request, scope string, id int64) error {
 		}
 		v, err := fieldValue(f, raw[0])
 		if err != nil {
-			return err
+			return errFieldValue{err}
 		}
 		vals[f.ID] = v
 	}
 	return s.store.SetFieldValues(r.Context(), scope, id, vals)
+}
+
+// errFieldValue marks an error about an entered value.
+type errFieldValue struct{ error }
+
+// fieldsDBError is err when it is the server's, nil when it says what is
+// wrong with an entered value.
+func fieldsDBError(err error) error {
+	var v errFieldValue
+	if errors.As(err, &v) {
+		return nil
+	}
+	return err
 }
 
 func (s *Server) handleDeviceFields(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +139,9 @@ func (s *Server) handleDeviceFields(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	to := "/devices/" + strconv.FormatInt(d.ID, 10)
 	if err := s.saveFields(r, "device", d.ID); err != nil {
+		if s.dbFailed(w, r, fieldsDBError(err)) {
+			return
+		}
 		s.redirect(w, r, to, err.Error())
 		return
 	}
@@ -146,6 +162,9 @@ func (s *Server) handleCustomerFields(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	to := "/customers/" + strconv.FormatInt(id, 10)
 	if err := s.saveFields(r, "customer", id); err != nil {
+		if s.dbFailed(w, r, fieldsDBError(err)) {
+			return
+		}
 		s.redirect(w, r, to, err.Error())
 		return
 	}

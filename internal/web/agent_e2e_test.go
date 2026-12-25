@@ -190,6 +190,9 @@ func startAgent(t *testing.T, e *env) (*store.Device, context.CancelFunc) {
 	return startAgentWith(t, e, nil)
 }
 
+// agentLog takes the log of the agents of startAgent.
+var agentLog io.Writer = io.Discard
+
 // startAgentWith runs an agent whose metrics come from metrics (nil: empty).
 func startAgentWith(t *testing.T, e *env, metrics func(context.Context) *proto.Metrics) (*store.Device, context.CancelFunc) {
 	t.Helper()
@@ -211,7 +214,7 @@ func startAgentWith(t *testing.T, e *env, metrics func(context.Context) *proto.M
 		t.Fatal("enrollment did not deliver the command key")
 	}
 	runCtx, cancel := context.WithCancel(ctx)
-	a := &agent.Agent{Dir: dir, Cfg: cfg, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	a := &agent.Agent{Dir: dir, Cfg: cfg, Log: slog.New(slog.NewTextHandler(agentLog, nil)),
 		Info:    func() agent.SysInfo { return agent.SysInfo{OS: "Windows"} },
 		Collect: func(context.Context) *proto.Inventory { return &proto.Inventory{} }, Metrics: metrics}
 	done := make(chan struct{})
