@@ -361,7 +361,7 @@ func publicStatusDir() string {
 	}
 	// An existing one that users could write to: closed, and what they put
 	// in is removed (a link there would lead SYSTEM to another file).
-	if closeDir(dir, lock, false) != nil {
+	if _, err := closeDir(dir, lock, false); err != nil {
 		return ""
 	}
 	if lock() != nil {

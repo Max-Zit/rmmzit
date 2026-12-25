@@ -101,6 +101,7 @@ func Forget(dir string) error {
 	}
 	// The status for the tray icon: it is in a folder of its own on Windows.
 	if p := StatusPath(dir); os.Remove(p) == nil && filepath.Dir(p) != filepath.Clean(dir) {
+		removeDirMarks(filepath.Dir(p))
 		_ = os.Remove(filepath.Dir(p)) // only when nothing else is in it
 	}
 	for _, f := range []string{configFile, keyFile, pendingFile, configFile + ".old", keyFile + ".old"} {

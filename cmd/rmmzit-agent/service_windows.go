@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 	"log/slog"
 	"os"
@@ -28,16 +29,21 @@ type handler struct{ dir string }
 
 func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.StartPending}
-	log := slog.New(slog.NewTextHandler(agent.OpenLog(h.dir), nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- runAgent(ctx, h.dir, log) }()
+	go func() {
+		if !waitForDir(ctx, h.dir) {
+			done <- nil
+			return
+		}
+		done <- runAgent(ctx, h.dir, slog.New(slog.NewTextHandler(agent.OpenLog(h.dir), nil)))
+	}()
 	st <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	go func() {
 		// The icon for the user signed in now (later sign-ins: the Run key).
 		time.Sleep(5 * time.Second)
 		if err := agent.StartTray(); err != nil {
-			log.Warn("cannot start the tray icon", "err", err)
+			logLine(h.dir, "cannot start the tray icon: "+err.Error())
 		}
 	}()
 	for {
@@ -58,7 +64,8 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc
 		case err := <-done:
 			cancel()
 			if err != nil {
-				log.Error("agent stopped", "err", err)
+				logLine(h.dir, "agent stopped: "+err.Error())
+				eventLog("The agent stopped: " + err.Error())
 				return false, 1
 			}
 			return false, 0
@@ -66,10 +73,38 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc
 	}
 }
 
-func runService(dir string) error {
-	if err := agent.EnsureDir(dir); err != nil {
-		return err
+// waitForDir tries until the data folder can be used: what is in the way (a
+// backup program, a file somebody holds open) may go. The log is in that
+// folder, so the reason goes to the event log of Windows.
+func waitForDir(ctx context.Context, dir string) bool {
+	wait, told := 2*time.Second, time.Time{}
+	for {
+		err := agent.EnsureDir(dir)
+		if err == nil {
+			return true
+		}
+		if time.Since(told) > time.Hour {
+			told = time.Now()
+			eventLog("The data folder cannot be used; the agent waits and tries again: " + err.Error())
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, 5*time.Minute)
 	}
+}
+
+// eventLog writes a warning to the application log of Windows.
+func eventLog(msg string) {
+	if l, err := eventlog.Open(serviceName); err == nil {
+		_ = l.Warning(1, msg)
+		_ = l.Close()
+	}
+}
+
+func runService(dir string) error {
 	return svc.Run(serviceName, handler{dir: dir})
 }
 

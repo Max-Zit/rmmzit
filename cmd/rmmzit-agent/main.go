@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -112,6 +113,9 @@ func run(args []string) error {
 		if err := agent.EnsureDir(*dir); err != nil {
 			return err
 		}
+		for _, n := range agent.DirNotes() {
+			logLine(*dir, "data folder: "+n)
+		}
 		if c, err := agent.LoadConfig(*dir); err == nil && !*force {
 			if *ifNot {
 				fmt.Printf("Already enrolled with %s (customer %q, site %q); nothing to do.\n", c.ServerURL, c.Customer, c.Site)
@@ -183,6 +187,9 @@ func run(args []string) error {
 		if *dir == agent.DefaultDir() {
 			*dir = agent.AdoptLegacyDir() // the service (Linux): move the data of the old name
 		}
+		if err := agent.EnsureDir(*dir); err != nil && runtime.GOOS == "windows" {
+			return err // somebody else's files may be in it
+		}
 		log := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stderr, agent.OpenLog(*dir)), nil))
 		return runAgent(ctx, *dir, log)
 	case "rdhelper":
@@ -238,6 +245,9 @@ func logLine(dir, msg string) {
 }
 
 func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
+	for _, n := range agent.DirNotes() {
+		log.Warn("data folder: " + n)
+	}
 	migrateLegacyService(log)
 	// Wait for the enrollment: the MSI enrolls before it starts the service,
 	// or leaves a pending enrollment when the server could not be reached.

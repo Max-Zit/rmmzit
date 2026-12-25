@@ -232,7 +232,7 @@ func uninstallerTrusted(exe string) error {
 	}
 	if sys := os.Getenv("SystemRoot"); sys != "" && strings.HasPrefix(strings.ToLower(filepath.Clean(exe)), strings.ToLower(filepath.Clean(sys))+`\`) && !strings.EqualFold(filepath.Base(exe), "msiexec.exe") {
 		// cmd, PowerShell, rundll32 …: what they start is in the arguments.
-		return fmt.Errorf("%s only starts another program", exe)
+		return fmt.Errorf("%s belongs to Windows and does what its arguments say", exe)
 	}
 	if err := pathTrusted(filepath.Dir(exe)); err != nil {
 		return err

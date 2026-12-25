@@ -207,7 +207,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	helperDir = a.Dir
 	self = a
 	a.runCtx = ctx
-	for _, n := range takeDirNotes() {
+	for _, n := range DirNotes() {
 		a.Log.Warn("data folder: " + n)
 	}
 	sweepXauthority(a.Dir)

@@ -80,6 +80,9 @@ func EnsureDir(dir string) error {
 	return ProtectDir(dir)
 }
 
+// DirNotes returns and forgets what EnsureDir found in the folder.
+func DirNotes() []string { return takeDirNotes() }
+
 // ProtectDir restricts the data directory; tests replace it, because the
 // test user would lock itself out.
 var ProtectDir = protectDir

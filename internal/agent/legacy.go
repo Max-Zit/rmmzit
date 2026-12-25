@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // Agents of version 0.12 and earlier ran under an older name. An agent
@@ -89,8 +90,9 @@ func adoptLegacy(dir, old string) string {
 			return dir
 		}
 		// What others could put into an open folder does not come along.
+		// Until that is done it is used where it is (EnsureDir guards it).
 		if cleanLegacyFn(old) != nil {
-			return dir
+			return old
 		}
 		// Right after an upgrade the installer still writes its log into
 		// the old folder (Windows), so it cannot be moved: copy it, and take
@@ -120,6 +122,14 @@ func adoptLegacy(dir, old string) string {
 // copyDir copies a directory tree. Files that cannot be read (in use) are
 // skipped, except the enrollment itself.
 func copyDir(src, dst string) error {
+	// Closed before anything is in it; without the mark, so it is looked
+	// through once more.
+	if err := os.Mkdir(dst, 0o700); err != nil && !os.IsExist(err) { // #nosec G703 -- the agent's own fixed folder
+		return err
+	}
+	if err := ProtectDir(dst); err != nil {
+		return err
+	}
 	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -132,7 +142,7 @@ func copyDir(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o700)
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || strings.HasPrefix(rel, "folder-") {
 			return nil
 		}
 		b, err := os.ReadFile(p) // #nosec G304 G122 -- the agent's own folder, writable only by SYSTEM and administrators

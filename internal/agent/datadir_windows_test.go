@@ -63,7 +63,7 @@ func names(t *testing.T, dir string) string {
 	}
 	var out []string
 	for _, e := range ents {
-		if e.Name() == checkedFile || e.Name() == wasOpenFile {
+		if e.Name() == checkedFile || strings.HasPrefix(e.Name(), wasOpenPrefix) {
 			continue
 		}
 		n, _, _ := strings.Cut(e.Name(), "-20") // the time of a renamed file
@@ -83,9 +83,9 @@ func TestTrustDataDir(t *testing.T) {
 		{"the agent's own", dataDirSDDL(nil, nil), map[string]string{configFile: admins, keyFile: admins, LogFile: admins}, "agent.json agent.key agent.log"},
 		{"open, enrolled", looseSDDL, map[string]string{configFile: admins, keyFile: admins, "x.dll": otherUser}, "agent.json agent.key"},
 		{"open, foreign configuration", looseSDDL, map[string]string{configFile: otherUser, keyFile: otherUser, pendingFile: otherUser}, "agent.json.untrusted agent.key.untrusted pending-enrollment.json.untrusted"},
-		{"open, foreign key", looseSDDL, map[string]string{configFile: admins, keyFile: otherUser}, "agent.json agent.key.untrusted"},
+		{"open, foreign key", looseSDDL, map[string]string{configFile: admins, keyFile: otherUser}, "agent.json.untrusted agent.key.untrusted"},
 		{"full control for a group is open", "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-21-1111111111-2222222222-3333333333-513)",
-			map[string]string{configFile: otherUser, keyFile: admins}, "agent.json.untrusted agent.key"},
+			map[string]string{configFile: otherUser, keyFile: admins}, "agent.json.untrusted agent.key.untrusted"},
 		{"closed by an older agent, with something foreign in it", dataDirSDDL(nil, nil), map[string]string{configFile: admins, keyFile: admins, "x.dll": otherUser}, "agent.json agent.key"},
 		{"open, not enrolled", looseSDDL, map[string]string{"x.txt": otherUser}, ""},
 		{"just enrolled by an administrator who owns the files", "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + otherUser + ")",
@@ -142,7 +142,7 @@ func TestCloseDirHardLink(t *testing.T) {
 	if err := os.Link(target, filepath.Join(dir, "agent-status.json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := closeDir(dir, func() error { return protectDir(dir) }, false); err != nil {
+	if _, err := closeDir(dir, func() error { return protectDir(dir) }, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, dir); got != "" {
@@ -157,7 +157,7 @@ func TestCloseDirHardLink(t *testing.T) {
 // used, also not at the next start, although it is closed by then.
 func TestTrustDataDirHeldOpen(t *testing.T) {
 	enableRestore(t)
-	for _, name := range []string{configFile, pendingFile} {
+	for _, name := range []string{configFile, pendingFile, configFile + ".old", isolationFile} {
 		dir := filepath.Join(t.TempDir(), "RMMZit Agent")
 		if err := createWithSDDL(dir, looseSDDL); err != nil {
 			t.Fatal(err)
@@ -178,7 +178,11 @@ func TestTrustDataDirHeldOpen(t *testing.T) {
 		if err := EnsureDir(dir); err != nil {
 			t.Fatal(err)
 		}
-		if got := names(t, dir); got != name+".untrusted" {
+		want := name + ".untrusted"
+		if name == isolationFile {
+			want = "" // only the enrollment is kept
+		}
+		if got := names(t, dir); got != want {
 			t.Fatalf("left: %q", got)
 		}
 	}
@@ -228,5 +232,86 @@ func TestAceKinds(t *testing.T) {
 		if aceLetsChange(c.kind, 0, 0x1200a9, c.sid) {
 			t.Errorf("kind %d: reading counts as changing", c.kind)
 		}
+	}
+}
+
+// Marks that somebody else prepared: one that says the folder was open is
+// theirs to delete, one that says it was checked counts for nothing.
+func TestTrustDataDirForeignMarks(t *testing.T) {
+	enableRestore(t)
+	dir := filepath.Join(t.TempDir(), "RMMZit Agent")
+	if err := createWithSDDL(dir, looseSDDL); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, configFile, otherUser)
+	put(t, dir, checkedFile, otherUser)
+	put(t, dir, wasOpenPrefix+"0", otherUser)
+	p, _ := windows.UTF16PtrFromString(filepath.Join(dir, configFile))
+	h, err := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if EnsureDir(dir) == nil {
+		t.Fatal("the folder is used")
+	}
+	_ = os.Remove(filepath.Join(dir, wasOpenPrefix+"0"))
+	_ = windows.CloseHandle(h)
+	if err := EnsureDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); got != "agent.json.untrusted" {
+		t.Fatalf("left: %q", got)
+	}
+	if m, err := openMarks(dir); err != nil || len(m) > 0 {
+		t.Fatal(m, err)
+	}
+}
+
+// The files of the administrator who enrolled stay the agent's own when the
+// first look could not be finished.
+func TestTrustDataDirAdminKept(t *testing.T) {
+	enableRestore(t)
+	dir := filepath.Join(t.TempDir(), "RMMZit Agent")
+	if err := createWithSDDL(dir, looseSDDL+"(A;OICI;FA;;;"+otherUser+")"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, configFile, otherUser)
+	put(t, dir, keyFile, otherUser)
+	put(t, dir, isolationFile, "S-1-5-21-1111111111-2222222222-3333333333-1999")
+	p, _ := windows.UTF16PtrFromString(filepath.Join(dir, isolationFile))
+	h, err := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if EnsureDir(dir) == nil {
+		t.Fatal("the folder is used")
+	}
+	_ = windows.CloseHandle(h)
+	if err := EnsureDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); got != "agent.json agent.key" {
+		t.Fatalf("left: %q", got)
+	}
+}
+
+// What users put into a working folder goes, what the agent has there stays.
+func TestTrustDataDirWorkFolders(t *testing.T) {
+	enableRestore(t)
+	dir := filepath.Join(t.TempDir(), "RMMZit Agent")
+	if err := createWithSDDL(dir, looseSDDL); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(dir, "packages")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, sub, "setup.exe", "S-1-5-32-544")
+	put(t, sub, "version.dll", otherUser)
+	if err := EnsureDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, sub); got != "setup.exe" {
+		t.Fatalf("left: %q", got)
 	}
 }

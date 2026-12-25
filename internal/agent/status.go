@@ -97,7 +97,14 @@ func (a *Agent) publishStatus(connected bool) {
 	b, _ := json.MarshalIndent(a.status, "", "  ")
 	p := StatusPath(a.Dir)
 	tmp := p + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil { // #nosec G306 -- public status, no secrets
+	_ = os.Remove(tmp)
+	// Only a new file: never through something that has this name.
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644) // #nosec G302 G304 -- public status, no secrets; fixed name
+	if err != nil {
+		return
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil && cerr == nil {
 		_ = os.Rename(tmp, p)
 	}
 }

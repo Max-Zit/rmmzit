@@ -246,7 +246,11 @@ func userScriptBase(base, me string) error {
 				return err
 			}
 		}
-		err := createWithSDDL(base, "D:P(A;OICI;FA;;;"+me+")(A;OICI;FA;;;BA)")
+		sddl := "D:P(A;OICI;FA;;;" + me + ")(A;OICI;FA;;;BA)"
+		if o := ownerSID(); o != nil {
+			sddl = "O:" + o.String() + sddl
+		}
+		err := createWithSDDL(base, sddl)
 		if err == nil {
 			return nil
 		}

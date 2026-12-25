@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -74,7 +75,7 @@ func init() {
 			return nil, err
 		}
 		server := serverAddrs(ctx, self.Cfg.ServerURL)
-		if c := self.connAddr.Load(); c != nil && c.IsValid() {
+		if c := self.connAddr.Load(); c != nil && c.IsValid() && !viaProxy(self.Cfg.ServerURL) {
 			server = append(server, c.Addr().Unmap().WithZone(""))
 		}
 		if len(server) == 0 {
@@ -160,6 +161,17 @@ func carry(ctx context.Context, ws *websocket.Conn, conn net.Conn, log *slog.Log
 	}()
 	<-done
 	log.Info("passage: a connection ended")
+}
+
+// viaProxy: the agent reaches its server through a proxy, so the address it
+// is connected to is not the server's.
+func viaProxy(server string) bool {
+	r, err := http.NewRequest(http.MethodGet, server, nil)
+	if err != nil {
+		return false
+	}
+	p, err := http.ProxyFromEnvironment(r)
+	return err == nil && p != nil
 }
 
 // inUse says whether a connection is carrying data. While one side takes

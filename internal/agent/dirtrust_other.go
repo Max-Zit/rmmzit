@@ -12,6 +12,8 @@ func cleanLegacy(string) error { return nil }
 
 func takeDirNotes() []string { return nil }
 
+func removeDirMarks(string) {}
+
 func fileTrusted(string) bool { return true }
 
 func moveAside(string) error { return nil }
