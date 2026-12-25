@@ -51,11 +51,10 @@ const (
 // ErrTooMany: the limit of passages is reached.
 var ErrTooMany = errors.New("too many at once")
 
-// #nosec G101 -- column names
-const passageCols = `p.id, p.device_id, ` + DeviceLabel + `, p.site_id, p.customer_id, c.name, x.name, p.token_id, p.created_by, p.address, p.port, p.minutes, p.reason,
+const lanCols = `p.id, p.device_id, ` + DeviceLabel + `, p.site_id, p.customer_id, c.name, x.name, p.token_id, p.created_by, p.address, p.port, p.minutes, p.reason,
 	p.status, p.approved, p.approved_by, p.created_at, p.expires_at, p.ended_at, p.end_reason, p.connections, p.bytes_to, p.bytes_from`
 
-const passageFrom = ` FROM lan_passages p JOIN devices d ON d.id=p.device_id JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
+const lanFrom = ` FROM lan_passages p JOIN devices d ON d.id=p.device_id JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
 
 func scanPassage(row interface{ Scan(...any) error }) (*LanPassage, error) {
 	var p LanPassage
@@ -87,12 +86,12 @@ func (s *Store) AddPassage(ctx context.Context, p *LanPassage, maxActive int) er
 
 // Passage loads a passage.
 func (s *Store) Passage(ctx context.Context, id int64) (*LanPassage, error) {
-	return scanPassage(s.db.QueryRow(ctx, `SELECT `+passageCols+passageFrom+`WHERE p.id=$1`, id))
+	return scanPassage(s.db.QueryRow(ctx, `SELECT `+lanCols+lanFrom+`WHERE p.id=$1`, id))
 }
 
 // Passages lists passages, active ones first: of a device (0: all).
 func (s *Store) Passages(ctx context.Context, deviceID int64, limit int) ([]LanPassage, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+passageCols+passageFrom+`WHERE ($1::bigint=0 OR p.device_id=$1)
+	rows, err := s.db.Query(ctx, `SELECT `+lanCols+lanFrom+`WHERE ($1::bigint=0 OR p.device_id=$1)
 		ORDER BY p.status IN ('pending_approval', 'open') DESC, p.id DESC LIMIT $2`, deviceID, limit)
 	if err != nil {
 		return nil, err
@@ -126,7 +125,7 @@ func (s *Store) EndPassage(ctx context.Context, id int64, status, reason string)
 
 // PassagesOver lists the passages whose time is over but that have no end yet.
 func (s *Store) PassagesOver(ctx context.Context) ([]LanPassage, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+passageCols+passageFrom+`WHERE p.status IN ('pending_approval', 'open') AND p.expires_at <= $1`, s.now())
+	rows, err := s.db.Query(ctx, `SELECT `+lanCols+lanFrom+`WHERE p.status IN ('pending_approval', 'open') AND p.expires_at <= $1`, s.now())
 	if err != nil {
 		return nil, err
 	}
