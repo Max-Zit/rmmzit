@@ -107,8 +107,8 @@ func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, 
 		return nil, nil, false
 	}
 	if !tokenFromHere(r, tok.SourceAddress) {
-		s.log.Warn("API: token used from another address", "token", tok.ID, "ip", ip)
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this token works only from the address it was made for"})
+		s.noteForeignUse(r.Context(), u, tok, ip)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this token works only from the addresses it was made for"})
 		return nil, nil, false
 	}
 	return u, tok, true
@@ -433,10 +433,15 @@ type apiTaskJSON struct {
 	Services []proto.Service `json:"services,omitzero"`
 }
 
-func taskJSON(t *store.DeviceTask) apiTaskJSON {
+// taskJSON is a task for user u. What a task found out (names of domain
+// accounts) is for those who may start such tasks, not for read-only tokens.
+func taskJSON(t *store.DeviceTask, u *store.User) apiTaskJSON {
 	j := apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
 		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID,
-		Note: t.Note, ApprovedBy: t.ApprovedBy, ApprovedAt: t.ApprovedAt, Data: taskData(t)}
+		Note: t.Note, ApprovedBy: t.ApprovedBy, ApprovedAt: t.ApprovedAt}
+	if u.CanWrite() {
+		j.Data = taskData(t)
+	}
 	if t.Status == store.StatusPending || t.Status == store.StatusRefused || t.ApprovedBy != "" {
 		j.ApprovalID = &t.ID
 	}
@@ -537,6 +542,17 @@ func (s *Server) apiDevice(r *http.Request, u *store.User) (int, any, error) {
 		return 0, nil, err
 	}
 	out := map[string]any{"device": j, "inventory": d.Inventory, "recent_users": users}
+	sec, err := s.store.SecurityState(r.Context(), d.ID)
+	if err != nil {
+		return 0, nil, err
+	}
+	if sec != nil { // every five minutes; the inventory is up to 12 hours old
+		live := map[string]any{"checked_at": sec.CheckedAt, "pending_reboot": sec.PendingReboot}
+		if d.IsWindows() {
+			live["defender_present"], live["defender_rt"] = sec.DefenderPresent, sec.DefenderRealTime
+		}
+		out["security"] = live
+	}
 	stopped, at, err := s.store.StoppedServices(r.Context(), d.ID)
 	if err != nil {
 		return 0, nil, err
@@ -585,7 +601,7 @@ func (s *Server) apiDeviceTasks(r *http.Request, u *store.User) (int, any, error
 	}
 	out := []apiTaskJSON{}
 	for i := range list {
-		out = append(out, taskJSON(&list[i]))
+		out = append(out, taskJSON(&list[i], u))
 	}
 	return http.StatusOK, out, nil
 }
@@ -675,14 +691,14 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 	}
 	if wait {
 		s.audit(r, "approval.ask", deviceTarget(d), "%s on %q (task #%d, API) waits for an administrator; note: %s", taskText("en", title, titleArgs), d.Hostname, t.ID, orDefault(note, "-"))
-		return http.StatusAccepted, taskJSON(t), nil
+		return http.StatusAccepted, taskJSON(t, u), nil
 	}
 	if q.Kind == "script" && q.RunAs == proto.RunAsUser {
 		s.audit(r, "task.queue", deviceTarget(d), "%s on %q (task #%d, API): script as user %s", taskText("en", title, titleArgs), d.Hostname, t.ID, runAsWho(q.User))
 	} else {
 		s.audit(r, "task.queue", deviceTarget(d), "%s on %q (task #%d, API)", taskText("en", title, titleArgs), d.Hostname, t.ID)
 	}
-	return http.StatusAccepted, taskJSON(t), nil
+	return http.StatusAccepted, taskJSON(t, u), nil
 }
 
 func (s *Server) apiTaskArgs(ctx context.Context, d *store.Device, q apiTaskRequest) (string, string, []string, any, error) {
@@ -823,7 +839,7 @@ func (s *Server) apiTask(r *http.Request, u *store.User) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	return http.StatusOK, taskJSON(t), nil
+	return http.StatusOK, taskJSON(t, u), nil
 }
 
 func (s *Server) apiTaskCancel(r *http.Request, u *store.User) (int, any, error) {
@@ -840,7 +856,7 @@ func (s *Server) apiTaskCancel(r *http.Request, u *store.User) (int, any, error)
 	if t, err = s.store.Task(r.Context(), t.ID); err != nil {
 		return 0, nil, err
 	}
-	return http.StatusAccepted, taskJSON(t), nil
+	return http.StatusAccepted, taskJSON(t, u), nil
 }
 
 // apiMaxOutput is the most script output one answer carries.

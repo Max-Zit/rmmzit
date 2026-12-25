@@ -29,8 +29,8 @@ type APIToken struct {
 	// no longer an administrator.
 	ConnectionID   *int64
 	ConnectionKind string
-	// SourceAddress: the token works only from this address (IPv6: its
-	// /64); "" = from everywhere.
+	// SourceAddress: the token works only from these addresses and networks
+	// (with a space between them); "" = from everywhere.
 	SourceAddress string
 	// ManageAD: an action token of a connection that may manage domain
 	// accounts.
@@ -51,6 +51,9 @@ func scanToken(row interface{ Scan(...any) error }) (*APIToken, error) {
 // APITokenOptions are the choices made when a token is created.
 type APITokenOptions struct {
 	RunAsUser bool // may run scripts as the signed-in user (needs a technician or administrator role)
+	// SourceAddress limits it to addresses and networks (checked before,
+	// with a space between them; "": everywhere).
+	SourceAddress string
 }
 
 var roleRank = map[string]int{RoleReadOnly: 1, RoleTechnician: 2, RoleAdmin: 3}
@@ -84,14 +87,14 @@ func (s *Store) CreateAPITokenWith(ctx context.Context, u *User, name, role stri
 	case opt.RunAsUser && roleRank[role] < roleRank[RoleTechnician]:
 		return "", nil, errors.New("only a technician or administrator token can run scripts as the signed-in user")
 	}
-	t := &APIToken{UserID: u.ID, Name: name, Role: role, CreatedAt: s.now(), RunAsUser: opt.RunAsUser}
+	t := &APIToken{UserID: u.ID, Name: name, Role: role, CreatedAt: s.now(), RunAsUser: opt.RunAsUser, SourceAddress: opt.SourceAddress}
 	if days > 0 {
 		e := t.CreatedAt.AddDate(0, 0, days)
 		t.ExpiresAt = &e
 	}
 	secret := TokenPrefix + auth.RandomToken(32)
-	err := s.db.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-		t.UserID, t.Name, t.Role, auth.HashToken("api", secret), t.CreatedAt, t.ExpiresAt, t.RunAsUser).Scan(&t.ID)
+	err := s.db.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, source_address) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+		t.UserID, t.Name, t.Role, auth.HashToken("api", secret), t.CreatedAt, t.ExpiresAt, t.RunAsUser, t.SourceAddress).Scan(&t.ID)
 	return secret, t, err
 }
 

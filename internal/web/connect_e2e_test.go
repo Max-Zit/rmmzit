@@ -149,8 +149,8 @@ func TestConnectPage(t *testing.T) {
 	}
 	w = e.raw("GET", fzQuery(), "192.168.1.10", "", "", admin.cookies)
 	b := w.Body.String()
-	if w.Code != http.StatusOK || strings.Contains(b, "<b>FullZit</b>") || !strings.Contains(b, "&lt;b&gt;FullZit&lt;/b&gt;") {
-		t.Fatal("the name must be escaped")
+	if w.Code != http.StatusOK || strings.Contains(b, "It calls itself") || strings.Contains(b, "FullZit&lt;/b&gt;") {
+		t.Fatal("the name of an unknown FullZit must not be shown")
 	}
 	if strings.Contains(b, "fz.example.com") {
 		t.Fatal("an unknown address must not be shown as something to approve")
@@ -241,8 +241,9 @@ func TestConnectExchange(t *testing.T) {
 	if b := admin.get("/settings/connections").body; !strings.Contains(b, fzOrigin) || strings.Contains(b, a.Read) {
 		t.Fatal("settings page")
 	}
-	if b := admin.get(fzQuery()).body; !strings.Contains(b, "fz.example.com") || strings.Contains(b, `name="address"`) {
-		t.Fatal("a known address is shown and not typed again")
+	if b := admin.get(fzQuery()).body; !strings.Contains(b, "fz.example.com") || strings.Contains(b, `name="address"`) ||
+		strings.Contains(b, "<b>FullZit</b>") || !strings.Contains(b, "&lt;b&gt;FullZit&lt;/b&gt;") {
+		t.Fatal("a known address is shown and not typed again, its name escaped")
 	}
 
 	// The tokens work only from FullZit's address, and wrong use there never

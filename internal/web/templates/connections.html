@@ -10,7 +10,11 @@
   {{if .Data}}<div class="table-wrap"><table>
     <thead><tr><th>{{.T "Address"}}</th><th>{{.T "Rights"}}</th><th class="hide-sm">{{.T "Approved by"}}</th><th class="hide-sm">{{.T "Since"}}</th><th>{{.T "Valid until"}}</th><th class="hide-sm">{{.T "Last used"}}</th><th></th></tr></thead>
     <tbody>{{range .Data}}<tr>
-      <td><b class="mono">{{.Origin}}</b>{{with .Name}}<br><span class="small muted">{{.}}</span>{{end}}<br><span class="small muted">{{if .Address}}{{$.T "only from %s" .Address}}{{else}}{{$.T "from any address (the server sees only its proxy)"}}{{end}}</span></td>
+      <td><b class="mono">{{.Origin}}</b>{{with .Name}}<br><span class="small muted">{{.}}</span>{{end}}<br><span class="small muted">{{if .Address}}{{$.T "only from %s" .Address}}{{else}}{{$.T "from any address"}}{{end}}</span>
+        <details class="small"><summary>{{$.T "Change the allowed addresses"}}</summary><form method="post" action="/settings/connections/{{.ID}}/address" class="stack">
+          <label>{{$.T "Allowed addresses"}}<input name="addresses" value="{{.Address}}" class="mono" spellcheck="false" maxlength="1000"><small>{{$.T "IP addresses or networks from which this FullZit may use its access. Empty: from everywhere. Behind a proxy the server must know the real address (Settings → Network, trusted proxies)."}}</small></label>
+          <div class="row">{{template "confirmfield" $}}<button class="secondary sm">{{$.T "Save"}}</button></div>
+        </form></details></td>
       <td>{{$.T "Read"}}{{if .Actions}}<br>{{$.T "Carry out actions"}}{{end}}{{if .RunAsUser}}<br>{{$.T "Scripts as the signed-in user"}}{{end}}{{if .ManageAD}}<br>{{$.T "Manage domain accounts"}}{{end}}</td>
       <td class="hide-sm">{{.Approver}}</td>
       <td class="hide-sm small">{{$.Time .CreatedAt}}</td>

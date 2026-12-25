@@ -336,7 +336,7 @@ func (s *Server) connectDataFor(r *http.Request, req connectRequest) (*connectDa
 		return nil, err
 	}
 	d.Known = known
-	d.OwnSSO = known == nil && u.Source == "sso" && !u.TOTPEnabled && s.ssoIs(r.Context(), req.Origin)
+	d.OwnSSO = known == nil && u.Source == "sso" && s.ssoIs(r.Context(), req.Origin)
 	return d, nil
 }
 
@@ -573,6 +573,11 @@ func (s *Server) apiConnectToken(w http.ResponseWriter, r *http.Request) {
 	}
 	g := x.grant
 	g.Address = s.connectAddress(r)
+	// A renewal keeps the addresses an administrator entered, as long as
+	// FullZit still comes from one of them.
+	if old, err := s.store.ConnectionByOrigin(r.Context(), g.Origin); err == nil && old.Address != "" && tokenFromHere(r, old.Address) {
+		g.Address = old.Address
+	}
 	// The lock keeps a second use of the code from missing the connection.
 	s.connects.mu.Lock()
 	defer s.connects.mu.Unlock()
@@ -649,15 +654,6 @@ func sourceOf(a netip.Addr) string {
 		return a.String()
 	}
 	return p.String()
-}
-
-// tokenFromHere reports whether a token may be used from the caller.
-func tokenFromHere(r *http.Request, limit string) bool {
-	if limit == "" {
-		return true
-	}
-	a, ok := netacl.AddrOf(r.RemoteAddr)
-	return ok && sourceOf(a) == limit
 }
 
 // apiConnectEnd ends a connection with its read token.

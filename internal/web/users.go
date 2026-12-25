@@ -346,16 +346,25 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	// Running scripts as the signed-in user is chosen here once; a token
 	// without it needs a new token (scriptasuser.go).
 	opt := store.APITokenOptions{RunAsUser: r.FormValue("run_as_user") == "1"}
+	limit, err := s.tokenAddresses(r, r.FormValue("addresses"))
+	if err != nil {
+		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, s.errText(r, err))
+		return
+	}
+	opt.SourceAddress = limit
 	secret, t, err := s.store.CreateAPITokenWith(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days, opt)
 	if err != nil {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, err.Error())
 		return
 	}
+	more := ""
 	if t.RunAsUser {
-		s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days, may run scripts as the signed-in user)", t.Name, t.Role, days)
-	} else {
-		s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days)", t.Name, t.Role, days)
+		more += ", may run scripts as the signed-in user"
 	}
+	if t.SourceAddress != "" {
+		more += ", only from " + t.SourceAddress
+	}
+	s.audit(r, "token.create", "user:"+strconv.FormatInt(u.ID, 10), "created API token %q (role %s, %d days%s)", t.Name, t.Role, days, more)
 	w.Header().Set("Cache-Control", "no-store")
 	s.showAccount(w, r, http.StatusOK, &accountData{NewToken: secret}, "")
 }

@@ -1,9 +1,16 @@
 package web_test
 
 import (
+	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/max-zit/rmmzit/internal/auth"
+	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/store"
 )
 
 // The key shown while the second factor is set up belongs to that sign-in:
@@ -44,5 +51,150 @@ func TestEnrollKeyPerSignIn(t *testing.T) {
 	// The other one is too late: the account has its factor.
 	if r := first.post("/login/enroll", "code", e.code(a)); r.code == http.StatusOK {
 		t.Fatalf("a second set-up went through: %d", r.code)
+	}
+}
+
+// API tokens tied to addresses, made by hand and of a FullZit connection.
+func TestTokenAddresses(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	admin, sec := e.setupAdmin("192.168.1.10")
+	tokenRE := regexp.MustCompile(`id="new-token">([^<]+)<`)
+	make := func(addrs string) string {
+		t.Helper()
+		r := e.newToken(admin, sec, "name", "tool", "role", "readonly", "days", "30", "addresses", addrs)
+		m := tokenRE.FindStringSubmatch(r.body)
+		if m == nil {
+			t.Fatalf("%q: %d", addrs, r.code)
+		}
+		return m[1]
+	}
+	call := func(tok, ip string) int { return e.raw("GET", "/api/v1/me", ip, tok, "", nil).Code }
+	free, tied := make(""), make("10.1.0.5, 10.2.0.0/24\nfd00:1::/64")
+	for ip, want := range map[string]int{"10.1.0.5": 200, "10.2.0.77": 200, "fd00:1::9": 200, "10.1.0.6": 403, "10.3.0.1": 403, "fd00:2::9": 403} {
+		if c := call(tied, ip); c != want {
+			t.Errorf("from %s: %d, want %d", ip, c, want)
+		}
+		if c := call(free, ip); c != 200 {
+			t.Errorf("token without a limit from %s: %d", ip, c)
+		}
+	}
+	if !e.audited(t, "token.refused") {
+		t.Error("the use from another address is not in the audit log")
+	}
+	n := func() (n int) {
+		_ = e.st.Pool().QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='token.refused'`).Scan(&n)
+		return n
+	}
+	if c := n(); c != 1 {
+		t.Errorf("%d entries within an hour", c)
+	}
+	for range 4 { // an hour, with the session kept in use
+		e.advance(15 * time.Minute)
+		admin.get("/account")
+	}
+	if call(tied, "10.3.0.1"); n() != 2 {
+		t.Errorf("%d entries after an hour", n())
+	}
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "not an address", "10.0.0.0/99"} {
+		if r := e.newToken(admin, sec, "name", "bad", "role", "readonly", "days", "30", "addresses", bad); r.code != http.StatusBadRequest {
+			t.Errorf("%q: %d", bad, r.code)
+		}
+	}
+	if b := admin.get("/account").body; !strings.Contains(b, "10.2.0.0/24") {
+		t.Error("the limit is not shown")
+	}
+
+	// A connection: changed by an administrator with the password, kept by a
+	// renewal from there, replaced by one from elsewhere.
+	grant := func() string {
+		t.Helper()
+		e.advance(31 * time.Second)
+		_, q := e.allow(t, admin, fzQuery(), "answer", "allow", "address", "fz.example.com", "confirm", e.code(sec))
+		if q.Get("code") == "" {
+			t.Fatal("not allowed")
+		}
+		return q.Get("code")
+	}
+	if n, _, _ := e.exchange("10.9.8.7", grant(), fzVerifier, fzCallback); n != 200 {
+		t.Fatal(n)
+	}
+	addr := func() string { l, _ := e.st.Connections(ctx); return l[0].Address }
+	l, _ := e.st.Connections(ctx)
+	set := "/settings/connections/" + itoa(l[0].ID) + "/address"
+	if admin.post(set, "addresses", "10.9.0.0/16", "password", "wrong"); addr() != "10.9.8.7" {
+		t.Fatal("changed without the password:", addr())
+	}
+	if admin.post(set, "addresses", "10.9.0.0/16", "password", "admin password 123"); addr() != "10.9.0.0/16" {
+		t.Fatal("not changed:", addr())
+	}
+	n2, tok, _ := e.exchange("10.9.8.8", grant(), fzVerifier, fzCallback)
+	if n2 != 200 || addr() != "10.9.0.0/16" || call(tok.Read, "10.9.1.1") != 200 || call(tok.Read, "10.8.1.1") != 403 {
+		t.Fatal("renewal from a listed address:", n2, addr())
+	}
+	if n, _, _ := e.exchange("172.16.0.9", grant(), fzVerifier, fzCallback); n != 200 || addr() != "172.16.0.9" {
+		t.Fatal("renewal from elsewhere:", n, addr())
+	}
+}
+
+// The live values of a device, and task results only for those who may
+// start such tasks.
+func TestLiveSecurityAndTaskData(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	admin, sec := e.setupAdmin("192.168.1.10")
+	d := e.device(t, "PC-1", "Microsoft Windows 11 Pro")
+	tok := func(role string) string {
+		r := e.newToken(admin, sec, "name", role, "role", role, "days", "30")
+		return regexp.MustCompile(`id="new-token">([^<]+)<`).FindStringSubmatch(r.body)[1]
+	}
+	read, tech := tok("readonly"), tok("technician")
+	get := func(tok, path string) string { return e.raw("GET", path, "10.0.0.9", tok, "", nil).Body.String() }
+	dev := "/api/v1/devices/" + itoa(d.ID)
+	if b := get(read, dev); strings.Contains(b, `"security"`) {
+		t.Fatal("a check that was never made:", b)
+	}
+	if err := e.st.SaveMetrics(ctx, d.ID, &proto.Metrics{Security: &proto.SecurityState{DefenderPresent: true, DefenderRealTime: false, PendingReboot: true, CheckedAt: e.clock()}}); err != nil {
+		t.Fatal(err)
+	}
+	if b := strings.Join(strings.Fields(get(read, dev)), ""); !strings.Contains(b, `"defender_rt":false`) || !strings.Contains(b, `"pending_reboot":true`) || !strings.Contains(b, `"checked_at"`) {
+		t.Fatal(b)
+	}
+	x := &store.DeviceTask{DeviceID: d.ID, Kind: "ad.user.unlock", Title: "x", CreatedBy: "admin", ExpiresAt: e.clock().Add(time.Hour)}
+	if err := e.st.AddTask(ctx, x); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetTaskData(ctx, x.ID, map[string]string{"account": "jane.doe"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/api/v1/tasks/" + itoa(x.ID), dev + "/tasks"} {
+		if b := get(read, p); strings.Contains(b, "jane.doe") || !strings.Contains(b, "ad.user.unlock") {
+			t.Errorf("read-only %s: %s", p, b)
+		}
+		if b := get(tech, p); !strings.Contains(b, "jane.doe") {
+			t.Errorf("technician %s: %s", p, b)
+		}
+	}
+}
+
+// A FullZit that is the single sign-on never confirms its own first
+// connection, also with a second factor; its own name shows only when known.
+func TestConnectOwnSSOWithFactor(t *testing.T) {
+	e := newEnv(t)
+	e.setupAdmin("192.168.1.10")
+	ctx := context.Background()
+	if err := e.st.SetSetting(ctx, "sso", map[string]any{"protocol": "oidc", "issuer": "https://fz.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.st.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "sso", Username: "sso.admin", Role: store.RoleAdmin, AllCustomers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.EnableNewTOTP(ctx, u.ID, auth.NewTOTPSecret(), 1, []string{}); err != nil {
+		t.Fatal(err)
+	}
+	b := e.directoryClient(t, u, "192.168.1.21").get(fzQuery("name", "Trusted Company")).body
+	if !strings.Contains(b, "Sign in with a local administrator account") || strings.Contains(b, `value="allow"`) || strings.Contains(b, "Trusted Company") {
+		t.Fatal(b)
 	}
 }

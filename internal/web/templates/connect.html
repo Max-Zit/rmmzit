@@ -6,7 +6,7 @@
   {{if $d.Known}}<p class="connect-host mono">{{$d.Host}}</p>
   <p class="small muted">{{.T "This address is connected already; allowing it renews the connection."}} {{.T "Approved by %s, valid until %s." $d.Known.Approver ($.Time $d.Known.ExpiresAt)}}</p>
   {{else}}<div class="flash warn" role="note">{{template "icon" "alert"}}<span>{{.T "This FullZit is not known here. Go on only if you started this yourself in your own FullZit a moment ago."}}</span></div>{{end}}
-  {{with $d.Req.Name}}<p class="small muted">{{$.T "It calls itself:"}} “{{.}}”</p>{{end}}
+  {{if $d.Known}}{{with $d.Req.Name}}<p class="small muted">{{$.T "It calls itself:"}} “{{.}}”</p>{{end}}{{end}}
   <form method="post" action="/connect" class="stack">
     <input type="hidden" name="form" value="{{$d.Form}}">
     {{if not $d.Known}}<label>{{.T "Type the address of your FullZit"}}<input name="address" value="{{$d.Address}}" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="fullzit.example.com"><small>{{.T "As it stands in the address bar of your FullZit. It must be the address this request came from."}}</small></label>{{end}}

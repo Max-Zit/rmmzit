@@ -111,6 +111,20 @@ func (s *Store) StoppedServices(ctx context.Context, id int64) (map[string]time.
 	return list, at, nil
 }
 
+// SecurityState is the last quick security check of a device (nil: none
+// reported yet).
+func (s *Store) SecurityState(ctx context.Context, id int64) (*proto.SecurityState, error) {
+	var raw []byte
+	if err := s.db.QueryRow(ctx, `SELECT security FROM devices WHERE id=$1`, id).Scan(&raw); err != nil {
+		return nil, notFound(err)
+	}
+	if raw == nil {
+		return nil, nil
+	}
+	x := &proto.SecurityState{}
+	return x, json.Unmarshal(raw, x)
+}
+
 // PurgeSamples deletes history older than keep.
 func (s *Store) PurgeSamples(ctx context.Context, keep time.Duration) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM device_samples WHERE at < $1`, s.now().Add(-keep))

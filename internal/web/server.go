@@ -408,6 +408,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /connect", s.handleConnectAnswer)
 	admin("GET /settings/connections", s.handleConnections)
 	admin("POST /settings/connections/{cid}/end", s.handleConnectionEnd)
+	admin("POST /settings/connections/{cid}/address", s.handleConnectionAddress)
 	app("GET /{$}", s.handleOverview)
 	app("GET /customers", s.handleCustomers)
 	app("POST /customers", s.handleCustomerCreate)

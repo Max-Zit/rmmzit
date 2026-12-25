@@ -54,7 +54,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>{{.T "Name"}}</th><th>{{.T "Role"}}</th><th class="hide-sm">{{.T "Valid until"}}</th><th class="hide-sm">{{.T "Last used"}}</th><th></th></tr></thead>
     <tbody>{{range .Data.Tokens}}<tr>
-      <td><b>{{.Name}}</b>{{if .RunAsUser}} <span class="badge warn" title="{{$.T "May run scripts as the signed-in user"}}">{{$.T "scripts as user"}}</span>{{end}}</td><td>{{$.RoleName .Role}}</td>
+      <td><b>{{.Name}}</b>{{if .RunAsUser}} <span class="badge warn" title="{{$.T "May run scripts as the signed-in user"}}">{{$.T "scripts as user"}}</span>{{end}}{{with .SourceAddress}}<br><span class="small muted">{{$.T "only from %s" .}}</span>{{end}}</td><td>{{$.RoleName .Role}}</td>
       <td class="hide-sm small">{{if .ExpiresAt}}{{$.Time .ExpiresAt}}{{else}}{{$.T "no end"}}{{end}}</td>
       <td class="hide-sm small">{{$.Ago .LastUsedAt}}</td>
       <td class="nowrap actions">{{if .ConnectionID}}<a href="/settings/connections">{{$.T "FullZit connections"}}</a>{{else}}<form method="post" action="/account/tokens/{{.ID}}/delete" class="inline" data-confirm="{{$.T "Delete token %s? Tools that use it stop working." .Name}}"><button class="ghost sm">{{$.T "Delete"}}</button></form>{{end}}</td>
@@ -67,6 +67,7 @@
     <select name="days" aria-label="{{.T "Valid for"}}"><option value="30">{{.T "30 days"}}</option><option value="90" {{if ne .User.Source "local"}}selected{{end}}>{{.T "90 days"}}</option>{{if eq .User.Source "local"}}<option value="365" selected>{{.T "1 year"}}</option><option value="0">{{.T "no end"}}</option>{{end}}</select>
     {{if .Data.TOTP}}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="{{.T "Code from the app"}}" class="code">{{else if or (eq .User.Source "local") (eq .User.Source "ldap")}}<input type="password" name="password" required autocomplete="current-password" placeholder="{{.T "Your password"}}" aria-label="{{.T "Your password"}}">{{else}}{{template "freshnote" .}}{{end}}
     {{if .User.CanWrite}}<label class="check"><input type="checkbox" name="run_as_user" value="1">{{.T "May run scripts as the signed-in user"}}</label>{{end}}
+    <label>{{.T "Allowed addresses"}}<input name="addresses" class="mono" spellcheck="false" maxlength="1000" placeholder="192.168.1.20, 10.0.0.0/24"><small>{{.T "Optional: the token works only from these IP addresses or networks. Empty: from everywhere."}}</small></label>
     <button class="secondary">{{template "icon" "plus"}}{{.T "Create a token"}}</button>
   </form>
   {{if .User.CanWrite}}<p class="small muted">{{.T "May run scripts as the signed-in user: the token may also start scripts on Windows devices as the user signed in there (API, run_as user), not only as SYSTEM. It works only while an administrator allows it under Settings → Sign-in and security, and it cannot be changed later: create a new token instead. Leave it off unless a tool needs it."}} <a href="/docs/scripts#as-user">{{.T "More"}}</a></p>{{end}}

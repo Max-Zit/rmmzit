@@ -165,6 +165,22 @@ func (s *Store) Connect(ctx context.Context, g ConnectionGrant) (c *Connection, 
 	return c, readSecret, actionSecret, known, nil
 }
 
+// SetConnectionAddress limits the tokens of a connection to addresses
+// ("": no limit).
+func (s *Store) SetConnectionAddress(ctx context.Context, id int64, address string) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE fullzit_connections SET address=$2 WHERE id=$1`, id, address)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE api_tokens SET source_address=$2 WHERE connection_id=$1`, id, address)
+		return err
+	})
+}
+
 // EndConnection deletes a connection with its tokens; what they queued ends
 // too (work of a deleted token does not run).
 func (s *Store) EndConnection(ctx context.Context, id int64) error {
