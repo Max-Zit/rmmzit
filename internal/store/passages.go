@@ -51,6 +51,7 @@ const (
 // ErrTooMany: the limit of passages is reached.
 var ErrTooMany = errors.New("too many at once")
 
+// #nosec G101 -- column names
 const passageCols = `p.id, p.device_id, ` + DeviceLabel + `, p.site_id, p.customer_id, c.name, x.name, p.token_id, p.created_by, p.address, p.port, p.minutes, p.reason,
 	p.status, p.approved, p.approved_by, p.created_at, p.expires_at, p.ended_at, p.end_reason, p.connections, p.bytes_to, p.bytes_from`
 

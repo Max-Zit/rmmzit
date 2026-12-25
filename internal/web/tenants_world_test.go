@@ -8,12 +8,12 @@ import (
 	"go/parser"
 	"go/token"
 	"html"
-	"io/fs"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -37,7 +37,6 @@ type world struct {
 	devA, devB               map[int64]bool
 	siteB                    map[int64]bool
 	custB                    int64
-	secrets                  map[string]string
 }
 
 func must(t *testing.T, err error) {
@@ -324,19 +323,6 @@ func (w *world) touchesB(c change) bool {
 	return false
 }
 
-func brief(cs []change) string {
-	n := map[string]int{}
-	for _, c := range cs {
-		n[c.Op[:3]+" "+c.Table]++
-	}
-	var ks []string
-	for k, v := range n {
-		ks = append(ks, fmt.Sprintf("%s×%d", k, v))
-	}
-	sort.Strings(ks)
-	return strings.Join(ks, ", ")
-}
-
 // ---- routes and form fields from the source code
 
 type route struct {
@@ -352,14 +338,17 @@ func loadRoutes(t *testing.T) (web, api []route) {
 	const dir = "."
 	fset := token.NewFileSet()
 	fns := map[string]*ast.FuncDecl{}
-	pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0) //nolint
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	must(t, err)
-	for _, p := range pkgs {
-		for _, f := range p.Files {
-			for _, d := range f.Decls {
-				if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-					fns[fd.Name.Name] = fd
-				}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		must(t, err)
+		for _, d := range file.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				fns[fd.Name.Name] = fd
 			}
 		}
 	}
