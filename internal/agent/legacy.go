@@ -24,7 +24,7 @@ func legacyDir() string {
 	return "/var/lib/controlzit-agent"
 }
 
-func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+func exists(p string) bool { _, err := os.Stat(p); return err == nil } // #nosec G703 -- the agent's own fixed folders
 
 // currentDir is the directory that holds the enrollment: dir, or the old
 // one when only that one has it.
