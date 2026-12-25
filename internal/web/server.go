@@ -132,6 +132,7 @@ type Server struct {
 	HelperAvailable func() bool
 	upd             updateState
 	sso             ssoCache
+	ssoHosts        ssoHostList
 	setupToken      string
 }
 

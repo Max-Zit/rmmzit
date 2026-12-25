@@ -86,7 +86,7 @@ var ProtectDir = protectDir
 
 // TrustDir moves an untrusted existing data directory aside (tests may
 // replace it).
-var TrustDir = trustDir
+var TrustDir = trustDataDir
 
 // LoadConfig reads agent.json; ErrNotEnrolled when it does not exist.
 func LoadConfig(dir string) (*Config, error) {

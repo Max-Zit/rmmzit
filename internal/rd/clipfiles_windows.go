@@ -264,18 +264,39 @@ func stageBase() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, d := range []string{filepath.Dir(base), base} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
+	for _, d := range []struct{ dir, dacl string }{{filepath.Dir(base), StatusDirDACL}, {base, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"}} {
+		if err := makeFolder(d.dir, d.dacl); err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 			return "", err
 		}
-		if !safeFolder(d) {
-			return "", errors.New(d + " is not a folder of SYSTEM or Administrators; remove it on the remote computer")
+		if !safeFolder(d.dir) {
+			return "", errors.New(d.dir + " is not a folder of SYSTEM or Administrators; remove it on the remote computer")
+		}
+		// Also an existing one: the parent is closed before the folder in
+		// it is looked at.
+		if err := secureFolder(d.dir, d.dacl); err != nil {
+			return "", err
 		}
 	}
-	if err := secureFolder(base, "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"); err != nil {
-		return "", err
-	}
 	return base, nil
+}
+
+// StatusDirDACL are the permissions of ProgramData\RMMZit: users read the
+// status of the agent there, only SYSTEM and Administrators write.
+const StatusDirDACL = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;BU)"
+
+// makeFolder creates a folder that has its permissions from the start.
+func makeFolder(dir, dacl string) error {
+	sd, err := windows.SecurityDescriptorFromString(dacl)
+	if err != nil {
+		return err
+	}
+	p, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa)) // #nosec G103 G115 -- Win32 structure size
+	return windows.CreateDirectory(p, sa)
 }
 
 // safeFolder: a real folder (no junction or link) owned by SYSTEM or

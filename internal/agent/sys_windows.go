@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/rd"
 )
 
 // protectDir gives only SYSTEM and Administrators access (no inherited
@@ -343,15 +344,28 @@ func publicStatusDir() string {
 	if trustDir(dir) != nil {
 		return ""
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G703 G301 -- users read the public status
+	// Made with its permissions, so users can never create files in it.
+	if err := createWithSDDL(dir, "O:SY"+rd.StatusDirDACL); err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		return ""
 	}
-	if sd, err := windows.SecurityDescriptorFromString("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;BU)"); err == nil {
-		if dacl, _, err := sd.DACL(); err == nil {
-			if setDirSecurity(dir, dacl) != nil {
-				return ""
-			}
+	lock := func() error {
+		sd, err := windows.SecurityDescriptorFromString(rd.StatusDirDACL)
+		if err != nil {
+			return err
 		}
+		dacl, _, err := sd.DACL()
+		if err != nil {
+			return err
+		}
+		return setDirSecurity(dir, dacl)
+	}
+	// An existing one that users could write to: closed, and what they put
+	// in is removed (a link there would lead SYSTEM to another file).
+	if _, err := closeDir(dir, lock); err != nil {
+		return ""
+	}
+	if lock() != nil {
+		return ""
 	}
 	if !dirTrusted(dir) {
 		return ""

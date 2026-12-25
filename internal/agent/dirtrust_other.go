@@ -6,7 +6,9 @@ package agent
 // root creates folders.
 func dirTrusted(string) bool { return true }
 
-func trustDir(string) error { return nil }
+func trustDataDir(string) error { return nil }
+
+func cleanLegacy(string) error { return nil }
 
 func fileTrusted(string) bool { return true }
 

@@ -58,6 +58,7 @@ func AdoptLegacyDir() string {
 var (
 	legacyTrustedFn = legacyTrusted
 	moveAsideFn     = moveAside
+	cleanLegacyFn   = cleanLegacy
 )
 
 // legacyTrusted reports whether the old folder and the enrollment in it
@@ -85,6 +86,10 @@ func adoptLegacy(dir, old string) string {
 		// Checked again right before it is taken over: the folder could
 		// have been swapped since the first check.
 		if !legacyTrustedFn(old) {
+			return dir
+		}
+		// What others could put into an open folder does not come along.
+		if cleanLegacyFn(old) != nil {
 			return dir
 		}
 		// Right after an upgrade the installer still writes its log into

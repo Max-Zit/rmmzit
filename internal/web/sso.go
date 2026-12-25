@@ -41,7 +41,9 @@ const settingSSO = "sso"
 // SSOSettings configure single sign-on.
 type SSOSettings struct {
 	Protocol string `json:"protocol"` // "", oidc, saml
-	Label    string `json:"label,omitempty"`
+	// Address is the console's own address (ssoaddress.go).
+	Address string `json:"address,omitempty"`
+	Label   string `json:"label,omitempty"`
 	// OpenID Connect.
 	Issuer       string `json:"issuer,omitempty"`
 	ClientID     string `json:"client_id,omitempty"`
@@ -216,13 +218,21 @@ func (s *Server) oidcFor(ctx context.Context, c SSOSettings, r *http.Request) (*
 		}
 		s.sso.key, s.sso.at, s.sso.oidc = c.cacheKey(), time.Now(), p
 	}
+	base, err := s.ssoBase(ctx, c, r)
+	if err != nil {
+		return nil, nil, err
+	}
 	cfg := &oauth2.Config{ClientID: c.ClientID, ClientSecret: s.ssoSecret(c.ClientSecret, "settings.sso.client"), Endpoint: s.sso.oidc.Endpoint(),
-		RedirectURL: baseURL(r) + "/login/sso/callback", Scopes: []string{oidc.ScopeOpenID, "profile", "email"}}
+		RedirectURL: base + "/login/sso/callback", Scopes: []string{oidc.ScopeOpenID, "profile", "email"}}
 	return cfg, s.sso.oidc.Verifier(&oidc.Config{ClientID: c.ClientID}), nil
 }
 
 // serviceProvider is the console as a SAML service provider.
 func (s *Server) serviceProvider(ctx context.Context, c SSOSettings, r *http.Request) (*saml.ServiceProvider, error) {
+	base, err := s.ssoBase(ctx, c, r)
+	if err != nil {
+		return nil, err
+	}
 	s.sso.mu.Lock()
 	if s.sso.key != c.cacheKey() || s.sso.idp == nil || time.Since(s.sso.at) > time.Hour {
 		var md *saml.EntityDescriptor
@@ -254,7 +264,6 @@ func (s *Server) serviceProvider(ctx context.Context, c SSOSettings, r *http.Req
 	if err != nil {
 		return nil, err
 	}
-	base := baseURL(r)
 	md, _ := url.Parse(base + "/login/sso/metadata")
 	acs, _ := url.Parse(base + "/login/sso/saml")
 	return &saml.ServiceProvider{EntityID: md.String(), Key: key, Certificate: cert, MetadataURL: *md, AcsURL: *acs, IDPMetadata: idp,
@@ -283,6 +292,13 @@ func (s *Server) handleSSOStart(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c := s.SSO(ctx)
 	next := safeNext(r.FormValue("next"))
+	if c.Protocol != "" && c.Address != "" && c.Address != baseURL(r) && r.FormValue("at") == "" {
+		// The answer comes to the console's address, and only there the
+		// browser has the cookie of this sign-in. Once only: a proxy may
+		// send another name on.
+		http.Redirect(w, r, c.Address+"/login/sso?at=1&next="+url.QueryEscape(next), http.StatusSeeOther)
+		return
+	}
 	switch c.Protocol {
 	case "oidc":
 		cfg, _, err := s.oidcFor(ctx, c, r)
@@ -644,11 +660,16 @@ type ssoData struct {
 	HasSecret bool
 	Groups    string
 	Base      string
+	NoAddress bool // switched on, but no address saved (from before 0.30)
 }
 
 func (s *Server) handleSSOSettings(w http.ResponseWriter, r *http.Request) {
 	c := s.SSO(r.Context())
-	d := &ssoData{S: c, HasSecret: c.ClientSecret != "", Groups: strings.Join(c.Groups.CustomerGroups, "\n"), Base: baseURL(r)}
+	d := &ssoData{S: c, HasSecret: c.ClientSecret != "", Groups: strings.Join(c.Groups.CustomerGroups, "\n"), Base: orDefault(c.Address, baseURL(r)),
+		NoAddress: c.Protocol != "" && c.Address == ""}
+	if c.Protocol == "" && c.Address == "" {
+		d.S.Address = baseURL(r)
+	}
 	d.S.ClientSecret, d.S.SPKey = "", ""
 	s.render(w, r, http.StatusOK, "sso", &Page{Title: "Single sign-on", Nav: "settings", Data: d})
 }
@@ -675,6 +696,20 @@ func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
 		}
 		c.ClientSecret = "" // it belongs to the provider it was entered for
 	}
+	switch v := strings.TrimSpace(r.FormValue("address")); {
+	case v != "" && r.TLS == nil && v == baseURL(r): // the loopback development listener
+	case v != "":
+		a, err := parseConsoleAddress(v)
+		if err != nil {
+			s.redirectErr(w, r, "/settings/sso", err)
+			return
+		}
+		c.Address = a
+	case old.Address != "":
+		c.Address = old.Address // never lost by an empty field
+	case c.Protocol != "" && c.Protocol != old.Protocol && r.TLS != nil:
+		c.Address = baseURL(r)
+	}
 	if err := c.Validate(); err != nil {
 		s.redirectErr(w, r, "/settings/sso", err)
 		return
@@ -699,7 +734,7 @@ func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
 	s.sso.mu.Lock()
 	s.sso.key = "" // read the provider again
 	s.sso.mu.Unlock()
-	s.audit(r, "settings.sso", "settings", "single sign-on: %q %s%s, groups admin %q technician %q read-only %q default %q, own second factor %v",
-		c.Protocol, c.Issuer, c.MetadataURL, c.Groups.AdminGroup, c.Groups.TechnicianGroup, c.Groups.ReadOnlyGroup, c.Groups.DefaultRole, c.RequireTOTP)
+	s.audit(r, "settings.sso", "settings", "single sign-on: %q %s%s, console address %q, groups admin %q technician %q read-only %q default %q, own second factor %v",
+		c.Protocol, c.Issuer, c.MetadataURL, c.Address, c.Groups.AdminGroup, c.Groups.TechnicianGroup, c.Groups.ReadOnlyGroup, c.Groups.DefaultRole, c.RequireTOTP)
 	s.redirect(w, r, "/settings/sso", "Saved.")
 }

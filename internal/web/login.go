@@ -92,6 +92,9 @@ func (s *Server) loadSession(next http.Handler) http.Handler {
 			}
 			_ = s.store.TouchSession(r.Context(), x)
 			ctx = context.WithValue(ctx, ctxUser, u)
+			if u.IsAdmin() {
+				s.learnHost(r.Context(), r)
+			}
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

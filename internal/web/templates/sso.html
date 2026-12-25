@@ -14,6 +14,7 @@
       <label class="check"><input type="radio" name="protocol" value="oidc" {{if eq .Data.S.Protocol "oidc"}}checked{{end}}>OpenID Connect</label>
       <label class="check"><input type="radio" name="protocol" value="saml" {{if eq .Data.S.Protocol "saml"}}checked{{end}}>SAML 2.0</label>
     </fieldset>
+    <label>{{.T "Address of the console"}}<input name="address" value="{{.Data.S.Address}}" class="mono" spellcheck="false" autocapitalize="none" placeholder="https://rmm.example.com:8443"><small>{{.T "As users open it in the browser. The answers of the identity provider are accepted only for this address."}}{{if .Data.NoAddress}} {{.T "Not saved yet: enter the address that is registered at the identity provider."}}{{end}}</small></label>
     <label>{{.T "Text of the sign-in button"}} <small>{{.T "optional"}}</small><input name="label" value="{{.Data.S.Label}}" placeholder="Microsoft"></label>
     <fieldset class="box">
       <legend>OpenID Connect</legend>

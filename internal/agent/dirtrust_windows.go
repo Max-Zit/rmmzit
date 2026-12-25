@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -127,7 +128,10 @@ const changeRights = 0x2 | 0x4 | 0x10 | 0x100 | 0x40 | windows.DELETE | windows.
 // Administrators, or a permission that lets anyone else change it. A
 // plain (unelevated) run, such as a test, skips the owner and permission
 // checks.
-func pathTrusted(path string) error {
+func pathTrusted(path string) error { return pathTrustedBut(path, nil) }
+
+// pathTrustedBut is pathTrusted with accounts that may change it too.
+func pathTrustedBut(path string, also []*windows.SID) error {
 	fi, err := os.Lstat(path) // #nosec G703 -- fixed tool paths under ProgramData
 	if err != nil {
 		return err
@@ -163,7 +167,7 @@ func pathTrusted(path string) error {
 			return err
 		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart)) // #nosec G103 -- the SID follows the ACE header
-		if aceLetsChange(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask), sid) {
+		if aceLetsChange(ace.Header.AceType, ace.Header.AceFlags, uint32(ace.Mask), sid) && !slices.ContainsFunc(also, sid.Equals) {
 			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
 				return fmt.Errorf("what is inside %s may be changed by %s", path, sidName(sid))
 			}
