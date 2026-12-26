@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/beevik/etree v1.8.1
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/crewjam/saml v0.6.3
 	github.com/fergusstrange/embedded-postgres v1.34.0
