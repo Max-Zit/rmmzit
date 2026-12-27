@@ -37,8 +37,14 @@ $searcher = $session.CreateUpdateSearcher()
 `
 
 // The names of the update classes are in the language of Windows, their IDs
-// are not: the console (and older ones) decides by the English names.
+// are not: the console (and older ones) decides by the English names. A
+// class that is not in the list counts as an upgrade of Windows, which is
+// never installed by itself. (IDs: Microsoft, "WSUS Classification GUIDs".)
 const patchScanScript = patchCommon + `$classes = @{
+  '5c9376ab-8ce6-464a-b136-22113dd69801' = 'Applications'
+  '434de588-ed14-48f5-8eed-a15e09a991f6' = 'Connectors'
+  'e140075d-8433-45c3-ad87-e72345b36078' = 'Developer Kits'
+  '9511d615-35b2-47bb-927f-f73d8e9260bb' = 'Guidance'
   'e6cf1350-c01b-414d-a61f-263d14d133b4' = 'Critical Updates'
   'e0789628-ce08-4437-be74-2495b842f43b' = 'Definition Updates'
   'ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0' = 'Drivers'
@@ -48,7 +54,6 @@ const patchScanScript = patchCommon + `$classes = @{
   'b4832bd8-e735-4761-8daf-37f882276dab' = 'Tools'
   '28bc880e-0592-4cbf-8f95-c79b17911d5f' = 'Update Rollups'
   'cd5ffd1e-e932-4e3a-bf74-18bf0b1bbd83' = 'Updates'
-  '3689bdc8-b205-4af4-8d4d-a63924c5e9d5' = 'Upgrades'
 }
 $found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
 $updates = @(foreach ($u in $found.Updates) {
@@ -57,7 +62,7 @@ $updates = @(foreach ($u in $found.Updates) {
     id = [string]$u.Identity.UpdateID; title = [string]$u.Title
     kb = (@($u.KBArticleIDs) | ForEach-Object { 'KB' + $_ }) -join ', '
     severity = [string]$u.MsrcSeverity
-    categories = @($u.Categories | ForEach-Object { $c = $classes[([string]$_.CategoryID).ToLowerInvariant()]; if ($c) { $c } else { [string]$_.Name } })
+    categories = @($u.Categories | ForEach-Object { $c = $classes[([string]$_.CategoryID).ToLowerInvariant()]; if ($c) { $c } elseif ([string]$_.Type -eq 'UpdateClassification') { 'Upgrades' } else { [string]$_.Name } })
     size = [int64]$u.MaxDownloadSize
     reboot = ($u.InstallationBehavior.RebootBehavior -ne 0)
     published = $pub; downloaded = [bool]$u.IsDownloaded
