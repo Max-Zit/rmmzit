@@ -47,7 +47,7 @@
       <td class="nowrap actions">{{template "renamefactor" (factorRow $ "key" .ID .Name)}}<a class="btn ghost sm" href="/account/2fa/remove?kind=key&amp;id={{.ID}}">{{$.T "Remove"}}</a></td>
     </tr>{{end}}</tbody>
   </table></div>
-  <div class="row mt">
+  <div class="factor-buttons mt">
     {{if lt (len .Data.Apps) 5}}<a class="btn secondary" href="/account/2fa/add?kind=app">{{template "icon" "plus"}}{{.T "Add an authenticator app"}}</a>{{end}}
     {{if and .Data.KeyHost (lt (len .Data.Keys) 10)}}<a class="btn secondary" href="/account/2fa/add?kind=key">{{template "icon" "key"}}{{.T "Add a security key or passkey"}}</a>{{end}}
   </div>

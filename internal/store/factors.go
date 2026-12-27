@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -27,12 +28,12 @@ const (
 
 var (
 	// ErrLimit: the account has as many as possible.
-	ErrLimit = errors.New("as many as possible already")
+	ErrLimit = fmt.Errorf("as many as possible already")
 	// ErrLastAuthenticator: the only app of an account stays.
-	ErrLastAuthenticator = errors.New("the only authenticator app")
+	ErrLastAuthenticator = fmt.Errorf("the only authenticator app")
 	// ErrSessionEnded: the session of the request ended meanwhile (signed
 	// out, password changed, second factor reset).
-	ErrSessionEnded = errors.New("the session ended")
+	ErrSessionEnded = fmt.Errorf("the session ended")
 	// ErrFactorSet: two-factor sign-in was set up meanwhile.
 	ErrFactorSet = errors.New("two-factor sign-in is already set up")
 )

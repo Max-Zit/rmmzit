@@ -6,7 +6,7 @@
   <form method="post" action="/account/2fa/key" class="stack" data-key-form>
     <input type="hidden" name="key">
     <label>{{.T "Name"}}<input name="name" maxlength="60" autofocus autocomplete="off" placeholder="{{.T "for example: blue YubiKey"}}"></label>
-    <div class="row"><button type="button" class="primary" data-key-create="{{.Data}}" data-key-fail="{{.T "The browser did not give an answer of the key. Try again."}}" data-key-none="{{.T "This browser cannot use security keys here. The console needs a name instead of an IP address and a certificate the browser trusts."}}">{{template "icon" "key"}}{{.T "Continue with the key"}}</button>
+    <div class="factor-buttons"><button type="button" class="primary" data-key-create="{{.Data}}" data-key-fail="{{.T "The browser got no answer from the key. Try again."}}" data-key-none="{{.T "This browser cannot use security keys here. The console needs a name instead of an IP address and a certificate the browser trusts."}}">{{template "icon" "key"}}{{.T "Continue with the key"}}</button>
     <a class="btn ghost" href="/account#two-factor">{{.T "Cancel"}}</a></div>
     <p class="err-note" role="alert" hidden></p>
     <noscript><p class="err-note">{{.T "Security keys need JavaScript."}}</p></noscript>

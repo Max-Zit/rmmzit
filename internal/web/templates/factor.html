@@ -11,7 +11,7 @@
     <input type="hidden" name="kind" value="{{$d.Kind}}">{{if $d.Remove}}<input type="hidden" name="id" value="{{$d.ID}}">{{end}}
     {{if or (eq .User.Source "local") (eq .User.Source "ldap")}}<label>{{.T "Your password"}}<input type="password" name="password" required autofocus autocomplete="current-password"></label>{{end}}
     <label>{{.T "Code"}}<input name="code" required inputmode="text" autocomplete="one-time-code" maxlength="12" spellcheck="false" class="code"></label>
-    <div class="row"><button class="{{if $d.Remove}}danger{{else}}primary{{end}}">{{if $d.Remove}}{{.T "Remove"}}{{else}}{{.T "Continue"}}{{end}}</button>
+    <div class="factor-buttons"><button class="{{if $d.Remove}}danger{{else}}primary{{end}}">{{if $d.Remove}}{{.T "Remove"}}{{else}}{{.T "Continue"}}{{end}}</button>
     {{if $d.Keys}}{{template "keybutton" (keyAsk . "/account/2fa/key/offer")}}{{end}}
     <a class="btn ghost" href="/account#two-factor">{{.T "Cancel"}}</a></div>
   </form>
