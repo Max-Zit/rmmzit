@@ -214,6 +214,9 @@ type accountData struct {
 	Tokens   []store.APIToken
 	NewToken string // shown once, right after it was made
 	TOTP     bool   // the account has a second factor: token creation asks for a code
+	Apps     []store.Authenticator
+	Keys     []store.SecurityKey
+	KeyHost  string // the name security keys are made for here ("": an IP address)
 }
 
 func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
@@ -229,8 +232,13 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, status int,
 	}
 	d.Sessions, d.Current = list, sessionFrom(r).Hash
 	if tf, err := s.store.GetTwoFactor(r.Context(), u.ID); err == nil {
-		d.TOTP = tf.Enabled
+		d.TOTP, d.Apps = tf.Enabled, tf.Apps
 	}
+	if d.Keys, err = s.store.SecurityKeys(r.Context(), u.ID); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d.KeyHost, _ = relyingParty(r)
 	if d.Tokens, err = s.store.APITokens(r.Context(), u.ID); err != nil {
 		s.serverError(w, r, err)
 		return

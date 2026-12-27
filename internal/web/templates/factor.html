@@ -1,0 +1,19 @@
+{{template "app" .}}
+{{define "content"}}
+{{$d := .Data}}
+<h1>{{.T .Title}}</h1>
+<section class="panel">
+  <p>{{if $d.Remove}}{{if eq $d.Kind "app"}}{{.T "%s will no longer give codes for your account." (or $d.Name (.T "Authenticator app"))}}{{else}}{{.T "%s will no longer open your account." (or $d.Name (.T "Security key"))}}{{end}}
+  {{else if eq $d.Kind "app"}}{{.T "The new app gives codes next to the ones you have; those keep working."}}
+  {{else}}{{.T "A security key (for example a YubiKey), Windows Hello or a passkey on your phone can answer instead of a code when you sign in."}}{{end}}</p>
+  <p class="muted">{{if or (eq .User.Source "local") (eq .User.Source "ldap")}}{{.T "To confirm that it is you, enter your password and a code from an app you have already, or one of your recovery codes."}}{{else}}{{.T "To confirm that it is you, enter a code from an app you have already, or one of your recovery codes."}} {{template "freshnote" .}}{{end}}</p>
+  <form method="post" action="{{$d.Action}}" class="stack">
+    <input type="hidden" name="kind" value="{{$d.Kind}}">{{if $d.Remove}}<input type="hidden" name="id" value="{{$d.ID}}">{{end}}
+    {{if or (eq .User.Source "local") (eq .User.Source "ldap")}}<label>{{.T "Your password"}}<input type="password" name="password" required autofocus autocomplete="current-password"></label>{{end}}
+    <label>{{.T "Code"}}<input name="code" required inputmode="text" autocomplete="one-time-code" maxlength="12" spellcheck="false" class="code"></label>
+    <div class="row"><button class="{{if $d.Remove}}danger{{else}}primary{{end}}">{{if $d.Remove}}{{.T "Remove"}}{{else}}{{.T "Continue"}}{{end}}</button>
+    {{if $d.Keys}}{{template "keybutton" (keyAsk . "/account/2fa/key/offer")}}{{end}}
+    <a class="btn ghost" href="/account#two-factor">{{.T "Cancel"}}</a></div>
+  </form>
+</section>
+{{end}}

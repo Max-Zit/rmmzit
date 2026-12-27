@@ -209,3 +209,42 @@ func (s *Server) SetLDAPDownForTest() {
 
 // SetLanRecheck shortens the check of open passages.
 func SetLanRecheck(d time.Duration) { lanRecheck = d }
+
+// ClearGuardForTest forgets all failures and blocks.
+func (s *Server) ClearGuardForTest() {
+	s.guard.mu.Lock()
+	clear(s.guard.ips)
+	clear(s.guard.users)
+	clear(s.guard.steps)
+	clear(s.guard.codes)
+	s.guard.mu.Unlock()
+	bs, _ := s.store.Blocks(context.Background())
+	for _, b := range bs {
+		_, _ = s.store.Unblock(context.Background(), b.IP)
+	}
+}
+
+// ClearUserThrottleForTest lets the 15 minutes of the username pass.
+func (s *Server) ClearUserThrottleForTest(username string) {
+	s.guard.mu.Lock()
+	defer s.guard.mu.Unlock()
+	delete(s.guard.users, username)
+}
+
+// WrongCodesForTest is how many wrong codes are counted for a user.
+func (s *Server) WrongCodesForTest(username string) int {
+	s.guard.mu.Lock()
+	defer s.guard.mu.Unlock()
+	return len(s.guard.codes[username])
+}
+
+// AutoUpdateForTest is the automatic update check of a device that connects.
+func (s *Server) AutoUpdateForTest(d *store.Device) {
+	was := settleAfter
+	settleAfter = 0
+	defer func() { settleAfter = was }()
+	s.autoUpdate(d, d.AgentVersion)
+}
+
+// NoteTryForTest handles what a hello says about the last update.
+func (s *Server) NoteTryForTest(id int64, h *proto.Hello) { s.noteTry(context.Background(), id, h) }

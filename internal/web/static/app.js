@@ -267,3 +267,88 @@ document.addEventListener("input", function (ev) {
   var value = el.value.replace(/['‘’‚‛]/g, function (q) { return q + q; }); // PowerShell takes the typographic quotes as quotes too
   target.textContent = target.getAttribute("data-template").split(el.getAttribute("data-token")).join(value);
 });
+
+// Security keys and passkeys (WebAuthn) as a second factor. The browser
+// talks to the key and the form carries its answer to the server:
+// data-key-ask (where the challenge comes from) signs in or confirms,
+// data-key-create (the options themselves) registers a new key.
+(function () {
+  "use strict";
+  var able = !!(window.PublicKeyCredential && window.isSecureContext && navigator.credentials);
+
+  function bytes(s) {
+    var b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
+  function text(buf) {
+    var s = "", b = new Uint8Array(buf);
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function refs(list) {
+    return (list || []).map(function (k) { return { type: k.type, id: bytes(k.id) }; });
+  }
+  function ask(o) {
+    return navigator.credentials.get({ publicKey: { challenge: bytes(o.challenge), rpId: o.rp_id, allowCredentials: refs(o.keys),
+      userVerification: "preferred", timeout: 120000 } }).then(function (c) {
+      return { id: text(c.rawId), client_data: text(c.response.clientDataJSON),
+        authenticator_data: text(c.response.authenticatorData), signature: text(c.response.signature) };
+    });
+  }
+  function create(o) {
+    return navigator.credentials.create({ publicKey: { challenge: bytes(o.challenge), rp: { id: o.rp_id, name: "RMMZit" },
+      user: { id: bytes(o.user_id), name: o.user_name, displayName: o.user_name },
+      pubKeyCredParams: o.algs.map(function (a) { return { type: "public-key", alg: a }; }),
+      excludeCredentials: refs(o.keys), attestation: "none", timeout: 120000,
+      authenticatorSelection: { userVerification: "preferred", residentKey: "discouraged" } } }).then(function (c) {
+      return { id: text(c.rawId), client_data: text(c.response.clientDataJSON), attestation: text(c.response.attestationObject) };
+    });
+  }
+
+  function run(b, form, answer) {
+    var note = form.querySelector(".err-note[role=alert]");
+    note.hidden = true;
+    b.disabled = true;
+    answer.then(function (a) {
+      form.elements.key.value = JSON.stringify(a);
+      HTMLFormElement.prototype.submit.call(form); // the code stays empty
+    }).catch(function () {
+      note.textContent = b.getAttribute("data-key-fail");
+      note.hidden = false;
+      b.disabled = false;
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-key-ask]"), function (b) {
+    if (!able) return;
+    b.hidden = false;
+    b.addEventListener("click", function () {
+      var pw = b.form.elements.password;
+      if (pw && !pw.reportValidity()) return;
+      run(b, b.form, fetch(b.getAttribute("data-key-ask"), { method: "POST", credentials: "same-origin" }).then(function (r) {
+        if (!r.ok) throw new Error("refused");
+        return r.json();
+      }).then(ask));
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-key-create]"), function (b) {
+    if (!able) {
+      var note = b.form.querySelector(".err-note[role=alert]");
+      note.textContent = b.getAttribute("data-key-none");
+      note.hidden = false;
+      b.disabled = true;
+      return;
+    }
+    b.addEventListener("click", function () { run(b, b.form, create(JSON.parse(b.getAttribute("data-key-create")))); });
+  });
+  // Enter in the name of a new key does what the button does.
+  Array.prototype.forEach.call(document.querySelectorAll("form[data-key-form]"), function (f) {
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var b = f.querySelector("[data-key-create]");
+      if (b && !b.disabled) b.click();
+    });
+  });
+})();

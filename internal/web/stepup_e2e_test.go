@@ -104,10 +104,7 @@ func TestStepUpDirectoryAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	ldapSec := auth.NewTOTPSecret()
-	if err := e.st.SetPendingTOTP(ctx, ldapU.ID, ldapSec); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.EnableTOTP(ctx, ldapU.ID, 1, []string{}); err != nil {
+	if err := e.enableTOTP(ldapU.ID, ldapSec); err != nil {
 		t.Fatal(err)
 	}
 	d := e.device(t, "bl-host", "Windows 11")

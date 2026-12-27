@@ -55,7 +55,11 @@
   <h2>{{template "icon" "network"}}{{.T "Network passages through this computer"}}</h2>
   {{template "passagetable" (passages . .Data.Passages (print "/devices/" $d.ID))}}
 </section>{{end}}
-{{if and .User.CanWrite (.Data.Package.Offers $d)}}
+{{if and .User.CanWrite .Data.Failed}}
+<div class="flash warn update-note" role="status">{{template "icon" "alert"}}<span><b>{{.T "The update of the agent to version %s failed." .Data.Failed.Version}}</b> {{template "tryreason" (tryRow . .Data.Failed)}} {{.T "It is not repeated by itself; the device keeps working with version %s." $d.AgentVersion}}</span>
+  {{if .Data.Online}}<form method="post" action="/devices/{{$d.ID}}/agent-update" data-confirm="{{.T "Try the update again? The device is offline for about a minute."}}"><button class="secondary sm">{{.T "Try again"}}</button></form>{{end}}
+</div>
+{{else if and .User.CanWrite (.Data.Package.Offers $d)}}
 <div class="flash info update-note" role="status">{{template "icon" "download"}}<span>{{.T "The agent runs version %s; version %s is available." $d.AgentVersion (.Data.Package.For $d).Version}}</span>
   {{if .Data.Online}}<form method="post" action="/devices/{{$d.ID}}/agent-update"><button class="secondary sm">{{.T "Update the agent now"}}</button></form>{{end}}
 </div>

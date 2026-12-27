@@ -32,7 +32,7 @@
   <h2>{{template "icon" "refresh"}}{{.T "Automatic updates"}}</h2>
   <form method="post" action="/settings/agents" class="stack">
     <label class="check"><input type="checkbox" name="auto" value="1" {{if .Data.Settings.Auto}}checked{{end}}>{{.T "Update outdated agents automatically when they connect"}}</label>
-    <small class="muted">{{.T "The update takes about a minute; the device is offline meanwhile. A device that fails is tried again after an hour."}}</small>
+    <small class="muted">{{.T "The update takes about a minute; the device is offline meanwhile. An update that failed is not repeated by itself; a newer version is tried again."}}</small>
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
@@ -44,6 +44,7 @@
     <span>{{.T "%d agents run an older version." .Data.Outdated}}</span>
     <button class="secondary sm">{{.T "Update all online agents now"}}</button>
   </form>
+  {{if .Data.Failed}}<p class="small muted">{{.T "Devices whose update failed are left out; try them again on the page of the device."}}</p>{{end}}
   {{else if .Data.Packages.List}}<p class="muted">{{.T "All agents run the current version."}}</p>{{end}}
   {{if .Data.Devices}}
   <div class="table-wrap mt"><table>
@@ -51,7 +52,7 @@
     <tbody>{{range .Data.Devices}}<tr>
       <td><a href="/devices/{{.ID}}">{{.Hostname}}</a></td>
       <td class="hide-sm">{{.Customer}}</td>
-      <td class="nowrap">{{.AgentVersion}} {{if $.Data.Packages.Offers .}}<span class="badge warn"><i></i>{{$.T "outdated"}}</span>{{end}}</td>
+      <td >{{.AgentVersion}} {{if $.Data.Packages.Offers .}}<span class="badge warn"><i></i>{{$.T "outdated"}}</span>{{end}}{{with index $.Data.Failed .ID}}<br><span class="badge bad"><i></i>{{$.T "update failed"}}</span><br><span class="small muted wrap">{{template "tryreason" (tryRow $ .)}}</span>{{end}}</td>
       <td>{{if index $.Data.Online .ID}}<span class="badge ok"><i></i>{{$.T "Online"}}</span>{{else}}<span class="badge"><i></i>{{$.T "Offline"}}</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>

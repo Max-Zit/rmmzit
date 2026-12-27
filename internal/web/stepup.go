@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/max-zit/rmmzit/internal/auth"
 	"github.com/max-zit/rmmzit/internal/store"
 )
 
@@ -39,6 +38,8 @@ const (
 	stepWrong       stepResult = iota // counted as a failure
 	stepRight                         // the action may go on
 	stepSignInAgain                   // nothing to check here: a fresh sign-in is needed (not counted)
+	stepUsed                          // a right code, but used before (not counted)
+	stepClosed                        // codes are closed for the account (not counted)
 )
 
 // stepUp runs check under the sign-in protection and reports whether the
@@ -49,6 +50,23 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	ctx := r.Context()
 	u, x := userFrom(r), sessionFrom(r)
 	ip := clientIP(r)
+	// Checks of one account wait for each other, so a wrong answer is counted
+	// before the next one is looked at.
+	release, ok := s.guard.hold(ctx, u.ID)
+	if !ok {
+		return false // the browser went away
+	}
+	defer release()
+	// The session may have ended while the request waited (too many wrong
+	// answers of others of its requests, a sign-out).
+	if _, err := s.store.SessionByHash(ctx, x.Hash); errors.Is(err, store.ErrNotFound) {
+		s.clearSessionCookie(w, r)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return false
+	} else if err != nil {
+		s.serverError(w, r, err)
+		return false
+	}
 	if !s.guard.blocked(ctx, ip).IsZero() || s.guard.userThrottled(ip, u.Username, s.knownBrowser(r, u.Username)) {
 		fail(errStepUpBlocked)
 		return false
@@ -70,9 +88,9 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	case stepRight:
 		s.guard.stepClear(x.Hash)
 		return true
-	case stepSignInAgain:
+	case stepSignInAgain, stepUsed, stepClosed:
 		s.guard.stepRelease(x.Hash)
-		fail(errSignInAgain)
+		fail(stepErr(res))
 		return false
 	}
 	s.guard.fail(ctx, ip, u.Username, reason)
@@ -122,23 +140,11 @@ func (s *Server) freshSignIn(r *http.Request) bool {
 	return x != nil && s.now().Sub(x.CreatedAt) < stepUpFresh
 }
 
-// checkCode verifies an authenticator code (once per 30 s step).
+// checkCode verifies a code of one of the authenticator apps (each code
+// once). The caller holds the account (stepUp).
 func (s *Server) checkCode(r *http.Request, u *store.User, code string) (stepResult, error) {
-	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
-	if err != nil {
-		return stepWrong, err
-	}
-	if !tf.Enabled {
-		return stepWrong, nil
-	}
-	step, ok := auth.TOTPVerify(tf.Secret, code, s.now(), tf.LastStep)
-	if ok {
-		ok, _ = s.store.UseTOTPStep(r.Context(), u.ID, step)
-	}
-	if !ok {
-		return stepWrong, nil
-	}
-	return stepRight, nil
+	res, _, err := s.appCode(r, u, code)
+	return res, err
 }
 
 // checkPassword verifies the password of a local account.

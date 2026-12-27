@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -150,6 +151,16 @@ func (e *env) useRealClock() {
 	e.setNow(time.Now())
 	e.srv.SetClock(time.Now)
 	e.st.SetClock(time.Now)
+}
+
+// enableTOTP gives an account an authenticator app.
+func (e *env) enableTOTP(userID int64, secret string) error {
+	ctx := context.Background()
+	_, x, err := e.st.CreateSession(ctx, userID, store.StageMFA, store.MFATimeout, "192.0.2.1", "test")
+	if err != nil {
+		return err
+	}
+	return errors.Join(e.st.EnableTOTP(ctx, userID, x.Hash, "", secret, 1, []string{}), e.st.DeleteSession(ctx, x.Hash))
 }
 
 // setupAdmin runs the first-run setup and the 2FA enrollment; it returns

@@ -250,12 +250,14 @@ func noise(c change) bool {
 		return true
 	case "api_tokens":
 		return c.Op == "UPDATE" && fmt.Sprint(c.Old["token_hash"], c.Old["role"]) == fmt.Sprint(c.New["token_hash"], c.New["role"])
+	case "authenticators":
+		return c.Op == "UPDATE" && fmt.Sprint(c.Old["user_id"], c.Old["secret"], c.Old["name"]) == fmt.Sprint(c.New["user_id"], c.New["secret"], c.New["name"])
 	case "users":
 		if c.Op != "UPDATE" {
 			return false
 		}
 		for k, v := range c.Old {
-			if k != "totp_last_step" && k != "last_login_at" && k != "lang" && fmt.Sprint(v) != fmt.Sprint(c.New[k]) {
+			if k != "last_login_at" && k != "lang" && fmt.Sprint(v) != fmt.Sprint(c.New[k]) {
 				return false
 			}
 		}
@@ -588,7 +590,7 @@ func (w *world) randomForm(rng *rand.Rand, r route, seeds []form) url.Values {
 
 // fresh makes one-time codes usable again and answers step-up questions.
 func (w *world) fresh(v url.Values, sec string) {
-	w.sql(`UPDATE users SET totp_last_step=0 WHERE totp_last_step<>0`)
+	w.sql(`UPDATE authenticators SET last_step=0 WHERE last_step<>0`)
 	for _, k := range []string{"code", "confirm", "totp"} {
 		if v.Has(k) {
 			v.Set(k, w.code(sec))

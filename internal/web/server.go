@@ -53,6 +53,7 @@ type Server struct {
 	tmpl         map[string]*template.Template
 	now          func() time.Time
 	guard        *loginGuard
+	factors      pendingFactors // of the sessions that add or use a second factor (factors.go)
 	knownMu      sync.Mutex
 	knownK       []byte // key of the known-browser cookies (loaded once)
 	patchAudits  struct {
@@ -394,6 +395,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login", s.handleLogin)
 	mux.HandleFunc("GET /login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("POST /login/2fa", s.handleLogin2FA)
+	mux.HandleFunc("POST /login/2fa/key", s.handleLogin2FAKey)
 	mux.HandleFunc("GET /login/enroll", s.handleEnroll)
 	mux.HandleFunc("POST /login/enroll", s.handleEnroll)
 	mux.HandleFunc("GET /login/sso", s.handleSSOStart)
@@ -542,6 +544,13 @@ func (s *Server) Handler() http.Handler {
 	app("POST /account/recovery", s.handleAccountRecovery)
 	app("POST /account/2fa/start", s.handleAccount2FAStart)
 	app("POST /account/2fa/confirm", s.handleAccount2FAConfirm)
+	app("GET /account/2fa/add", s.handleFactorAsk(false))
+	app("POST /account/2fa/add", s.handleFactorAdd)
+	app("GET /account/2fa/remove", s.handleFactorAsk(true))
+	app("POST /account/2fa/remove", s.handleFactorRemove)
+	app("POST /account/2fa/rename", s.handleFactorRename)
+	app("POST /account/2fa/key", s.handleKeyAdd)
+	app("POST /account/2fa/key/offer", s.handleAccountKeyOffer)
 	app("POST /account/sessions/signout", s.handleAccountSignout)
 	app("POST /account/tokens", s.handleAPITokenCreate)
 	app("POST /account/tokens/{tid}/delete", s.handleAPITokenDelete)

@@ -194,7 +194,7 @@ func TestConnectOwnSSOWithFactor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.st.EnableNewTOTP(ctx, u.ID, auth.NewTOTPSecret(), 1, []string{}); err != nil {
+	if err := e.enableTOTP(u.ID, auth.NewTOTPSecret()); err != nil {
 		t.Fatal(err)
 	}
 	b := e.directoryClient(t, u, "192.168.1.21").get(fzQuery("name", "Trusted Company")).body

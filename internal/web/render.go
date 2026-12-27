@@ -212,6 +212,11 @@ var funcs = template.FuncMap{
 	},
 	// controls shows hidden characters, isDC marks a domain controller
 	// (approvals).
+	"factorRow": func(p *Page, kind string, id int64, name string) map[string]any {
+		return map[string]any{"P": p, "Kind": kind, "ID": id, "Name": name}
+	},
+	"tryRow":   func(p *Page, t *store.UpdateTry) map[string]any { return map[string]any{"P": p, "Try": t} },
+	"keyAsk":   func(p *Page, offer string) map[string]any { return map[string]any{"P": p, "Offer": offer} },
 	"controls": showControls,
 	"isDC":     isDC,
 	"div":      func(a, b int) int { return a / b },

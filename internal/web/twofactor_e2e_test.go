@@ -294,8 +294,8 @@ func TestTwoFactorTrustedNoFactorOutside(t *testing.T) {
 	if !e.audited(t, "2fa.setup") {
 		t.Fatal("setup start not audited")
 	}
-	// A wrong code does not show the key again: the setup starts over.
-	if r := c.post("/account/2fa/confirm", "code", "000000"); r.code != http.StatusBadRequest || secretRE.MatchString(r.body) || !strings.Contains(r.body, "start the setup again") {
+	// A wrong code does not show the key again.
+	if r := c.post("/account/2fa/confirm", "code", "000000"); r.code != http.StatusBadRequest || secretRE.MatchString(r.body) || !strings.Contains(r.body, "The key is not shown again") {
 		t.Fatalf("wrong code: %d", r.code)
 	}
 	m = secretRE.FindStringSubmatch(c.post("/account/2fa/start", "password", "tech password 123").body)

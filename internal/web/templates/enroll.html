@@ -1,17 +1,20 @@
 {{template "guest" .}}
 {{define "content"}}
-<h1>{{.T "Set up two-factor sign-in"}}</h1>
-<p class="muted">{{.T "RMMZit has administrator access to every managed machine, so every account needs a second factor. Scan the code with an authenticator app (Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden …)."}}</p>
-<div class="enroll">
+<h1>{{if .Data.More}}{{.T "Add an authenticator app"}}{{else}}{{.T "Set up two-factor sign-in"}}{{end}}</h1>
+{{if not .Data.Secret}}<p class="muted">{{.T "The key is not shown again. Enter the current code from the app, or cancel and start again."}}</p>
+{{else}}{{if .Data.More}}<p class="muted">{{.T "Scan the code with the new app. It gets a key of its own, so you can remove it later without touching the others."}}</p>
+{{else}}<p class="muted">{{.T "RMMZit has administrator access to every managed machine, so every account needs a second factor. Scan the code with an authenticator app (Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden …)."}}</p>
+{{end}}<div class="enroll">
   {{with .Data.QR}}{{template "qr" .}}{{end}}
   <div>
     <p class="small muted">{{.T "Or enter this key by hand:"}}</p>
     <p><code class="secret" data-copy-text>{{.Data.Secret}}</code></p>
   </div>
 </div>
-<form method="post" action="{{.Data.Action}}" class="stack">
+{{end}}<form method="post" action="{{.Data.Action}}" class="stack">
   <input type="hidden" name="next" value="{{.Data.Next}}">
   <label>{{.T "Code from the app"}}<input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="code"></label>
+  <label>{{.T "Name of the app"}}<input name="name" value="{{.Data.Name}}" maxlength="60" autocomplete="off" placeholder="{{.T "for example: work phone"}}"><small>{{.T "Optional: tells your apps apart later."}}</small></label>
   <button class="primary">{{.T "Confirm"}}</button>
 </form>
 {{if .Data.Account}}<p class="mt"><a href="/account">{{.T "Cancel"}}</a></p>{{else}}<form method="post" action="/logout" class="mt"><button class="link">{{.T "Cancel"}}</button></form>{{end}}

@@ -1,4 +1,5 @@
 {{template "app" .}}
+{{define "renamefactor"}}{{$p := .P}}<details class="pop right"><summary class="btn ghost sm">{{$p.T "Rename"}}</summary><div class="pop-body"><form method="post" action="/account/2fa/rename" class="row"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="id" value="{{.ID}}"><input name="name" value="{{.Name}}" maxlength="60" aria-label="{{$p.T "Name"}}"><button class="secondary sm">{{$p.T "Save"}}</button></form></div></details>{{end}}
 {{define "content"}}
 <h1>{{.T "My account"}}</h1>
 {{if .User.MustChangePassword}}<div class="flash warn" role="alert">{{template "icon" "alert"}}<span>{{.T "Please choose your own password before you continue."}}</span></div>{{end}}
@@ -29,7 +30,30 @@
     <button class="secondary">{{.T "Set up two-factor sign-in"}}</button>
   </form>
 </section>{{end}}
-{{if .Data.TOTP}}<section class="panel">
+{{if .Data.TOTP}}<section class="panel" id="two-factor">
+  <h2>{{template "icon" "shield"}}{{.T "Two-factor sign-in"}}</h2>
+  <p class="muted">{{.T "Each of these can confirm your sign-in. Add a second one, so a lost phone does not lock you out, and remove what you no longer have."}}</p>
+  <div class="table-wrap"><table class="factors">
+    <thead><tr><th>{{.T "Name"}}</th><th class="hide-sm">{{.T "Added"}}</th><th class="hide-sm">{{.T "Last used"}}</th><th></th></tr></thead>
+    <tbody>{{range .Data.Apps}}<tr>
+      <td>{{template "icon" "phone"}}<b>{{or .Name ($.T "Authenticator app")}}</b>{{if .Name}}<br><span class="small muted">{{$.T "Authenticator app"}}</span>{{end}}</td>
+      <td class="hide-sm small">{{with .CreatedAt}}{{$.Time .}}{{else}}—{{end}}</td>
+      <td class="hide-sm small">{{$.Ago .LastUsedAt}}</td>
+      <td class="nowrap actions">{{template "renamefactor" (factorRow $ "app" .ID .Name)}}{{if gt (len $.Data.Apps) 1}}<a class="btn ghost sm" href="/account/2fa/remove?kind=app&amp;id={{.ID}}">{{$.T "Remove"}}</a>{{end}}</td>
+    </tr>{{end}}{{range .Data.Keys}}<tr>
+      <td>{{template "icon" "key"}}<b>{{or .Name ($.T "Security key")}}</b><br><span class="small muted">{{if .Name}}{{$.T "Security key"}} · {{end}}{{$.T "works at %s" .RPID}}</span></td>
+      <td class="hide-sm small">{{$.Time .CreatedAt}}</td>
+      <td class="hide-sm small">{{$.Ago .LastUsedAt}}</td>
+      <td class="nowrap actions">{{template "renamefactor" (factorRow $ "key" .ID .Name)}}<a class="btn ghost sm" href="/account/2fa/remove?kind=key&amp;id={{.ID}}">{{$.T "Remove"}}</a></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <div class="row mt">
+    {{if lt (len .Data.Apps) 5}}<a class="btn secondary" href="/account/2fa/add?kind=app">{{template "icon" "plus"}}{{.T "Add an authenticator app"}}</a>{{end}}
+    {{if and .Data.KeyHost (lt (len .Data.Keys) 10)}}<a class="btn secondary" href="/account/2fa/add?kind=key">{{template "icon" "key"}}{{.T "Add a security key or passkey"}}</a>{{end}}
+  </div>
+  {{if not .Data.KeyHost}}<p class="small muted mt">{{.T "Security keys and passkeys need the console opened under a name, not an IP address, and with a certificate the browser trusts."}}</p>{{end}}
+</section>
+<section class="panel">
   <h2>{{.T "Recovery codes"}}</h2>
   <p class="muted">{{.T "Make new recovery codes if you used most of them or think someone saw them. Enter a code from your authenticator app to confirm."}}</p>
   <form method="post" action="/account/recovery" class="row">
