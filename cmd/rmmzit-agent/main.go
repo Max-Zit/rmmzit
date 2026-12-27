@@ -160,6 +160,7 @@ func run(args []string) error {
 		}
 		return nil
 	case "forget":
+		rd.SweepStage(0)
 		if err := agent.Forget(*dir); err != nil {
 			// The uninstaller goes on (it ignores this step's result); the
 			// agent's log keeps what was left behind.
@@ -260,9 +261,9 @@ func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 			break
 		}
 		if !errors.Is(err, agent.ErrNotEnrolled) {
-			return err
-		}
-		if d, ok := agent.LoadPending(dir); ok {
+			// Perhaps only for now (a security program holds the file open).
+			log.Error("cannot read the configuration; trying again", "err", err)
+		} else if d, ok := agent.LoadPending(dir); ok {
 			c, err := agent.EnrollWith(ctx, dir, d)
 			if err == nil {
 				log.Info("pending enrollment finished", "customer", c.Customer, "site", c.Site)
@@ -289,6 +290,7 @@ func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 		wait = min(2*wait, 15*time.Minute)
 	}
 	log.Info("RMMZit agent starting", "version", version, "server", cfg.ServerURL, "customer", cfg.Customer, "site", cfg.Site)
+	rd.SweepStage(24 * time.Hour)
 	a := &agent.Agent{Dir: dir, Cfg: cfg, Log: log}
 	return a.Run(ctx)
 }

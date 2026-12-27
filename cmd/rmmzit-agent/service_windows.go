@@ -29,6 +29,7 @@ type handler struct{ dir string }
 
 func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.StartPending}
+	restartOnError()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -71,6 +72,22 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc
 			return false, 0
 		}
 	}
+}
+
+// restartOnError makes Windows restart the service also when it ends with an
+// error by itself, not only after a crash (the installer cannot set this).
+func restartOnError() {
+	m, err := mgr.Connect()
+	if err != nil {
+		return
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return
+	}
+	defer s.Close()
+	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
 }
 
 // waitForDir tries until the data folder can be used: what is in the way (a

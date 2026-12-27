@@ -416,15 +416,27 @@ func removeIsolation() error {
 	})
 }
 
-// isolationActive: the agent's sublayer exists (it only exists together
-// with the filters: both are added and deleted in one transaction).
+// isolationActive: the agent's sublayer and its blocking filters exist. They
+// are added and deleted in one transaction, but a tool or an administrator
+// may delete single filters later; then the isolation is set up again.
 func isolationActive() (bool, error) {
 	e, err := wfpOpen()
 	if err != nil {
 		return false, err
 	}
 	defer e.close()
-	return e.exists("reading the sublayer", procFwpmSubLayerGetByKey0, &wfpSublayerKey, fwpESublayerNotFound)
+	ok, err := e.exists("reading the sublayer", procFwpmSubLayerGetByKey0, &wfpSublayerKey, fwpESublayerNotFound)
+	if err != nil || !ok {
+		return false, err
+	}
+	// The blocking filters come first (wfpRules).
+	for i := range wfpBlocks {
+		k := wfpFilterKey(i)
+		if ok, err := e.exists("reading a filter", procFwpmFilterGetByKey0, &k, fwpEFilterNotFound); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // forAdapters calls fn for every network adapter (GetAdaptersAddresses

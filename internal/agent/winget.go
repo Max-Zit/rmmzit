@@ -6,6 +6,18 @@ import (
 	"github.com/max-zit/rmmzit/internal/proto"
 )
 
+// isRule: the line of dashes under the headers.
+func isRule(l string) bool {
+	l = strings.TrimSpace(l)
+	return len(l) >= 10 && strings.Trim(l, "-") == ""
+}
+
+// looksLikeVersion tells the version in a column from the words that a
+// search ("Tag: editor", "Moniker: vlc") or a source ("winget") has there.
+func looksLikeVersion(v string) bool {
+	return strings.ContainsAny(v, "0123456789") && !strings.Contains(v, ":")
+}
+
 // parseWingetTable reads the first table of winget output. Columns start
 // where the header names them; a name longer than its column pushes the
 // rest of that row to the right, so the row's columns are shifted by as
@@ -19,7 +31,7 @@ func parseWingetTable(out string) []proto.WingetPackage {
 	}
 	head := -1
 	for i := 0; i+1 < len(lines); i++ {
-		if strings.HasPrefix(strings.TrimSpace(lines[i]), "Name") && strings.HasPrefix(strings.TrimSpace(lines[i+1]), "---") {
+		if len(strings.Fields(lines[i])) >= 2 && isRule(lines[i+1]) {
 			head = i
 			break
 		}
@@ -42,7 +54,10 @@ func parseWingetTable(out string) []proto.WingetPackage {
 			cols = append(cols, col{string(hdr[i:j]), i})
 		}
 	}
-	if len(cols) < 2 || cols[0].name != "Name" || cols[1].name != "Id" {
+	// The headers are in the language of Windows, the order is always the
+	// same: name, ID, version, then what is available (in a search the match
+	// instead) and the source.
+	if len(cols) < 2 {
 		return nil
 	}
 	var pkgs []proto.WingetPackage
@@ -75,13 +90,15 @@ func parseWingetTable(out string) []proto.WingetPackage {
 		}
 		p := proto.WingetPackage{Name: strings.TrimSpace(string(row[:idAt]))}
 		for k := 1; k < len(cols); k++ {
-			switch cols[k].name {
-			case "Id":
+			switch k {
+			case 1:
 				p.ID = field(k)
-			case "Version":
+			case 2:
 				p.Version = field(k)
-			case "Available":
-				p.Available = field(k)
+			case 3:
+				if v := field(k); looksLikeVersion(v) {
+					p.Available = v
+				}
 			}
 		}
 		if !proto.ValidWingetID(p.ID) {

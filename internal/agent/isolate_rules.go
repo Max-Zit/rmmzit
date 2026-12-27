@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -271,8 +272,22 @@ func wfpRules(p NetPolicy, appID bool) []wfpRule {
 		add("block all out", connect, false)
 		add("block all in", accept, false)
 	}
+	// The blocks first, at fixed places (isolationActive looks for them);
+	// what wins is decided by the weight, not by the order.
+	slices.SortStableFunc(rules, func(a, b wfpRule) int {
+		switch {
+		case a.Permit == b.Permit:
+			return 0
+		case b.Permit:
+			return -1
+		}
+		return 1
+	})
 	return rules
 }
+
+// wfpBlocks is the number of blocking rules: out and in, IPv4 and IPv6.
+const wfpBlocks = 4
 
 // ---- Reading the computer's configuration (plain text, tested everywhere)
 

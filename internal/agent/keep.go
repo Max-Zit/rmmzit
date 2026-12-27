@@ -67,6 +67,13 @@ func (k *keeper) begin(id string, until time.Time) {
 	k.running[id] = until
 }
 
+// drop forgets a command that was not run after all.
+func (k *keeper) drop(id string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.running, id)
+}
+
 // finish keeps the result of a command until it expires (the oldest goes
 // when more than maxKept are kept).
 func (k *keeper) finish(res proto.Result, until time.Time) {

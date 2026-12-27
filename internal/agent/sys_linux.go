@@ -289,7 +289,10 @@ func have(name string) bool {
 }
 
 func rebootRequired() bool {
-	_, err := os.Stat("/var/run/reboot-required")
+	if dnfReboot.Load() {
+		return true
+	}
+	_, err := os.Stat("/var/run/reboot-required") // Debian and Ubuntu
 	return err == nil
 }
 

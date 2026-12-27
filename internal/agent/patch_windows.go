@@ -36,14 +36,28 @@ $session.ClientApplicationID = 'RMMZit'
 $searcher = $session.CreateUpdateSearcher()
 `
 
-const patchScanScript = patchCommon + `$found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+// The names of the update classes are in the language of Windows, their IDs
+// are not: the console (and older ones) decides by the English names.
+const patchScanScript = patchCommon + `$classes = @{
+  'e6cf1350-c01b-414d-a61f-263d14d133b4' = 'Critical Updates'
+  'e0789628-ce08-4437-be74-2495b842f43b' = 'Definition Updates'
+  'ebfc1fc5-71a4-4f7b-9aca-3b9a503104a0' = 'Drivers'
+  'b54e7d24-7add-428f-8b75-90a396fa584f' = 'Feature Packs'
+  '0fa1201d-4330-4fa8-8ae9-b877473b6441' = 'Security Updates'
+  '68c5b0a3-d1a6-4553-ae49-01d3a7827828' = 'Service Packs'
+  'b4832bd8-e735-4761-8daf-37f882276dab' = 'Tools'
+  '28bc880e-0592-4cbf-8f95-c79b17911d5f' = 'Update Rollups'
+  'cd5ffd1e-e932-4e3a-bf74-18bf0b1dbd83' = 'Updates'
+  '3689bdc8-b205-4af4-8d4d-a63924c5e9d5' = 'Upgrades'
+}
+$found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
 $updates = @(foreach ($u in $found.Updates) {
   $pub = $null; try { $pub = $u.LastDeploymentChangeTime.ToUniversalTime().ToString('o') } catch {}
   [pscustomobject]@{
     id = [string]$u.Identity.UpdateID; title = [string]$u.Title
     kb = (@($u.KBArticleIDs) | ForEach-Object { 'KB' + $_ }) -join ', '
     severity = [string]$u.MsrcSeverity
-    categories = @($u.Categories | ForEach-Object { [string]$_.Name })
+    categories = @($u.Categories | ForEach-Object { $c = $classes[([string]$_.CategoryID).ToLowerInvariant()]; if ($c) { $c } else { [string]$_.Name } })
     size = [int64]$u.MaxDownloadSize
     reboot = ($u.InstallationBehavior.RebootBehavior -ne 0)
     published = $pub; downloaded = [bool]$u.IsDownloaded

@@ -221,6 +221,8 @@ func (a *Agent) installJob(ctx context.Context, in proto.PatchInstall) {
 	}
 	if run.RebootRequired && in.Reboot && !restartAfterInstall(ended, err, res) {
 		a.Log.Warn("the installation did not finish cleanly, so the computer is not restarted automatically")
+	} else if run.RebootRequired && in.Reboot && in.RebootBefore != nil && time.Now().After(*in.RebootBefore) {
+		a.Log.Warn("the maintenance window is over, so the computer is not restarted automatically; it still needs a restart", "until", *in.RebootBefore)
 	} else if run.RebootRequired && in.Reboot {
 		if err := restartAfterUpdates(5*time.Minute, "Windows updates were installed. The computer restarts in 5 minutes; save your work."); err != nil {
 			a.Log.Warn("cannot schedule the restart after updates", "err", err)

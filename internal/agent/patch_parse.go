@@ -49,6 +49,31 @@ func parseDnfCheckUpdate(out string) []dnfUpdate {
 	return list
 }
 
+// parseHeld reads "apt-mark showhold": one package a line, some with their
+// architecture (name:arch).
+func parseHeld(out string) map[string]bool {
+	held := map[string]bool{}
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if name, _, _ := strings.Cut(l, ":"); name != "" && !strings.Contains(l, " ") { // (not a message)
+			held[name] = true
+		}
+	}
+	return held
+}
+
+// withoutHeld splits packages into those to update and those on hold.
+func withoutHeld(ids []string, held map[string]bool) (todo, kept []string) {
+	for _, id := range ids {
+		if held[id] {
+			kept = append(kept, id)
+		} else {
+			todo = append(todo, id)
+		}
+	}
+	return todo, kept
+}
+
 // needsRestartingVerdict reads the result of `needs-restarting -r`: exit
 // code 0 means no restart is needed. Exit code 1 means a restart is needed
 // only when the tool says so ("Reboot is required", LANG=C is forced): dnf

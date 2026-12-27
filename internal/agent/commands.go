@@ -122,6 +122,15 @@ func (a *Agent) runCommand(ctx context.Context, ws *websocket.Conn, sc proto.Sig
 	if keep {
 		base = a.runCtx
 		a.kept.begin(cmd.ID, until)
+		// The installer of a new agent ends this one, and with it whatever
+		// it runs. (selfUpdate looks for running commands after it set the
+		// flag, so one of the two always sees the other.)
+		if replacing.Load() {
+			a.kept.drop(cmd.ID)
+			res.Error = "the agent is being updated; try again in a few minutes"
+			_ = sendMsg(ctx, ws, proto.TypeResult, res)
+			return
+		}
 	}
 	cctx, cancel := context.WithDeadline(base, until)
 	defer cancel()

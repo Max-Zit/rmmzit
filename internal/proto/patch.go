@@ -2,6 +2,7 @@ package proto
 
 import (
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -72,6 +73,14 @@ func (u *PatchUpdate) Upgrade() bool {
 	return false
 }
 
+// CategoryHeld marks a Linux package an administrator of the computer keeps
+// at its version (apt-mark hold).
+const CategoryHeld = "On hold"
+
+// Held reports whether the package is on hold (never installed
+// automatically).
+func (u *PatchUpdate) Held() bool { return slices.Contains(u.Categories, CategoryHeld) }
+
 // PatchHistoryItem is an entry of the Windows Update history.
 type PatchHistoryItem struct {
 	Title  string    `json:"title"`
@@ -130,9 +139,12 @@ type PatchInstall struct {
 	IDs []string `json:"ids"`
 	// Reboot restarts the computer (in five minutes, with a notice) when the
 	// installation needs it.
-	Reboot bool   `json:"reboot,omitempty"`
-	By     string `json:"by"`
-	Tag    string `json:"tag,omitempty"`
+	Reboot bool `json:"reboot,omitempty"`
+	// RebootBefore: no automatic restart after this time (the end of the
+	// maintenance window; agents 0.31+).
+	RebootBefore *time.Time `json:"reboot_before,omitempty"`
+	By           string     `json:"by"`
+	Tag          string     `json:"tag,omitempty"`
 }
 
 var (

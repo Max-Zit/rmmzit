@@ -394,6 +394,15 @@ func decodeOutput(b []byte) string {
 	if utf8.Valid(b) || len(b) == 0 {
 		return string(b)
 	}
+	// Output that was cut at its limit may end within a character.
+	for i := 1; i < utf8.UTFMax && i <= len(b); i++ {
+		if utf8.RuneStart(b[len(b)-i]) {
+			if c := b[:len(b)-i]; !utf8.FullRune(b[len(b)-i:]) && utf8.Valid(c) {
+				return string(c)
+			}
+			break
+		}
+	}
 	const cpOEM = 1
 	n, _, _ := procMultiByteToWideChar.Call(cpOEM, 0, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0, 0) // #nosec G103 -- Win32 buffer
 	if n == 0 {

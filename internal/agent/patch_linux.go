@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -177,6 +178,7 @@ func aptScan(ctx context.Context) (*PatchScanResult, error) {
 		return nil, err
 	}
 	r := &PatchScanResult{RebootRequired: rebootRequired(), History: aptHistory(), Problem: problem}
+	held := aptHeld(ctx)
 	for _, l := range strings.Split(out, "\n") {
 		// name/suite1,suite2 newversion arch [upgradable from: oldversion]
 		f := strings.Fields(l)
@@ -189,6 +191,9 @@ func aptScan(ctx context.Context) (*PatchScanResult, error) {
 		if strings.Contains(suites, "-security") {
 			u.Categories = []string{"Security Updates"}
 		}
+		if held[name] {
+			u.Categories = append(u.Categories, proto.CategoryHeld)
+		}
 		if strings.HasPrefix(name, "linux-image") || strings.HasPrefix(name, "linux-firmware") || name == "systemd" || strings.HasPrefix(name, "libc6") {
 			u.Reboot = true
 		}
@@ -197,6 +202,16 @@ func aptScan(ctx context.Context) (*PatchScanResult, error) {
 		}
 	}
 	return r, nil
+}
+
+// aptHeld are the packages an administrator keeps at their version
+// (apt-mark hold). apt refuses a whole command that names one of them.
+func aptHeld(ctx context.Context) map[string]bool {
+	out, code, err := runOut(ctx, "apt-mark", "showhold")
+	if err != nil || code != 0 {
+		return nil
+	}
+	return parseHeld(out)
 }
 
 // aptHistory reads the last upgrades from /var/log/apt/history.log.
@@ -283,6 +298,11 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 // hold up the scan or the restart after an installation.
 const needsRestartingMax = 2 * time.Minute
 
+// dnfReboot is the last answer of needs-restarting (asked with every search
+// for updates and after every installation): the check takes seconds, too
+// long for every report. A restart begins again with "no".
+var dnfReboot atomic.Bool
+
 // dnfNeedsReboot asks needs-restarting (dnf-utils) whether a restart is
 // needed. known is false when the tool is missing or gave no clear answer;
 // then no automatic restart happens.
@@ -293,7 +313,11 @@ func dnfNeedsReboot(ctx context.Context) (reboot, known bool) {
 	nctx, cancel := context.WithTimeout(ctx, needsRestartingMax)
 	defer cancel()
 	out, code, err := runOut(nctx, "needs-restarting", "-r")
-	return needsRestartingVerdict(code, out, err)
+	reboot, known = needsRestartingVerdict(code, out, err)
+	if known {
+		dnfReboot.Store(reboot)
+	}
+	return reboot, known
 }
 
 func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error) {
@@ -308,6 +332,10 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	dnf := false
 	switch {
 	case have("apt-get"):
+		var kept []string
+		if ids, kept = withoutHeld(ids, aptHeld(ctx)); len(ids) == 0 {
+			return nil, errors.New("on hold on this computer (apt-mark hold), not updated: " + strings.Join(kept, ", "))
+		}
 		args := append([]string{"install", "--only-upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "--"}, ids...)
 		if dpkgUnfinished(ctx) {
 			fctx, cancel := context.WithTimeout(ctx, 10*time.Minute)

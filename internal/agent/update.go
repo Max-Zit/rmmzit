@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -24,6 +25,10 @@ import (
 var self *Agent
 
 var updating atomic.Bool
+
+// replacing: the installer is about to replace this agent (after the
+// download); no installation or script starts any more.
+var replacing atomic.Bool
 
 // errUpdateWaits: an install or script that outlives a connection runs.
 var errUpdateWaits = errors.New("a command is still running; the update waits")
@@ -72,7 +77,9 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 		updating.Store(false)
 		return nil, err
 	}
+	replacing.Store(true)
 	if self.kept.busy() || (self.patch != nil && !self.patch.beginUpdate()) { // one started during the download
+		replacing.Store(false)
 		updating.Store(false)
 		return nil, errUpdateWaits
 	}
@@ -80,11 +87,13 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 		if self.patch != nil {
 			self.patch.endUpdate()
 		}
+		replacing.Store(false)
 		updating.Store(false)
 	}
 	self.Log.Info("installing agent update", "version", a.Version, "file", path)
+	self.updateFailed.Store(nil) // what follows is about this try
 	logFile := filepath.Join(filepath.Dir(path), "update-"+a.Version+".log")
-	if err := self.writePending(pendingUpdate{Version: a.Version, Log: filepath.Base(logFile), At: time.Now()}); err != nil {
+	if err := self.writePending(pendingUpdate{Version: a.Version, SHA256: strings.ToLower(a.SHA256), Log: filepath.Base(logFile), At: time.Now()}); err != nil {
 		self.Log.Warn("cannot note the update", "err", err)
 	}
 	if err := RunInstaller(path, logFile); err != nil {

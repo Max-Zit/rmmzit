@@ -102,16 +102,16 @@ func TestWFPRules(t *testing.T) {
 		byName[key] = row{r.Layer, r.Permit, len(r.Conds)}
 		order[r.Layer] = append(order[r.Layer], r.Permit)
 	}
-	// Each of the four layers ends with one block-all filter without
-	// conditions; everything before it permits.
+	// Each of the four layers begins with one block-all filter without
+	// conditions; everything after it permits (and outranks it).
 	for _, l := range []wfpGUID{wfpLayerConnectV4, wfpLayerConnectV6, wfpLayerAcceptV4, wfpLayerAcceptV6} {
 		p := order[l]
-		if len(p) < 2 || p[len(p)-1] {
+		if len(p) < 2 || p[0] {
 			t.Fatalf("layer %+v: %v", l, p)
 		}
-		for _, x := range p[:len(p)-1] {
+		for _, x := range p[1:] {
 			if !x {
-				t.Errorf("layer %+v: a block before the end", l)
+				t.Errorf("layer %+v: a second block", l)
 			}
 		}
 	}

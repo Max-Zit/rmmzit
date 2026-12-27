@@ -119,11 +119,30 @@ func (c *Config) Save(dir string) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, configFile+".tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	return writeSynced(dir, configFile, b)
+}
+
+// writeSynced replaces a file in the data directory. It is on the disk
+// before the rename: a power cut leaves the old file or the new one, never
+// an empty one.
+func writeSynced(dir, name string, b []byte) error {
+	tmp := filepath.Join(dir, name+".tmp")
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- fixed names in the data directory
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, configFile))
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, name))
 }
 
 // serverHostRE is a DNS name or a bracketed IPv6 address, with an optional port.
@@ -181,7 +200,7 @@ func LoadOrCreateKey(dir string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+	if err := writeSynced(dir, keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})); err != nil {
 		return nil, err
 	}
 	return priv, nil
