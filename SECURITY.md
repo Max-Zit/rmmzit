@@ -17,7 +17,7 @@ We confirm reports within a few working days, fix confirmed problems in a new re
 
 - The console and the agent endpoint listen on separate ports; the console accepts connections only from allowed networks, checked before TLS.
 - Agents connect outbound only and pin the server certificate. Every command to an agent is signed by the server and checked by the agent.
-- Two-factor sign-in (TOTP) for local and LDAP accounts, argon2id passwords, short sessions, progressive blocking of failed sign-ins, CSRF protection and a strict Content Security Policy.
+- Two-factor sign-in (TOTP apps, WebAuthn security keys and passkeys) for local and LDAP accounts, argon2id passwords, short sessions, progressive blocking of failed sign-ins, CSRF protection and a strict Content Security Policy.
 - Roles (administrator, technician, read-only) and per-customer access; a hash-chained audit log.
 - Root actions of the console (updates, network, time zone) go through a separate root helper with a fixed set of validated requests.
 - Diagnostics remove passwords, tokens, enrollment codes and keys from everything they show or export.

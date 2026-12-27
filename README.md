@@ -80,7 +80,7 @@ Then open `https://<address>:8443`, enter the setup token, create the first admi
 | **Isolation** | isolate a computer from the network (for example on signs of ransomware) while the RMMZit channel, remote desktop and terminal keep working; stays after a restart until it is released (Windows and Linux) |
 | **Active Directory** | on a domain controller: find, create, disable, enable and unlock accounts, new password, remove from groups, move; never on administrative or service accounts, switched on per domain controller |
 | **API** | REST API with personal tokens (role no higher than the user's), vulnerabilities with CVSS vectors and KEV, Windows Update reports, service control with protected services, script output, idempotent requests and feature flags for central consoles; one-click connection to FullZit; risky requests on domain controllers wait for an administrator, tokens tied to IP addresses, time-limited network passages to one device (off by default, approved), trusted API clients whose wrong tokens never block their address, documented in the console |
-| **Users** | roles (administrator, technician, read-only) and per-customer access; two-factor sign-in with single-use recovery codes; two-factor sign-in required for everyone, only outside trusted networks (for example a VPN) or off; Active Directory / LDAP and single sign-on (OpenID Connect, SAML) |
+| **Users** | roles (administrator, technician, read-only) and per-customer access; two-factor sign-in with up to five authenticator apps, security keys and passkeys, and single-use recovery codes; two-factor sign-in required for everyone, only outside trusted networks (for example a VPN) or off; Active Directory / LDAP and single sign-on (OpenID Connect, SAML) |
 | **Server** | Let's Encrypt or your own certificate, trusted reverse proxies (PROXY protocol, X-Forwarded-For, X-Real-IP) for the real client address, signed self-update (official or testing channel) with a notice for administrators when a new version is out, daily console backup (optionally encrypted, copied over SFTP) with restore, network and time zone from the console, diagnostics without secrets, tamper-evident audit log |
 | **Deployment** | MSI with an enrollment code; a ready Group Policy startup script and Microsoft Intune Win32 app settings on every site page; deleting a device in the console uninstalls its agent |
 
@@ -205,7 +205,7 @@ The site page offers the downloads and the exact commands. Agents update themsel
 
 - The console and the agent endpoint are separate ports; the console accepts only allowed networks, checked before TLS.
 - Agents connect outbound, pin the server certificate and run only commands signed by the server.
-- Two-factor sign-in, required for every account by default, argon2id passwords, CSRF protection, a strict Content Security Policy, a hash-chained audit log.
+- Two-factor sign-in (authenticator apps, security keys, passkeys), required for every account by default, argon2id passwords, CSRF protection, a strict Content Security Policy, a hash-chained audit log.
 - Root actions of the console go through a separate helper with a fixed set of validated requests.
 
 Report vulnerabilities privately — see [SECURITY.md](SECURITY.md).
