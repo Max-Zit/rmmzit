@@ -580,3 +580,10 @@ table.factors details.pop[open] { display: block; margin: 0 0 8px; }
 .factor-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .factor-buttons .err-note { flex-basis: 100%; margin: 0; }
 table.factors details.pop[open] > .pop-body { position: static; box-shadow: none; min-width: 0; margin-top: 8px; }
+.factor-buttons .btn, .factor-buttons button { white-space: normal; text-align: left; max-width: 100%; }
+@media (max-width: 640px) {
+  table.factors td.actions { white-space: normal; }
+  table.factors td.actions > * { display: block; margin: 0 0 6px; width: max-content; max-width: 100%; margin-left: auto; }
+  table.factors details.pop[open] { width: auto; }
+  table.factors .pop-body form.row > input { flex-basis: 100%; min-width: 0; }
+}

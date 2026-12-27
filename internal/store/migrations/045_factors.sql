@@ -49,5 +49,6 @@ CREATE TABLE agent_update_tries (
     tried_at   timestamptz NOT NULL,
     tries      int NOT NULL DEFAULT 1,         -- installations that began
     reason     text NOT NULL DEFAULT '',       -- what the agent found out: a code
-    detail     text NOT NULL DEFAULT ''        -- and the text of the installer
+    detail     text NOT NULL DEFAULT '',       -- and the text of the installer
+    try        text NOT NULL DEFAULT ''        -- the agent's name for the try it reported
 );

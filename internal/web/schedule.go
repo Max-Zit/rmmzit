@@ -488,6 +488,10 @@ func (s *Server) RunRestarts(ctx context.Context) {
 	for _, dp := range list {
 		u, l := pr.updates(dp.ID, defaultPatchPolicy())
 		req, has := reqs[dp.ID]
+		if u.InWindow && u.restartMode() == RestartAuto {
+			mw, _ := pr.maintenance(dp.ID)
+			s.lateRestart(ctx, &dp, l, mw, now)
+		}
 		if dp.Report == nil || !dp.Report.RebootRequired || u.restartMode() != RestartDeadline {
 			if has {
 				_ = s.store.DeleteRestartRequest(ctx, dp.ID)
@@ -542,6 +546,34 @@ func (s *Server) RunRestarts(ctx context.Context) {
 		s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
 	}
 }
+
+// lateRestart makes up, in a later maintenance window, the automatic restart
+// of an installation that ended after its own window: once per
+// installation.
+func (s *Server) lateRestart(ctx context.Context, dp *store.DevicePatches, l *policyLevel, mw *MaintenancePolicy, now time.Time) {
+	r := dp.Report
+	if l == nil || r == nil || !r.RebootRequired || r.State != proto.PatchIdle || r.Install == nil || !s.Connected(dp.ID) {
+		return
+	}
+	in := r.Install
+	if in.By != "automatic" || !in.RebootRequired || in.Rebooting || in.Error != "" || in.Finished.IsZero() || dp.BootTime != nil && dp.BootTime.After(in.Finished) {
+		return
+	}
+	start, until, ok := mw.windowSpan(now.Local())
+	if until = until.Add(-restartNotice); !ok || !start.After(in.Finished) || !now.Before(until) || s.policyRestartWaits(ctx, dp.ID) {
+		return
+	}
+	if ok, err := s.store.MarkOnce(ctx, "restartlate:"+strconv.FormatInt(dp.ID, 10), in.Finished); err != nil || !ok {
+		return
+	}
+	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: restartMessage}
+	d := &store.Device{ID: dp.ID, Hostname: dp.Hostname}
+	if _, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "power", "Restart in %s seconds", []string{"600"}, p, until); err != nil {
+		s.log.Warn("restart after updates", "device", dp.ID, "err", err)
+	}
+}
+
+const restartMessage = "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."
 
 // restartNotice is how long before a forced restart the user is told.
 const restartNotice = 10 * time.Minute
@@ -612,7 +644,7 @@ func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy strin
 	if _, err := s.store.MarkOnce(ctx, "restart"+strconv.Itoa(n+1)+":"+id, req.RequestedAt); err != nil {
 		return
 	}
-	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: "Your administrator restarts this computer in 10 minutes to finish installing updates. Save your work."}
+	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: restartMessage}
 	if _, err := s.queueTaskUntil(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p, until); err != nil {
 		s.log.Warn("restart deadline", "device", d.ID, "err", err)
 	}

@@ -28,7 +28,10 @@ const (
 	updateUndone = "undone"
 )
 
-var sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	tryRE    = regexp.MustCompile(`^[0-9a-z-]{1,20}$`)
+)
 
 // noteTry follows up on the last update when an agent says hello.
 func (s *Server) noteTry(ctx context.Context, id int64, h *proto.Hello) {
@@ -37,19 +40,21 @@ func (s *Server) noteTry(ctx context.Context, id int64, h *proto.Hello) {
 		err, t = s.store.ClearUpdateTry(ctx, id), nil
 	}
 	f := h.UpdateFailed
-	if err == nil && f != nil && proto.ValidVersion(f.Version) && proto.CompareVersions(h.AgentVersion, f.Version) < 0 && sha256RE.MatchString(f.SHA256) {
-		if t == nil { // its answer was lost
+	if err == nil && f != nil && proto.ValidVersion(f.Version) && proto.CompareVersions(h.AgentVersion, f.Version) < 0 && sha256RE.MatchString(f.SHA256) && tryRE.MatchString(f.Try) {
+		// The agent reports its last try only. One the server knows nothing
+		// of (another package, or the same one again) lost its answer.
+		if t == nil || t.SHA256 != f.SHA256 || t.Try != "" && t.Try != f.Try {
 			if err = s.store.SaveUpdateTry(ctx, id, f.Version, f.SHA256); err == nil {
 				t, err = s.store.UpdateTry(ctx, id)
 			}
 		}
-		if err == nil && t != nil && t.SHA256 == f.SHA256 && (t.Reason == "" || t.Reason == updateUndone) {
+		if err == nil && t != nil && (t.Reason == "" || t.Reason == updateUndone) {
 			reason := f.Reason
 			if reason != proto.UpdateBlocked && reason != proto.UpdateInstaller {
 				reason = updateUndone
 			}
-			if reason != t.Reason {
-				err = s.store.UpdateTryFailed(ctx, id, f.SHA256, reason, showControls(f.Detail))
+			if reason != t.Reason || t.Try == "" {
+				err = s.store.UpdateTryFailed(ctx, id, f.SHA256, f.Try, reason, showControls(f.Detail))
 			}
 		}
 	}

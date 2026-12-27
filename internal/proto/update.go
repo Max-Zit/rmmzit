@@ -30,6 +30,7 @@ type AgentUpdate struct {
 type UpdateFailed struct {
 	Version string `json:"version"`          // that was to be installed
 	SHA256  string `json:"sha256"`           // of its package
+	Try     string `json:"try"`              // tells this try from another one of the same package
 	Reason  string `json:"reason,omitempty"` // UpdateBlocked, UpdateInstaller or "" (not known)
 	Detail  string `json:"detail,omitempty"` // the message of the installer
 }

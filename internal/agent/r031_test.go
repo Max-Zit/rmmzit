@@ -23,6 +23,11 @@ func TestWingetTableLocalized(t *testing.T) {
 			t.Errorf("%s: %+v", lang, got)
 		}
 	}
+	// Wide characters take two places on the console.
+	ja := parseWingetTable("名前            ID              バージョン 利用可能\n--------------------------------------------------\nサクラエディタ  sakura.editor   2.4.2      2.4.3\n7-Zip           7zip.7zip       24.09\n")
+	if len(ja) != 2 || ja[0].Name != "サクラエディタ" || ja[0].ID != "sakura.editor" || ja[0].Version != "2.4.2" || ja[0].Available != "2.4.3" || ja[1].Version != "24.09" {
+		t.Errorf("ja: %+v", ja)
+	}
 	got := parseWingetTable("Name     Id          Version  Match        Source\n-------------------------------------------------\nVLC      VideoLAN.VLC 3.0.21  Moniker: vlc2 winget\n")
 	if len(got) != 1 || got[0].Version != "3.0.21" || got[0].Available != "" {
 		t.Errorf("search: %+v", got)

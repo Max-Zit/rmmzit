@@ -327,12 +327,12 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 		}
 	}
 	var out string
+	var kept []string // on hold
 	var code int
 	var err error
 	dnf := false
 	switch {
 	case have("apt-get"):
-		var kept []string
 		if ids, kept = withoutHeld(ids, aptHeld(ctx)); len(ids) == 0 {
 			return nil, errors.New("on hold on this computer (apt-mark hold), not updated: " + strings.Join(kept, ", "))
 		}
@@ -375,6 +375,9 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 	}
 	for _, id := range ids {
 		res.Results = append(res.Results, proto.PatchResult{ID: id, Title: id, Result: result})
+	}
+	for _, id := range kept {
+		res.Results = append(res.Results, proto.PatchResult{ID: id, Title: id + " (not updated: on hold, apt-mark hold)", Result: 4})
 	}
 	if code != 0 && ctx.Err() != nil {
 		// killed: stopped from the console or over the time limit

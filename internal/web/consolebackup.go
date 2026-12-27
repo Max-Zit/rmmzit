@@ -94,6 +94,7 @@ func (s *Server) ownPrefix(ctx context.Context) (string, error) {
 type backupRunner struct {
 	mu      sync.Mutex
 	running bool
+	tried   time.Time // the last scheduled start
 }
 
 func (s *Server) backupDir() string { return filepath.Join(s.DataDir, "backups") }
@@ -107,7 +108,16 @@ func (s *Server) RunBackups(ctx context.Context) {
 	if err != nil || !b.Enabled || !backupDue(b, s.now().Local()) {
 		return
 	}
-	s.startBackup("system")
+	// Should the outcome not be stored, the next one is not made at once.
+	s.backups.mu.Lock()
+	soon := !s.backups.tried.IsZero() && s.now().Sub(s.backups.tried).Abs() < 12*time.Hour
+	if !soon {
+		s.backups.tried = s.now()
+	}
+	s.backups.mu.Unlock()
+	if !soon {
+		s.startBackup("system")
+	}
 }
 
 // backupDue: the set hour passed without a backup since. So a console that
@@ -122,7 +132,7 @@ func backupDue(b BackupSettings, now time.Time) bool {
 	if b.LastRun.IsZero() { // just switched on: the first one at the set hour
 		return now.Sub(slot) < time.Hour
 	}
-	return b.LastRun.Before(slot)
+	return b.LastRun.Before(slot) || b.LastRun.After(now) // (the clock was wrong once)
 }
 
 // startBackup runs a backup in the background; false when one runs.

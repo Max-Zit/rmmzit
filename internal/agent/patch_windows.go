@@ -47,7 +47,7 @@ const patchScanScript = patchCommon + `$classes = @{
   '68c5b0a3-d1a6-4553-ae49-01d3a7827828' = 'Service Packs'
   'b4832bd8-e735-4761-8daf-37f882276dab' = 'Tools'
   '28bc880e-0592-4cbf-8f95-c79b17911d5f' = 'Update Rollups'
-  'cd5ffd1e-e932-4e3a-bf74-18bf0b1dbd83' = 'Updates'
+  'cd5ffd1e-e932-4e3a-bf74-18bf0b1bbd83' = 'Updates'
   '3689bdc8-b205-4af4-8d4d-a63924c5e9d5' = 'Upgrades'
 }
 $found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")

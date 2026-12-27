@@ -617,9 +617,10 @@ type loginGuard struct {
 	apiFails map[string][]time.Time
 	// codes: wrong authenticator codes per user, for a day (factors.go);
 	// warned: when the user was told about them.
-	codes  map[string][]time.Time
-	warned map[string]time.Time
-	swept  time.Time
+	codes    map[string][]time.Time
+	blocking map[string]bool // addresses whose block is being stored
+	warned   map[string]time.Time
+	swept    time.Time
 }
 
 const maxBlock = 7 * 24 * time.Hour
@@ -632,7 +633,7 @@ const (
 )
 
 func newLoginGuard(st *store.Store, now func() time.Time) *loginGuard {
-	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}, steps: map[string][]time.Time{}, apiFails: map[string][]time.Time{}, codes: map[string][]time.Time{}, warned: map[string]time.Time{}}
+	return &loginGuard{store: st, now: now, ips: map[string][]time.Time{}, users: map[string][]time.Time{}, steps: map[string][]time.Time{}, apiFails: map[string][]time.Time{}, codes: map[string][]time.Time{}, blocking: map[string]bool{}, warned: map[string]time.Time{}}
 }
 
 func (g *loginGuard) settings(ctx context.Context) SecuritySettings {
@@ -774,7 +775,14 @@ func (g *loginGuard) blockedIn(ctx context.Context, scope, ip string) time.Time 
 	if isLoopback(ip) {
 		return time.Time{}
 	}
-	until, err := g.store.BlockedUntil(ctx, blockKey(scope, ip))
+	key := blockKey(scope, ip)
+	g.mu.Lock()
+	soon := g.blocking[key]
+	g.mu.Unlock()
+	if soon { // the block is being stored: nothing slips through meanwhile
+		return g.now().Add(time.Duration(g.settings(ctx).BlockMinutes) * time.Minute)
+	}
+	until, err := g.store.BlockedUntil(ctx, key)
 	if err != nil {
 		return time.Time{}
 	}
@@ -853,13 +861,11 @@ func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason str
 		g.users[k] = append(prune(g.users[k], since), g.now())
 	}
 	var block bool
-	var hits []time.Time
 	if !isLoopback(ip) {
 		g.ips[key] = append(prune(g.ips[key], since), g.now())
-		if len(g.ips[key]) >= cfg.MaxAttempts {
+		if len(g.ips[key]) >= cfg.MaxAttempts && !g.blocking[key] {
 			block = true
-			hits = g.ips[key]
-			delete(g.ips, key)
+			g.blocking[key] = true // blockedIn says so until the block is stored
 		}
 	}
 	g.mu.Unlock()
@@ -871,11 +877,14 @@ func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason str
 			}
 			return min(b, maxBlock)
 		}
-		if _, err := g.store.BlockIP(ctx, key, d, reason); err != nil {
-
-			g.mu.Lock() // still counted: the next failure tries again
-			g.ips[key] = append(hits, g.ips[key]...)
-			g.mu.Unlock()
+		_, err := g.store.BlockIP(ctx, key, d, reason)
+		g.mu.Lock()
+		delete(g.blocking, key)
+		if err == nil {
+			delete(g.ips, key)
+		}
+		g.mu.Unlock()
+		if err != nil { // still counted: the next failure tries again
 			return
 		}
 		_ = g.store.Audit(ctx, "-", ip, "login.blocked", "ip:"+key, "address blocked after failed sign-ins ("+reason+")")

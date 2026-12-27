@@ -144,8 +144,9 @@ func TestFailedUpdateNotRepeated(t *testing.T) {
 	if err := e.st.ClearUpdateTry(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}
+	n := "a1"
 	hello := func(v, sha, reason string) *store.UpdateTry {
-		e.srv.NoteTryForTest(d.ID, &proto.Hello{AgentVersion: v, UpdateFailed: &proto.UpdateFailed{Version: "9.9.9", SHA256: sha, Reason: reason}})
+		e.srv.NoteTryForTest(d.ID, &proto.Hello{AgentVersion: v, UpdateFailed: &proto.UpdateFailed{Version: "9.9.9", SHA256: sha, Try: n, Reason: reason}})
 		x, _ := e.st.UpdateTry(ctx, d.ID)
 		return x
 	}
@@ -155,11 +156,19 @@ func TestFailedUpdateNotRepeated(t *testing.T) {
 	if x := hello("0.30.0", sum, ""); x == nil || x.Reason != "undone" || x.Tries != 1 {
 		t.Fatalf("lost answer: %+v", x)
 	}
-	if x := hello("0.30.0", other, "blocked"); x.Reason != "undone" {
-		t.Fatalf("the failure of another package was taken: %+v", x)
-	}
 	if x := hello("0.30.0", sum, "blocked"); x.Reason != "blocked" || x.Tries != 1 {
 		t.Fatalf("the reason that came later: %+v", x)
+	}
+	if x := hello("0.30.0", sum, "blocked"); x.Tries != 1 {
+		t.Fatalf("the same try counted twice: %+v", x)
+	}
+	n = "a2" // tried again, and that answer was lost too
+	if x := hello("0.30.0", sum, "installer"); x.Reason != "installer" || x.Tries != 2 {
+		t.Fatalf("the second try: %+v", x)
+	}
+	n = "a3" // another package, its answer lost
+	if x := hello("0.30.0", other, "blocked"); x.SHA256 != other || x.Reason != "blocked" || x.Tries != 1 {
+		t.Fatalf("the other package: %+v", x)
 	}
 	// An agent that reached the version ends it.
 	if x := hello("9.9.9", sum, "blocked"); x != nil {

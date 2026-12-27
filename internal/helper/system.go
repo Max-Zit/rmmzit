@@ -177,7 +177,11 @@ func (h *Helper) network(ctx context.Context, req Request, res Result) Result {
 		return fail(err)
 	}
 	var rerr error
+	oldName := ""
 	if c.Hostname != "" {
+		if out, err := h.Run(ctx, "hostnamectl", "--static"); err == nil {
+			oldName = strings.TrimSpace(string(out))
+		}
 		_, rerr = h.Run(ctx, "hostnamectl", "set-hostname", c.Hostname)
 	}
 	if rerr == nil {
@@ -194,6 +198,9 @@ func (h *Helper) network(ctx context.Context, req Request, res Result) Result {
 			_ = os.WriteFile(path, old, 0o644) // #nosec G306 G703 -- the fixed network file
 		} else {
 			_ = os.Remove(path)
+		}
+		if oldName != "" && oldName != c.Hostname {
+			_, _ = h.Run(ctx, "hostnamectl", "set-hostname", oldName)
 		}
 		_, _ = h.Run(ctx, "networkctl", "reload")
 		_, _ = h.Run(ctx, "networkctl", "reconfigure", iface)

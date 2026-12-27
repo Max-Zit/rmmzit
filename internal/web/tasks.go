@@ -242,7 +242,7 @@ func (s *Server) policyStill(ctx context.Context, t *store.DeviceTask, id int64)
 	case "power":
 		var u PatchPolicy
 		u, l = pr.updates(id, defaultPatchPolicy())
-		asks = u.restartMode() == RestartDeadline
+		asks = u.restartMode() == RestartDeadline || u.restartMode() == RestartAuto && u.InWindow // (lateRestart)
 	case "patch.install":
 		var u PatchPolicy
 		u, l = pr.updates(id, defaultPatchPolicy())

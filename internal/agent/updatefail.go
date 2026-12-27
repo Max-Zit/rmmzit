@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -62,7 +63,7 @@ func (a *Agent) failedUpdate() *proto.UpdateFailed {
 	if p.Failed != nil {
 		return p.Failed
 	}
-	f := &proto.UpdateFailed{Version: p.Version, SHA256: p.SHA256}
+	f := &proto.UpdateFailed{Version: p.Version, SHA256: p.SHA256, Try: strconv.FormatInt(p.At.UnixMilli(), 36)}
 	if UpdateWasBlocked(p.At) {
 		f.Reason = proto.UpdateBlocked
 	}

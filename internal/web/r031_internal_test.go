@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/max-zit/rmmzit/internal/proto"
 	"github.com/max-zit/rmmzit/internal/store"
 	"github.com/max-zit/rmmzit/internal/testdb"
 )
@@ -182,4 +183,48 @@ func testConsoleTLS(t *testing.T, name string) *ConsoleTLS {
 		t.Fatal(err)
 	}
 	return ct
+}
+
+// An automatic installation that ended after its window restarts the
+// computer in the next window, once.
+func TestLateRestart(t *testing.T) {
+	e := newRestartEnv(t)
+	p := &store.Policy{Name: "Night", Settings: []byte(`{"updates":{"mode":"all","restart_mode":"auto","in_window":true},"maintenance":{"windows":[{"days":[0,1,2,3,4,5,6],"start":1320,"hours":2}]}}`), UpdatedBy: "admin"}
+	if err := e.st.SavePolicy(e.ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	e.pid = p.ID
+	d := e.device("late")
+	e.srv.hub.mu.Lock()
+	e.srv.hub.conns[d.ID] = &agentConn{deviceID: d.ID, ctx: e.ctx}
+	e.srv.hub.mu.Unlock()
+	run := proto.PatchInstallRun{By: "automatic", Started: dec(14, 23, 50), Finished: dec(15, 2, 0), RebootRequired: true, Result: 2}
+	report := func(run proto.PatchInstallRun) {
+		if _, err := e.st.SavePatchReport(e.ctx, d.ID, &proto.PatchReport{State: proto.PatchIdle, ScannedAt: e.now, RebootRequired: true, Install: &run}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.now = dec(15, 2, 10)
+	report(run)
+	for _, c := range []struct {
+		what string
+		at   time.Time
+		want int
+	}{{"right after it", dec(15, 2, 10), 0}, {"in the afternoon", dec(15, 15, 0), 0}, {"too late in the window", dec(15, 23, 55), 0}, {"the next window", dec(16, 22, 1), 1}, {"a minute later", dec(16, 22, 2), 1}, {"the window after", dec(17, 22, 1), 1}} {
+		e.at(c.at)
+		if n := e.restarts(d); n != c.want {
+			t.Fatalf("%s: %d restarts, want %d", c.what, n, c.want)
+		}
+	}
+	// One started by hand, or one that restarts by itself, needs none.
+	for _, change := range []func(*proto.PatchInstallRun){func(r *proto.PatchInstallRun) { r.By = "ana" }, func(r *proto.PatchInstallRun) { r.Rebooting = true }, func(r *proto.PatchInstallRun) { r.Error = "x" }} {
+		x := run
+		x.Finished = e.now
+		change(&x)
+		report(x)
+		e.at(e.now.Add(24 * time.Hour))
+		if n := e.restarts(d); n != 1 {
+			t.Fatalf("%+v: %d restarts", x, n)
+		}
+	}
 }

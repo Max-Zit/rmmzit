@@ -115,6 +115,9 @@ func (s *Server) handleCertSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Mode == "acme" {
 		c.CloudflareToken = s.certToken(c)
+		if old.Mode == "upload" {
+			s.TLS.markUploaded() // until there is one from Let's Encrypt
+		}
 		if err := s.TLS.Obtain(ctx, c, s.httpClient()); err != nil {
 			s.audit(r, "settings.certificate", "settings", "Let's Encrypt for %s failed: %v", c.Hostname, err)
 			s.redirectErr(w, r, "/settings/certificate", err)

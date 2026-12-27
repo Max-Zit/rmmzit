@@ -487,7 +487,14 @@ func (t *ConsoleTLS) InstallUploaded(certPEM, keyPEM []byte) error {
 	if err := t.Install(certPEM, keyPEM); err != nil {
 		return err
 	}
-	return writeFileAtomic(t.uploadedFile(), []byte("uploaded\n"), 0o600)
+	t.markUploaded()
+	return nil
+}
+
+func (t *ConsoleTLS) markUploaded() {
+	if err := writeFileAtomic(t.uploadedFile(), []byte("uploaded\n"), 0o600); err != nil {
+		t.log.Warn("cannot mark the certificate as uploaded", "err", err)
+	}
 }
 
 // ---- Cloudflare DNS (for the dns-01 check)

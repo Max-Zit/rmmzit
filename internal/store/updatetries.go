@@ -17,13 +17,14 @@ type UpdateTry struct {
 	Tries    int    // installations of this package that began
 	Reason   string // why it failed, as the agent found out: a proto.UpdateFailed code
 	Detail   string // the message of the installer
+	Try      string // the agent's name for the try it reported ("": not yet)
 }
 
-const tryCols = `device_id, version, sha256, tried_at, tries, reason, detail`
+const tryCols = `device_id, version, sha256, tried_at, tries, reason, detail, try`
 
 func scanTry(row interface{ Scan(...any) error }) (*UpdateTry, error) {
 	t := &UpdateTry{}
-	return t, row.Scan(&t.DeviceID, &t.Version, &t.SHA256, &t.TriedAt, &t.Tries, &t.Reason, &t.Detail)
+	return t, row.Scan(&t.DeviceID, &t.Version, &t.SHA256, &t.TriedAt, &t.Tries, &t.Reason, &t.Detail, &t.Try)
 }
 
 // UpdateTry is the last try of a device (nil: none).
@@ -59,7 +60,7 @@ func (s *Store) UpdateTries(ctx context.Context) (map[int64]*UpdateTry, error) {
 // SaveUpdateTry records an installation that began.
 func (s *Store) SaveUpdateTry(ctx context.Context, deviceID int64, version, sha string) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO agent_update_tries(device_id, version, sha256, tried_at) VALUES($1,$2,$3,$4)
-		ON CONFLICT (device_id) DO UPDATE SET version=$2, sha256=$3, tried_at=$4, reason='', detail='',
+		ON CONFLICT (device_id) DO UPDATE SET version=$2, sha256=$3, tried_at=$4, reason='', detail='', try='',
 			tries=CASE WHEN agent_update_tries.sha256=$3 THEN agent_update_tries.tries+1 ELSE 1 END`,
 		deviceID, version, sha, s.now())
 	return err
@@ -72,8 +73,8 @@ func (s *Store) ClearUpdateTry(ctx context.Context, deviceID int64) error {
 }
 
 // UpdateTryFailed notes why the try of a package failed.
-func (s *Store) UpdateTryFailed(ctx context.Context, deviceID int64, sha, reason, detail string) error {
-	_, err := s.db.Exec(ctx, `UPDATE agent_update_tries SET reason=$3, detail=$4 WHERE device_id=$1 AND sha256=$2`,
-		deviceID, sha, clip(reason, 40), clip(detail, 500))
+func (s *Store) UpdateTryFailed(ctx context.Context, deviceID int64, sha, try, reason, detail string) error {
+	_, err := s.db.Exec(ctx, `UPDATE agent_update_tries SET reason=$3, detail=$4, try=$5 WHERE device_id=$1 AND sha256=$2`,
+		deviceID, sha, clip(reason, 40), clip(detail, 500), clip(try, 40))
 	return err
 }
