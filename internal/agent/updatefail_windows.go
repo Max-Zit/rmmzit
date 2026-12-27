@@ -24,7 +24,7 @@ $w.Write((ConvertTo-Json -InputObject @{ blocked = $n } -Compress)); $w.Flush()
 // updateBlocked reports whether Windows refused to run a program of the
 // agent since the update began.
 func updateBlocked(since time.Time) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var out struct {
 		Blocked int `json:"blocked"`

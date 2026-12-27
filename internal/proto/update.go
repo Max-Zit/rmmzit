@@ -29,6 +29,7 @@ type AgentUpdate struct {
 // stay and the previous version runs again (Hello, agents 0.31+).
 type UpdateFailed struct {
 	Version string `json:"version"`          // that was to be installed
+	SHA256  string `json:"sha256"`           // of its package
 	Reason  string `json:"reason,omitempty"` // UpdateBlocked, UpdateInstaller or "" (not known)
 	Detail  string `json:"detail,omitempty"` // the message of the installer
 }

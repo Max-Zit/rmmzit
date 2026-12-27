@@ -15,6 +15,7 @@ import (
 
 	"github.com/max-zit/rmmzit/internal/agent"
 	"github.com/max-zit/rmmzit/internal/proto"
+	"github.com/max-zit/rmmzit/internal/store"
 )
 
 // An update the installer took back is remembered with its reason, shown,
@@ -70,7 +71,7 @@ func TestFailedUpdateNotRepeated(t *testing.T) {
 	dev := "/devices/" + itoa(cfg.DeviceID)
 	done := make(chan struct{})
 	go func() { admin.post(dev + "/agent-update"); close(done) }() // (waits a little for the result)
-	waitFor(t, "the try", func() bool { x, _ := e.st.UpdateTry(ctx, cfg.DeviceID); return x != nil && x.Started })
+	waitFor(t, "the try", func() bool { x, _ := e.st.UpdateTry(ctx, cfg.DeviceID); return x != nil })
 	if x, _ := e.st.UpdateTry(ctx, cfg.DeviceID); x.Reason != "" || strings.Contains(admin2(e, admin).get(dev).body, "failed.") {
 		t.Fatal("an update that has just started counts as failed")
 	}
@@ -108,21 +109,61 @@ func TestFailedUpdateNotRepeated(t *testing.T) {
 		t.Fatalf("the new package was not offered: %d tasks", n)
 	}
 	// An agent that reached the version ends it.
-	if err := e.st.SaveUpdateTry(ctx, d.ID, "9.9.9", "x", true); err != nil {
+	stop() // from here on nothing but the test itself
+	// What was not blocked is tried three times, a day apart.
+	sum := e.srv.PackageSumForTest(d)
+	if err := e.st.ClearUpdateTry(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	e.srv.NoteTryForTest(d.ID, &proto.Hello{AgentVersion: "9.9.9"})
-	if x, _ := e.st.UpdateTry(ctx, d.ID); x != nil {
-		t.Fatalf("still noted: %+v", x)
-	}
-	// Answers that never came: three are enough.
-	for i := 1; i <= 3; i++ {
-		if err := e.st.SaveUpdateTry(ctx, d.ID, "9.9.9", "x", false); err != nil {
+	try := func(ago time.Duration, reason string) bool {
+		t.Helper()
+		e.st.Pool().Exec(ctx, `UPDATE agent_update_tries SET tried_at=now()-$2::interval, reason=$3 WHERE device_id=$1`, d.ID, ago.String(), reason)
+		x, err := e.st.UpdateTry(ctx, d.ID)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if x, _ := e.st.UpdateTry(ctx, d.ID); x.Lost != i {
-			t.Fatalf("lost %d, want %d", x.Lost, i)
+		return !e.srv.TriedAlreadyForTest(d, x)
+	}
+	for i := 1; i <= 3; i++ {
+		if err := e.st.SaveUpdateTry(ctx, d.ID, "9.9.9", sum); err != nil {
+			t.Fatal(err)
 		}
+		if try(2*time.Hour, "installer") {
+			t.Fatalf("try %d repeated after two hours", i)
+		}
+		if got := try(25*time.Hour, "installer"); got != (i < 3) {
+			t.Fatalf("after try %d and a day: repeated %v", i, got)
+		}
+		if i == 1 && try(1000*time.Hour, proto.UpdateBlocked) {
+			t.Fatal("a blocked update repeated")
+		}
+	}
+	// An agent that names a package the server knows nothing of: the answer
+	// was lost. One that names another package changes nothing.
+	other := strings.Repeat("ab", 32)
+	if err := e.st.ClearUpdateTry(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	hello := func(v, sha, reason string) *store.UpdateTry {
+		e.srv.NoteTryForTest(d.ID, &proto.Hello{AgentVersion: v, UpdateFailed: &proto.UpdateFailed{Version: "9.9.9", SHA256: sha, Reason: reason}})
+		x, _ := e.st.UpdateTry(ctx, d.ID)
+		return x
+	}
+	if x := hello("0.30.0", "<b>", "blocked"); x != nil {
+		t.Fatalf("a bad hash was stored: %+v", x)
+	}
+	if x := hello("0.30.0", sum, ""); x == nil || x.Reason != "undone" || x.Tries != 1 {
+		t.Fatalf("lost answer: %+v", x)
+	}
+	if x := hello("0.30.0", other, "blocked"); x.Reason != "undone" {
+		t.Fatalf("the failure of another package was taken: %+v", x)
+	}
+	if x := hello("0.30.0", sum, "blocked"); x.Reason != "blocked" || x.Tries != 1 {
+		t.Fatalf("the reason that came later: %+v", x)
+	}
+	// An agent that reached the version ends it.
+	if x := hello("9.9.9", sum, "blocked"); x != nil {
+		t.Fatalf("still noted: %+v", x)
 	}
 }
 

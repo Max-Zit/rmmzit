@@ -30,6 +30,7 @@ var UpdateWasBlocked = updateBlocked
 
 type pendingUpdate struct {
 	Version string    `json:"version"`
+	SHA256  string    `json:"sha256"`
 	Log     string    `json:"log"`
 	At      time.Time `json:"at"`
 	// Failed is set once this agent looked for the reason.
@@ -61,7 +62,7 @@ func (a *Agent) failedUpdate() *proto.UpdateFailed {
 	if p.Failed != nil {
 		return p.Failed
 	}
-	f := &proto.UpdateFailed{Version: p.Version}
+	f := &proto.UpdateFailed{Version: p.Version, SHA256: p.SHA256}
 	if UpdateWasBlocked(p.At) {
 		f.Reason = proto.UpdateBlocked
 	}
@@ -72,6 +73,9 @@ func (a *Agent) failedUpdate() *proto.UpdateFailed {
 		f.Reason = proto.UpdateInstaller
 	}
 	a.Log.Warn("the last agent update did not stay", "version", f.Version, "reason", f.Reason, "detail", f.Detail)
+	if f.Reason == "" {
+		return f // looked up again at the next start: the installer may still write its log
+	}
 	p.Failed = f
 	if err := a.writePending(p); err != nil {
 		a.Log.Warn("cannot note the failed update", "err", err)
@@ -114,8 +118,11 @@ func installerError(b []byte) string {
 		r := []rune(strings.TrimSpace(m[1]))
 		return string(r[:min(len(r), 300)])
 	}
-	if m := msiEndRE.FindStringSubmatch(text); m != nil && m[1] != "0" && m[1] != "3010" {
-		return "Windows Installer error " + m[1]
+	last := ""
+	for _, m := range msiEndRE.FindAllStringSubmatch(text, -1) {
+		if m[1] != "0" && m[1] != "3010" {
+			last = "Windows Installer error " + m[1]
+		}
 	}
-	return ""
+	return last
 }

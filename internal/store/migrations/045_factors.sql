@@ -39,16 +39,15 @@ UPDATE users SET totp_enabled = false WHERE totp_enabled AND totp_secret = '';
 ALTER TABLE users DROP COLUMN totp_secret;
 ALTER TABLE users DROP COLUMN totp_last_step;
 
--- The last try to update the agent of a device to one package. A package
--- that was tried is not offered again by itself (the installer may have
--- gone back to the old agent, and every try takes the device offline).
+-- The tries to update the agent of a device to one package (the last one):
+-- a package that does not stay is not offered again and again, because
+-- every try takes the device offline.
 CREATE TABLE agent_update_tries (
     device_id  bigint PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
     version    text NOT NULL,
     sha256     text NOT NULL,
     tried_at   timestamptz NOT NULL,
-    started    boolean NOT NULL DEFAULT false, -- the agent started the installer
-    lost       int NOT NULL DEFAULT 0,         -- tries whose answer never came
+    tries      int NOT NULL DEFAULT 1,         -- installations that began
     reason     text NOT NULL DEFAULT '',       -- what the agent found out: a code
     detail     text NOT NULL DEFAULT ''        -- and the text of the installer
 );

@@ -14,17 +14,16 @@ type UpdateTry struct {
 	Version  string
 	SHA256   string
 	TriedAt  time.Time
-	Started  bool   // the agent started the installer
-	Lost     int    // tries whose answer never came
+	Tries    int    // installations of this package that began
 	Reason   string // why it failed, as the agent found out: a proto.UpdateFailed code
 	Detail   string // the message of the installer
 }
 
-const tryCols = `device_id, version, sha256, tried_at, started, lost, reason, detail`
+const tryCols = `device_id, version, sha256, tried_at, tries, reason, detail`
 
 func scanTry(row interface{ Scan(...any) error }) (*UpdateTry, error) {
 	t := &UpdateTry{}
-	return t, row.Scan(&t.DeviceID, &t.Version, &t.SHA256, &t.TriedAt, &t.Started, &t.Lost, &t.Reason, &t.Detail)
+	return t, row.Scan(&t.DeviceID, &t.Version, &t.SHA256, &t.TriedAt, &t.Tries, &t.Reason, &t.Detail)
 }
 
 // UpdateTry is the last try of a device (nil: none).
@@ -57,17 +56,12 @@ func (s *Store) UpdateTries(ctx context.Context) (map[int64]*UpdateTry, error) {
 	return out, rows.Err()
 }
 
-// SaveUpdateTry records a try that began: started, or with an answer that
-// never came (counted for the same package).
-func (s *Store) SaveUpdateTry(ctx context.Context, deviceID int64, version, sha string, started bool) error {
-	lost := 1
-	if started {
-		lost = 0
-	}
-	_, err := s.db.Exec(ctx, `INSERT INTO agent_update_tries(device_id, version, sha256, tried_at, started, lost) VALUES($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (device_id) DO UPDATE SET version=$2, sha256=$3, tried_at=$4, started=$5, reason='', detail='',
-			lost=CASE WHEN $5 THEN 0 WHEN agent_update_tries.sha256=$3 THEN agent_update_tries.lost+1 ELSE 1 END`,
-		deviceID, version, sha, s.now(), started, lost)
+// SaveUpdateTry records an installation that began.
+func (s *Store) SaveUpdateTry(ctx context.Context, deviceID int64, version, sha string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO agent_update_tries(device_id, version, sha256, tried_at) VALUES($1,$2,$3,$4)
+		ON CONFLICT (device_id) DO UPDATE SET version=$2, sha256=$3, tried_at=$4, reason='', detail='',
+			tries=CASE WHEN agent_update_tries.sha256=$3 THEN agent_update_tries.tries+1 ELSE 1 END`,
+		deviceID, version, sha, s.now())
 	return err
 }
 
@@ -77,9 +71,9 @@ func (s *Store) ClearUpdateTry(ctx context.Context, deviceID int64) error {
 	return err
 }
 
-// UpdateTryFailed notes why the try of a version failed.
-func (s *Store) UpdateTryFailed(ctx context.Context, deviceID int64, version, reason, detail string) error {
-	_, err := s.db.Exec(ctx, `UPDATE agent_update_tries SET started=true, reason=$3, detail=$4 WHERE device_id=$1 AND version=$2`,
-		deviceID, version, clip(reason, 40), clip(detail, 500))
+// UpdateTryFailed notes why the try of a package failed.
+func (s *Store) UpdateTryFailed(ctx context.Context, deviceID int64, sha, reason, detail string) error {
+	_, err := s.db.Exec(ctx, `UPDATE agent_update_tries SET reason=$3, detail=$4 WHERE device_id=$1 AND sha256=$2`,
+		deviceID, sha, clip(reason, 40), clip(detail, 500))
 	return err
 }

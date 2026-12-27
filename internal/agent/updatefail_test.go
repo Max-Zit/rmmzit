@@ -33,6 +33,7 @@ func TestInstallerError(t *testing.T) {
 		"plain":     {[]byte(failedMSILog), want},
 		"German":    {utf16Log("Produkt: RMMZit Agent -- Fehler 1920. Der Dienst konnte nicht gestartet werden.\r\n"), "Fehler 1920. Der Dienst konnte nicht gestartet werden."},
 		"code only": {utf16Log("MainEngineThread is returning 1618\r\n"), "Windows Installer error 1618"},
+		"last code": {utf16Log("MainEngineThread is returning 0\r\nMainEngineThread is returning 1603\r\n"), "Windows Installer error 1603"},
 		"fine":      {utf16Log("MainEngineThread is returning 0\r\n"), ""},
 		"empty":     {nil, ""},
 		"odd bytes": {[]byte{0xff, 0xfe, 0x41}, ""},
@@ -62,11 +63,11 @@ func TestFailedUpdate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "u.log"), utf16Log(failedMSILog), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.writePending(pendingUpdate{Version: "0.31.0", Log: `u.log`, At: time.Now()}); err != nil {
+	if err := a.writePending(pendingUpdate{Version: "0.31.0", SHA256: "ab", Log: `u.log`, At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	f := a.failedUpdate()
-	if f == nil || f.Version != "0.31.0" || f.Reason != proto.UpdateBlocked || f.Detail == "" {
+	if f == nil || f.Version != "0.31.0" || f.SHA256 != "ab" || f.Reason != proto.UpdateBlocked || f.Detail == "" {
 		t.Fatalf("%+v", f)
 	}
 	blocked = false // kept, not looked up again
