@@ -173,32 +173,35 @@ func addFile(tw *tar.Writer, name string, f *os.File) error {
 }
 
 // open returns the tar reader of a backup, decrypting it when needed.
-func open(r io.Reader, passphrase string) (*tar.Reader, error) {
+//
+// The second reader is the uncompressed stream under the archive: read to
+// its end, it checks the checksum (gzip) and the integrity (encryption).
+func open(r io.Reader, passphrase string) (*tar.Reader, io.Reader, error) {
 	br := bufio.NewReader(r)
 	head, _ := br.Peek(len(encMagic))
 	var in io.Reader = br
 	if string(head) == encMagic {
 		if passphrase == "" {
-			return nil, errors.New("this backup is encrypted; give its passphrase")
+			return nil, nil, errors.New("this backup is encrypted; give its passphrase")
 		}
 		_, _ = br.Discard(len(encMagic))
 		dr, err := newDecReader(br, passphrase)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		in = dr
 	} else if passphrase != "" {
 		// Somebody may have put another file in its place.
-		return nil, errors.New("this file is not encrypted, but a passphrase was given: it is not the encrypted backup it should be. If you know that this backup was made without a passphrase, restore it without one")
+		return nil, nil, errors.New("this file is not encrypted, but a passphrase was given: it is not the encrypted backup it should be. If you know that this backup was made without a passphrase, restore it without one")
 	}
 	gz, err := gzip.NewReader(in)
 	if err != nil {
 		if errors.Is(err, ErrPassphrase) {
-			return nil, err
+			return nil, nil, err
 		}
-		return nil, errors.New("not an RMMZit backup")
+		return nil, nil, errors.New("not an RMMZit backup")
 	}
-	return tar.NewReader(gz), nil
+	return tar.NewReader(gz), gz, nil
 }
 
 // readManifest reads the first entry.
@@ -222,7 +225,7 @@ func readManifest(tr *tar.Reader) (*Manifest, error) {
 
 // Inspect reads the manifest of a backup (and checks the passphrase).
 func Inspect(r io.Reader, passphrase string) (*Manifest, error) {
-	tr, err := open(r, passphrase)
+	tr, _, err := open(r, passphrase)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +242,7 @@ type RestoreDB func(ctx context.Context, r io.Reader) error
 // damaged or cut backup changes nothing, and never leaves a new database
 // next to an old secret key. The server must not run meanwhile.
 func Restore(ctx context.Context, r io.Reader, passphrase, dataDir string, restoreDB RestoreDB) (*Manifest, error) {
-	tr, err := open(r, passphrase)
+	tr, stream, err := open(r, passphrase)
 	if err != nil {
 		return nil, err
 	}
@@ -284,6 +287,11 @@ func Restore(ctx context.Context, r io.Reader, passphrase, dataDir string, resto
 			return nil, err
 		}
 		rels = append(rels, rel)
+	}
+	// The archive ends before the stream does: only its very end tells
+	// whether the bytes are the ones that were written.
+	if _, err := io.Copy(io.Discard, stream); err != nil { // #nosec G110 -- counted nowhere, kept nowhere
+		return nil, fmt.Errorf("the backup is damaged: %w", err)
 	}
 	// Everything read and checked: now the database, then the files.
 	f, err := os.Open(dbFile) // #nosec G304 -- our staging file

@@ -24,15 +24,27 @@ func defaultRemote() RemoteSettings { return RemoteSettings{ShowNotice: true, Cl
 
 // Remote loads the remote desktop settings.
 func (s *Server) Remote(ctx context.Context) RemoteSettings {
-	x := defaultRemote()
-	if err := s.store.GetSetting(ctx, settingRemote, &x); err != nil {
-		return defaultRemote()
+	x, err := s.loadRemote(ctx)
+	if err != nil {
+		// Not known: nothing an administrator may have switched off.
+		return RemoteSettings{ShowNotice: true}
 	}
 	return x
 }
 
+func (s *Server) loadRemote(ctx context.Context) (RemoteSettings, error) {
+	x := defaultRemote()
+	err := s.store.GetSetting(ctx, settingRemote, &x)
+	return x, err
+}
+
 func (s *Server) handleRemoteSettings(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "rdsettings", &Page{Title: "Remote desktop", Nav: "settings", Data: s.Remote(r.Context())})
+	x, err := s.loadRemote(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "rdsettings", &Page{Title: "Remote desktop", Nav: "settings", Data: x})
 }
 
 func (s *Server) handleRemoteSave(w http.ResponseWriter, r *http.Request) {

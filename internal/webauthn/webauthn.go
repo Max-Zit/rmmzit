@@ -176,10 +176,9 @@ type Registration struct {
 	AttestationObject string `json:"attestation"`
 }
 
-// VerifyRegistration checks a new credential and returns it. Only the
-// "none" attestation format is accepted together with self-made ones
-// ("packed" without a certificate); RMMZit does not need to know the
-// make of the key.
+// VerifyRegistration checks a new credential and returns it. The browser is
+// asked for no attestation, and one that comes anyway is not looked at:
+// RMMZit does not need to know the make of the key.
 func VerifyRegistration(reg Registration, challenge []byte, rpID string, origins []string) (*Credential, error) {
 	cd, err := B64.DecodeString(reg.ClientDataJSON)
 	if err != nil {

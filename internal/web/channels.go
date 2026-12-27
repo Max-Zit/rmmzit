@@ -46,11 +46,21 @@ type Channel struct {
 }
 
 func (s *Server) channels(ctx context.Context) []Channel {
-	var list []Channel
-	if err := s.store.GetSetting(ctx, settingChannels, &list); err != nil {
-		return nil
+	list, err := s.loadChannels(ctx)
+	if err != nil {
+		s.log.Error("cannot read the alert channels", "err", err)
 	}
 	return list
+}
+
+// loadChannels is channels for those who store the list again: after an
+// error an empty one must not replace what is set up.
+func (s *Server) loadChannels(ctx context.Context) ([]Channel, error) {
+	var list []Channel
+	if err := s.store.GetSetting(ctx, settingChannels, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
 }
 
 func (s *Server) saveChannels(ctx context.Context, list []Channel) error {
@@ -131,7 +141,7 @@ func (s *Server) postChannel(ctx context.Context, c Channel, events []alertEvent
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return errors.New("the channel URL cannot be read; enter it again")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "RMMZit/"+s.Version)
@@ -145,7 +155,13 @@ func (s *Server) postChannel(ctx context.Context, c Channel, events []alertEvent
 	}
 	resp, err := channelClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach the channel: %w", err)
+		// The error of net/http names the whole address, and the address of a
+		// Slack or Teams channel is a secret.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("cannot reach the channel at %s: %w", req.URL.Hostname(), err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -298,7 +314,11 @@ func checkChannelURL(raw string) error {
 
 func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 	back := "/settings/monitoring#channels"
-	list := s.channels(r.Context())
+	list, err := s.loadChannels(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	idx := -1
 	for i, c := range list {
 		if c.ID == r.FormValue("id") {

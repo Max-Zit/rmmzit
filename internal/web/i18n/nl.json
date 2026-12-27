@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "de update is teruggedraaid; versie %s draait weer",
   "the update was undone; version %s runs again: %s": "de update is teruggedraaid; versie %s draait weer: %s",
   "update failed": "update mislukt",
-  "works at %s": "werkt op %s"
+  "works at %s": "werkt op %s",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "Een andere bevestiging van uw account wordt nog gecontroleerd. Probeer het zo dadelijk opnieuw.",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "De update wordt na een dag vanzelf opnieuw geprobeerd, hoogstens drie keer; het apparaat blijft werken met versie %s.",
+  "The settings were changed meanwhile. Test again.": "De instellingen zijn intussen gewijzigd. Test opnieuw.",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "De update duurt ongeveer een minuut; het apparaat is intussen offline. Een mislukte update wordt na een dag opnieuw geprobeerd, hoogstens drie keer; een update die Windows blokkeerde niet. Een nieuwere versie wordt in elk geval geprobeerd.",
+  "This version is not tried again by itself; the device keeps working with version %s.": "Deze versie wordt niet meer vanzelf geprobeerd; het apparaat blijft werken met versie %s."
 }

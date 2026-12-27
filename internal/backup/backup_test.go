@@ -99,3 +99,23 @@ func TestPassphraseWantsEncryption(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A backup without a passphrase whose bytes changed on the disk is refused
+// before anything is replaced: tar alone does not notice.
+func TestDamagedPlainBackup(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "secret.key"), []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := Create(context.Background(), fakeDB("dump"), src, t.TempDir(), "1", "", &buf); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	b[len(b)-6] ^= 1 // in the checksum at the end
+	called := false
+	_, err := Restore(context.Background(), bytes.NewReader(b), "", dst, func(context.Context, io.Reader) error { called = true; return nil })
+	if err == nil || called {
+		t.Fatalf("a damaged backup was restored: %v", err)
+	}
+}

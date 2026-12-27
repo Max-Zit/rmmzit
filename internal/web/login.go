@@ -122,9 +122,15 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 			http.Redirect(w, r, "/account", http.StatusSeeOther)
 			return
 		}
+		// Some actions wait for a device longer than the two minutes that
+		// are enough for visitors (deleting a folder, reading events).
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(slowAction))
 		next(w, r)
 	})
 }
+
+// slowAction is longer than any action a page waits for.
+const slowAction = 10 * time.Minute
 
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +373,13 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, x *store.Se
 	sec := s.security(r.Context())
 	life := time.Duration(sec.SessionHours) * time.Hour
 	tok, err := s.store.PromoteSession(r.Context(), x, life)
+	if errors.Is(err, store.ErrSessionEnded) {
+		// Signed out, or an administrator set a new password or reset the
+		// second factor while this sign-in was on its way.
+		s.clearSessionCookie(w, r)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return false
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return false
@@ -404,17 +417,23 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
+	// One code of an account after the other, from wherever they come. The
+	// place of the address is taken after that, so waiting for a slow
+	// directory holds up nobody else.
+	release, free := s.guard.hold(r.Context(), u.ID)
+	if !free {
+		if r.Context().Err() == nil {
+			p.Error = translate(p.Lang, errStepUpBusy.Error())
+			s.render(w, r, http.StatusTooManyRequests, "login2fa", p)
+		}
+		return
+	}
+	defer release()
 	leave, free := s.guard.enter(r.Context(), ip, false)
 	if !free {
 		return
 	}
 	defer leave()
-	// One code of an account after the other, from wherever they come.
-	release, free := s.guard.hold(r.Context(), u.ID)
-	if !free {
-		return
-	}
-	defer release()
 	if until := s.guard.blocked(r.Context(), ip); !until.IsZero() || s.guard.userThrottled(ip, u.Username, s.knownBrowser(r, u.Username)) {
 		_ = s.store.DeleteSession(r.Context(), x.Hash)
 		s.clearSessionCookie(w, r)
@@ -790,7 +809,13 @@ func (g *loginGuard) throttledUsers(ctx context.Context) []string {
 	defer g.mu.Unlock()
 	var out []string
 	for k, v := range g.users {
-		if len(prune(v, since)) >= 4*cfg.MaxAttempts {
+		n := 0 // (prune would change the list)
+		for _, t := range v {
+			if t.After(since) {
+				n++
+			}
+		}
+		if n >= 4*cfg.MaxAttempts {
 			out = append(out, k)
 		}
 	}
@@ -815,6 +840,9 @@ func (g *loginGuard) fail(ctx context.Context, ip, username, reason string) {
 }
 
 func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason string) {
+	// Counted and blocked also when the browser is gone meanwhile.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	cfg := g.settings(ctx)
 	since := g.now().Add(-time.Duration(cfg.WindowMinutes) * time.Minute)
 	key := blockKey(scope, ip)
@@ -825,10 +853,12 @@ func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason str
 		g.users[k] = append(prune(g.users[k], since), g.now())
 	}
 	var block bool
+	var hits []time.Time
 	if !isLoopback(ip) {
 		g.ips[key] = append(prune(g.ips[key], since), g.now())
 		if len(g.ips[key]) >= cfg.MaxAttempts {
 			block = true
+			hits = g.ips[key]
 			delete(g.ips, key)
 		}
 	}
@@ -841,7 +871,13 @@ func (g *loginGuard) failIn(ctx context.Context, scope, ip, username, reason str
 			}
 			return min(b, maxBlock)
 		}
-		_, _ = g.store.BlockIP(ctx, key, d, reason)
+		if _, err := g.store.BlockIP(ctx, key, d, reason); err != nil {
+
+			g.mu.Lock() // still counted: the next failure tries again
+			g.ips[key] = append(hits, g.ips[key]...)
+			g.mu.Unlock()
+			return
+		}
 		_ = g.store.Audit(ctx, "-", ip, "login.blocked", "ip:"+key, "address blocked after failed sign-ins ("+reason+")")
 	}
 }

@@ -813,9 +813,28 @@ func (s *Server) auditAs(r *http.Request, user, action, target, format string, a
 	if len(args) > 0 {
 		detail = fmt.Sprintf(format, args...)
 	}
-	if err := s.store.Audit(r.Context(), user, clientIP(r), action, target, detail); err != nil {
+	// Written also when the browser is gone meanwhile: what was done on a
+	// device does not depend on who still waits for the answer.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+	defer cancel()
+	if err := s.store.Audit(ctx, user, clientIP(r), action, target, detail); err != nil {
 		s.log.Error("audit log write failed", "action", action, "err", err)
 	}
+}
+
+// auditTry records a change on a device with its outcome. A lost answer
+// (the device disconnected, the time was up, the browser went away) leaves
+// open whether the change was made; the entry says so.
+func (s *Server) auditTry(r *http.Request, err error, action, target, format string, args ...any) {
+	detail := fmt.Sprintf(format, args...)
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrOffline), errors.Is(err, errNoAnswer), errors.Is(err, errInterrupted), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		detail += ": result not known (" + err.Error() + ")"
+	default:
+		detail += ": failed: " + clipText(err.Error(), 500)
+	}
+	s.audit(r, action, target, "%s", detail)
 }
 
 // noNUL refuses form and query values with a NUL character: PostgreSQL

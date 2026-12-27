@@ -74,7 +74,7 @@ time_zone() {
 console_info() {
     tok=""
     [ -f "$DATA/setup-token.txt" ] && tok="
-Setup token: $(cat "$DATA/setup-token.txt")
+Setup token: $(as_console head -c 200 "$DATA/setup-token.txt")
 Open the console, enter the token and create the first administrator."
     msg "Web console: https://$(current_ip | cut -d/ -f1):8443
 Agents connect to port 8444.

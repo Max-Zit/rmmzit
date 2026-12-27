@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/max-zit/rmmzit/internal/auth"
 )
 
@@ -30,13 +32,18 @@ type Session struct {
 
 // CreateSession starts a session and returns the cookie value.
 func (s *Store) CreateSession(ctx context.Context, userID int64, stage string, life time.Duration, ip, ua string) (string, *Session, error) {
+	return createSession(ctx, s.db, s.now(), userID, stage, life, ip, ua)
+}
+
+func createSession(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, now time.Time, userID int64, stage string, life time.Duration, ip, ua string) (string, *Session, error) {
 	tok := auth.RandomToken(32)
-	now := s.now()
 	if len(ua) > 300 {
 		ua = ua[:300]
 	}
 	x := &Session{Hash: auth.HashToken("session", tok), UserID: userID, Stage: stage, CreatedAt: now, LastSeen: now, ExpiresAt: now.Add(life), IP: ip, UserAgent: ua}
-	_, err := s.db.Exec(ctx, `INSERT INTO sessions(token_hash, user_id, stage, created_at, last_seen, expires_at, ip, user_agent) VALUES($1,$2,$3,$4,$4,$5,$6,$7)`,
+	_, err := db.Exec(ctx, `INSERT INTO sessions(token_hash, user_id, stage, created_at, last_seen, expires_at, ip, user_agent) VALUES($1,$2,$3,$4,$4,$5,$6,$7)`,
 		x.Hash, userID, stage, now, x.ExpiresAt, ip, ua)
 	return tok, x, err
 }
@@ -75,11 +82,29 @@ func (s *Store) TouchSession(ctx context.Context, x *Session) error {
 // PromoteSession turns a second-factor-pending sign-in into a full session
 // under a NEW token (the pre-auth token must not become a session token).
 func (s *Store) PromoteSession(ctx context.Context, x *Session, life time.Duration) (string, error) {
-	if err := s.DeleteSession(ctx, x.Hash); err != nil {
+	if x.Hash == "" { // the password alone was enough: there is no first step
+		tok, _, err := s.CreateSession(ctx, x.UserID, StageFull, life, x.IP, x.UserAgent)
+		return tok, err
+	}
+	// Exactly one sign-in becomes one session, and only while it still
+	// exists: a reset or a new password deletes it, also at this moment.
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
 		return "", err
 	}
-	tok, _, err := s.CreateSession(ctx, x.UserID, StageFull, life, x.IP, x.UserAgent)
-	return tok, err
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>$3`, x.Hash, x.UserID, s.now())
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", ErrSessionEnded
+	}
+	tok, _, err := createSession(ctx, tx, s.now(), x.UserID, StageFull, life, x.IP, x.UserAgent)
+	if err != nil {
+		return "", err
+	}
+	return tok, tx.Commit(ctx)
 }
 
 // DeleteSession signs a session out.

@@ -96,6 +96,7 @@ func (s *Server) handleRegistryChange(w http.ResponseWriter, r *http.Request) {
 			Old *proto.RegValue `json:"old"`
 		}
 		if err := s.call(ctx, d.ID, issuer, proto.KindRegSet, proto.RegSet{Path: path, RegValue: v}, &res, actionTimeout); err != nil {
+			s.auditTry(r, err, "registry.set", deviceTarget(d), "%s\\%s on %q → %s %s", path, regName(name), d.Hostname, v.Type, clip(v.Data, 500))
 			s.redirectErr(w, r, back, err)
 			return
 		}
@@ -107,6 +108,7 @@ func (s *Server) handleRegistryChange(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Saved.")
 	case "delete":
 		if err := s.call(ctx, d.ID, issuer, proto.KindRegDelete, proto.RegDelete{Path: path, Name: name}, nil, actionTimeout); err != nil {
+			s.auditTry(r, err, "registry.delete", deviceTarget(d), "deleting the value %s\\%s on %q", path, regName(name), d.Hostname)
 			s.redirectErr(w, r, back, err)
 			return
 		}
@@ -114,6 +116,7 @@ func (s *Server) handleRegistryChange(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "Deleted.")
 	case "newkey":
 		if err := s.call(ctx, d.ID, issuer, proto.KindRegNewKey, proto.RegNewKey{Path: path, Name: strings.TrimSpace(name)}, nil, actionTimeout); err != nil {
+			s.auditTry(r, err, "registry.newkey", deviceTarget(d), "creating the key %s\\%s on %q", path, strings.TrimSpace(name), d.Hostname)
 			s.redirectErr(w, r, back, err)
 			return
 		}
@@ -121,6 +124,7 @@ func (s *Server) handleRegistryChange(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, s.deviceURL(d, "/registry?path="+url.QueryEscape(path+`\`+strings.TrimSpace(name))), "Saved.")
 	case "deletekey":
 		if err := s.call(ctx, d.ID, issuer, proto.KindRegDelete, proto.RegDelete{Path: path, Key: true}, nil, actionTimeout+time.Minute); err != nil {
+			s.auditTry(r, err, "registry.deletekey", deviceTarget(d), "deleting the key %s with all it holds on %q", path, d.Hostname)
 			s.redirectErr(w, r, back, err)
 			return
 		}

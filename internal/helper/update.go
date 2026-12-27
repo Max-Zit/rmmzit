@@ -83,7 +83,11 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	if h.Dump != nil {
 		dumpFn, restoreFn = h.Dump, h.Restore
 	}
+	// Room first: earlier tries may have filled the disk.
+	h.prune(bdir)
+	pruneExcept(pkgDir, f.Name)
 	if err := dumpFn(ctx, legacy.Lookup(env, "DB"), dump); err != nil {
+		_ = os.Remove(dump) // a part of a dump is no use and takes the space
 		return fail("database backup failed, nothing was changed: %v", err)
 	}
 	prevBin := filepath.Join(bdir, "rmmzit-server-"+installed)
@@ -271,6 +275,16 @@ func (h *Helper) restoreDB(ctx context.Context, dbURL, path string) error {
 		return fmt.Errorf("pg_restore: %v: %s", err, lastLines(string(out), 3))
 	}
 	return nil
+}
+
+// pruneExcept removes the packages of earlier updates.
+func pruneExcept(dir, keep string) {
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if e.Type().IsRegular() && e.Name() != keep {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // prune keeps the three newest database backups and programs.

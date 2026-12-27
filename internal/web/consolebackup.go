@@ -103,15 +103,26 @@ func (s *Server) RunBackups(ctx context.Context) {
 	if s.DataDir == "" {
 		return
 	}
-	b := s.backupSettings(ctx)
-	now := s.now().Local()
-	if !b.Enabled || now.Hour() != b.Hour {
-		return
-	}
-	if last := b.LastRun.Local(); last.Year() == now.Year() && last.YearDay() == now.YearDay() {
+	b, err := s.loadBackupSettings(ctx)
+	if err != nil || !b.Enabled || !backupDue(b, s.now().Local()) {
 		return
 	}
 	s.startBackup("system")
+}
+
+// backupDue: the set hour passed without a backup since. So a console that
+// was off at that hour makes it up, the hour the clock skips in spring is no
+// day without a backup, and a backup made by hand earlier in the day does
+// not replace the one of the night.
+func backupDue(b BackupSettings, now time.Time) bool {
+	slot := time.Date(now.Year(), now.Month(), now.Day(), b.Hour, 0, 0, 0, now.Location())
+	if slot.After(now) {
+		slot = time.Date(now.Year(), now.Month(), now.Day()-1, b.Hour, 0, 0, 0, now.Location())
+	}
+	if b.LastRun.IsZero() { // just switched on: the first one at the set hour
+		return now.Sub(slot) < time.Hour
+	}
+	return b.LastRun.Before(slot)
 }
 
 // startBackup runs a backup in the background; false when one runs.
@@ -493,7 +504,9 @@ func (s *Server) handleBackupTest(w http.ResponseWriter, r *http.Request) {
 		s.redirectErr(w, r, back, uiErr("Save the SFTP server first."))
 		return
 	}
-	trust := r.FormValue("trust") == "1"
+	// Only the first key is trusted by a click; another one later may be
+	// somebody else's server.
+	trust := r.FormValue("trust") == "1" && b.SFTP.HostKey == ""
 	if trust {
 		c.HostKey = r.FormValue("fingerprint")
 	}
@@ -510,6 +523,17 @@ func (s *Server) handleBackupTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.SFTP.HostKey != fp {
+		// The test took a while: only the key changes, on the settings as
+		// they are now, and only for the server that was tested.
+		host := b.SFTP.Host
+		if b, err = s.loadBackupSettings(r.Context()); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if b.SFTP.Host != host || b.SFTP.HostKey != "" {
+			s.redirectErr(w, r, back, uiErr("The settings were changed meanwhile. Test again."))
+			return
+		}
 		b.SFTP.HostKey = fp
 		if err := s.store.SetSetting(r.Context(), settingBackup, b); err != nil {
 			s.serverError(w, r, err)

@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -403,6 +404,7 @@ func (t *ConsoleTLS) obtain(ctx context.Context, c CertSettings, hc *http.Client
 	if err := t.Install(certPEM.Bytes(), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder})); err != nil {
 		return err
 	}
+	_ = os.Remove(t.uploadedFile())
 	t.log.Info("certificate from Let's Encrypt installed", "host", c.Hostname)
 	return nil
 }
@@ -465,9 +467,27 @@ var dnsWait = 20 * time.Second
 
 // NeedsRenewal reports whether a certificate from Let's Encrypt expires
 // within 30 days (or there is none yet).
-func (t *ConsoleTLS) NeedsRenewal() bool {
+// or that the certificate in use is not one for host from there (an
+// uploaded one, or one for the name before a change: the first try to get
+// the new one failed).
+func (t *ConsoleTLS) NeedsRenewal(host string) bool {
 	i := t.Info()
-	return i == nil || i.Self || time.Until(i.NotAfter) < 30*24*time.Hour
+	if i == nil || i.Self || time.Until(i.NotAfter) < 30*24*time.Hour || !slices.Contains(i.Names, host) {
+		return true
+	}
+	_, err := os.Stat(t.uploadedFile())
+	return err == nil
+}
+
+// uploadedFile marks that the certificate was uploaded by an administrator.
+func (t *ConsoleTLS) uploadedFile() string { return filepath.Join(t.dir, "uploaded") }
+
+// InstallUploaded is Install for a certificate of an administrator.
+func (t *ConsoleTLS) InstallUploaded(certPEM, keyPEM []byte) error {
+	if err := t.Install(certPEM, keyPEM); err != nil {
+		return err
+	}
+	return writeFileAtomic(t.uploadedFile(), []byte("uploaded\n"), 0o600)
 }
 
 // ---- Cloudflare DNS (for the dns-01 check)

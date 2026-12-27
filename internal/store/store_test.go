@@ -89,7 +89,12 @@ func TestUsersAndTwoFactor(t *testing.T) {
 		t.Fatal("next step rejected")
 	}
 	plain, hashes := auth.NewRecoveryCodes()
-	s.SetRecoveryCodes(ctx, u.ID, hashes)
+	if err := s.SetRecoveryCodes(ctx, u.ID, "gone", hashes); !errors.Is(err, store.ErrSessionEnded) {
+		t.Fatalf("recovery codes of an ended session: %v", err)
+	}
+	if err := s.SetRecoveryCodes(ctx, u.ID, x.Hash, hashes); err != nil {
+		t.Fatal(err)
+	}
 	if ok, _ := s.UseRecoveryCode(ctx, u.ID, plain[3]); !ok {
 		t.Fatal("recovery code rejected")
 	}
@@ -127,6 +132,10 @@ func TestSessions(t *testing.T) {
 	}
 	if _, err := s.SessionByToken(ctx, tok, 0); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("pre-auth token still valid after promotion")
+	}
+	// One sign-in is one session, and an ended one is none.
+	if _, err := s.PromoteSession(ctx, x, 8*time.Hour); !errors.Is(err, store.ErrSessionEnded) {
+		t.Fatalf("a sign-in that is gone became a session: %v", err)
 	}
 	got, err := s.SessionByToken(ctx, full, time.Hour)
 	if err != nil || got.Stage != store.StageFull {

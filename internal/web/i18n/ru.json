@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "обновление отменено; снова работает версия %s",
   "the update was undone; version %s runs again: %s": "обновление отменено; снова работает версия %s: %s",
   "update failed": "обновление не удалось",
-  "works at %s": "работает по адресу %s"
+  "works at %s": "работает по адресу %s",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "Другое подтверждение вашей учётной записи ещё проверяется. Повторите попытку через минуту.",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "Оно повторяется само через день, не более трёх раз; устройство продолжает работать с версией %s.",
+  "The settings were changed meanwhile. Test again.": "Настройки тем временем изменились. Проверьте ещё раз.",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "Обновление занимает около минуты; устройство в это время не в сети. Неудачное обновление повторяется через день, не более трёх раз; заблокированное Windows — нет. Более новая версия пробуется в любом случае.",
+  "This version is not tried again by itself; the device keeps working with version %s.": "Эта версия больше не пробуется сама; устройство продолжает работать с версией %s."
 }

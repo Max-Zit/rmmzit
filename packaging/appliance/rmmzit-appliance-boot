@@ -96,7 +96,7 @@ ensure_admin() {
 write_issue() {
     tok=/var/lib/rmmzit/setup-token.txt
     if [ -f "$tok" ]; then
-        setup="Setup token:   $(cat "$tok")
+        setup="Setup token:   $(runuser -u rmmzit -- head -c 200 "$tok")
                  Open the console, enter the token and create the first
                  administrator."
     else

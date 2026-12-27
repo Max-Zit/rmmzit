@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "l'aggiornamento è stato annullato; è di nuovo in funzione la versione %s",
   "the update was undone; version %s runs again: %s": "l'aggiornamento è stato annullato; è di nuovo in funzione la versione %s: %s",
   "update failed": "aggiornamento non riuscito",
-  "works at %s": "funziona su %s"
+  "works at %s": "funziona su %s",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "Un'altra conferma del tuo account è ancora in verifica. Riprova tra un momento.",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "Viene ritentato da solo dopo un giorno, al massimo tre volte; il dispositivo continua a funzionare con la versione %s.",
+  "The settings were changed meanwhile. Test again.": "Le impostazioni sono state modificate nel frattempo. Prova di nuovo.",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "L'aggiornamento dura circa un minuto; nel frattempo il dispositivo è offline. Un aggiornamento non riuscito viene ritentato dopo un giorno, al massimo tre volte; quello bloccato da Windows no. Una versione più recente viene tentata in ogni caso.",
+  "This version is not tried again by itself; the device keeps working with version %s.": "Questa versione non viene più ritentata da sola; il dispositivo continua a funzionare con la versione %s."
 }

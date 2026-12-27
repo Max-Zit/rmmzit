@@ -32,7 +32,7 @@
   <h2>{{template "icon" "refresh"}}{{.T "Automatic updates"}}</h2>
   <form method="post" action="/settings/agents" class="stack">
     <label class="check"><input type="checkbox" name="auto" value="1" {{if .Data.Settings.Auto}}checked{{end}}>{{.T "Update outdated agents automatically when they connect"}}</label>
-    <small class="muted">{{.T "The update takes about a minute; the device is offline meanwhile. An update that failed is not repeated by itself; a newer version is tried again."}}</small>
+    <small class="muted">{{.T "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case."}}</small>
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
@@ -44,7 +44,7 @@
     <span>{{.T "%d agents run an older version." .Data.Outdated}}</span>
     <button class="secondary sm">{{.T "Update all online agents now"}}</button>
   </form>
-  {{if .Data.Failed}}<p class="small muted">{{.T "Devices whose update failed are left out; try them again on the page of the device."}}</p>{{end}}
+  {{if .Data.GivenUp}}<p class="small muted">{{.T "Devices whose update failed are left out; try them again on the page of the device."}}</p>{{end}}
   {{else if .Data.Packages.List}}<p class="muted">{{.T "All agents run the current version."}}</p>{{end}}
   {{if .Data.Devices}}
   <div class="table-wrap mt"><table>

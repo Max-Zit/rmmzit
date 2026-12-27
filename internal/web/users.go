@@ -231,9 +231,12 @@ func (s *Server) showAccount(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	d.Sessions, d.Current = list, sessionFrom(r).Hash
-	if tf, err := s.store.GetTwoFactor(r.Context(), u.ID); err == nil {
-		d.TOTP, d.Apps = tf.Enabled, tf.Apps
+	tf, err := s.store.GetTwoFactor(r.Context(), u.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
 	}
+	d.TOTP, d.Apps = tf.Enabled, tf.Apps
 	if d.Keys, err = s.store.SecurityKeys(r.Context(), u.ID); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -292,8 +295,8 @@ func (s *Server) handleAccountRecovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plain, hashed := auth.NewRecoveryCodes()
-	if err := s.store.SetRecoveryCodes(r.Context(), u.ID, hashed); err != nil {
-		s.serverError(w, r, err)
+	if err := s.store.SetRecoveryCodes(r.Context(), u.ID, sessionFrom(r).Hash, hashed); err != nil {
+		s.factorFailed(w, r, err)
 		return
 	}
 	s.audit(r, "2fa.recovery", "user:"+u.Username, "new recovery codes made; the old ones no longer work")

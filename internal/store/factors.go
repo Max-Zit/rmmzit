@@ -288,9 +288,11 @@ func (s *Store) UseRecoveryCode(ctx context.Context, userID int64, code string) 
 }
 
 // SetRecoveryCodes replaces the recovery codes.
-func (s *Store) SetRecoveryCodes(ctx context.Context, userID int64, hashes []string) error {
-	_, err := s.db.Exec(ctx, `UPDATE users SET recovery_codes=$2 WHERE id=$1 AND totp_enabled`, userID, hashes)
-	return err
+func (s *Store) SetRecoveryCodes(ctx context.Context, userID int64, session string, hashes []string) error {
+	return s.changeFactors(ctx, userID, session, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE users SET recovery_codes=$2 WHERE id=$1`, userID, hashes)
+		return err
+	})
 }
 
 // ResetTwoFactor removes every second factor (an administrator does this

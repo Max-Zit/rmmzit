@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "更新は元に戻されました。バージョン %s が再び動作しています",
   "the update was undone; version %s runs again: %s": "更新は元に戻されました。バージョン %s が再び動作しています: %s",
   "update failed": "更新に失敗",
-  "works at %s": "%s で使用可能"
+  "works at %s": "%s で使用可能",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "このアカウントの別の確認をまだ処理中です。少し待ってからもう一度お試しください。",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "1 日後に自動で再試行されます (最大 3 回)。デバイスはバージョン %s のまま動作します。",
+  "The settings were changed meanwhile. Test again.": "その間に設定が変更されました。もう一度テストしてください。",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "更新には約 1 分かかり、その間デバイスはオフラインになります。失敗した更新は 1 日後に再試行されます (最大 3 回)。Windows がブロックしたものは再試行されません。新しいバージョンは必ず試行されます。",
+  "This version is not tried again by itself; the device keeps working with version %s.": "このバージョンは自動では再試行されません。デバイスはバージョン %s のまま動作します。"
 }

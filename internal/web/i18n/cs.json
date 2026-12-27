@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "aktualizace byla vrácena zpět; znovu běží verze %s",
   "the update was undone; version %s runs again: %s": "aktualizace byla vrácena zpět; znovu běží verze %s: %s",
   "update failed": "aktualizace selhala",
-  "works at %s": "funguje na adrese %s"
+  "works at %s": "funguje na adrese %s",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "Jiné potvrzení vašeho účtu se ještě ověřuje. Zkuste to za chvíli znovu.",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "Po jednom dni se sama zkusí znovu, nejvýše třikrát; zařízení dál pracuje s verzí %s.",
+  "The settings were changed meanwhile. Test again.": "Nastavení se mezitím změnilo. Otestujte znovu.",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "Aktualizace trvá asi minutu; zařízení je mezitím offline. Neúspěšná aktualizace se zkusí znovu po jednom dni, nejvýše třikrát; ta, kterou zablokoval Windows, ne. Novější verze se zkusí v každém případě.",
+  "This version is not tried again by itself; the device keeps working with version %s.": "Tato verze se už sama nezkouší; zařízení dál pracuje s verzí %s."
 }

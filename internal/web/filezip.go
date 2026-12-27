@@ -38,6 +38,8 @@ func (s *Server) handleFolderZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	r, done := s.watched(r, d.ID)
+	defer done()
 	if paths := r.Form["path"]; len(paths) > 1 {
 		s.zipSelection(w, r, d, paths)
 		return
@@ -60,8 +62,8 @@ func (s *Server) handleFolderZip(w http.ResponseWriter, r *http.Request) {
 	j.folder(r.Context(), top, "", 0)
 	j.writeSkipped()
 	_ = j.zw.Close()
-	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded folder %s as ZIP from %q: %d files, %d bytes, %d skipped",
-		top.Path, d.Hostname, j.files, j.bytes, j.skipped)
+	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded folder %s as ZIP from %q: %d files, %d bytes, %d skipped%s",
+		top.Path, d.Hostname, j.files, j.bytes, j.skipped, cutShort(r))
 }
 
 // folder adds the entries of one listing under prefix.
@@ -181,8 +183,16 @@ func (s *Server) zipSelection(w http.ResponseWriter, r *http.Request, d *store.D
 	}
 	j.writeSkipped()
 	_ = j.zw.Close()
-	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded %d copied items as ZIP from %q: %d files, %d bytes, %d skipped",
-		len(paths), d.Hostname, j.files, j.bytes, j.skipped)
+	s.audit(r, "file.download.folder", "device:"+strconv.FormatInt(d.ID, 10), "downloaded %d copied items as ZIP from %q: %d files, %d bytes, %d skipped%s",
+		len(paths), d.Hostname, j.files, j.bytes, j.skipped, cutShort(r))
+}
+
+// cutShort notes in the audit log that a download did not reach its end.
+func cutShort(r *http.Request) string {
+	if r.Context().Err() != nil {
+		return " (ended early)"
+	}
+	return ""
 }
 
 // zipEntryName: one path element as the agent listed it. Names come from

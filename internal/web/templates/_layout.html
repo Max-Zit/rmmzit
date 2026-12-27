@@ -270,7 +270,7 @@
 {{/* A security key instead of the code of a form (static/app.js); hidden without JavaScript. */}}
 {{define "keybutton"}}{{$p := .P}}<input type="hidden" name="key"><button type="button" class="secondary" data-key-ask="{{.Offer}}" data-key-fail="{{$p.T "The browser got no answer from the key. Try again."}}" hidden>{{template "icon" "key"}}{{$p.T "Use a security key"}}</button><p class="err-note" role="alert" hidden></p>{{end}}
 
-{{define "tryreason"}}{{$p := .P}}{{with .Try}}{{if eq .Reason "blocked"}}{{$p.T "Windows blocked the new program (Smart App Control or an application control policy)."}}{{else if .Detail}}{{$p.T "The installer reported: %s" (controls .Detail)}}{{else if .Started}}{{$p.T "The device came back with the old version."}}{{else}}{{$p.T "The connection ended before the agent answered, %d times." .Lost}}{{end}}{{end}}{{end}}
+{{define "tryreason"}}{{$p := .P}}{{with .Try}}{{if eq .Reason "blocked"}}{{$p.T "Windows blocked the new program (Smart App Control or an application control policy)."}}{{else if .Detail}}{{$p.T "The installer reported: %s" (controls .Detail)}}{{else}}{{$p.T "The device came back with the old version."}}{{end}}{{end}}{{end}}
 
 {{define "passagetable"}}{{$p := .P}}{{$back := .Back}}<div class="table-wrap"><table>
   <thead><tr><th>{{$p.T "Target"}}</th><th>{{$p.T "Through"}}</th><th>{{$p.T "Status"}}</th></tr></thead>

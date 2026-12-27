@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -26,6 +27,7 @@ const stepUpFresh = 15 * time.Minute
 
 var (
 	errStepUpBlocked = uiErr("Too many failed attempts. Try again later.")
+	errStepUpBusy    = uiErr("Another confirmation of your account is still being checked. Try again in a moment.")
 	errSignInAgain   = uiErr("Sign out and sign in again to confirm it is you, then repeat this within 15 minutes.")
 	errWrongCode     = uiErr("The code is wrong or was already used.")
 	errWrongPassword = uiErr("The current password is wrong.")
@@ -40,6 +42,7 @@ const (
 	stepSignInAgain                   // nothing to check here: a fresh sign-in is needed (not counted)
 	stepUsed                          // a right code, but used before (not counted)
 	stepClosed                        // codes are closed for the account (not counted)
+	stepLate                          // the challenge of the security key is gone (not counted)
 )
 
 // stepUp runs check under the sign-in protection and reports whether the
@@ -54,9 +57,15 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	// before the next one is looked at.
 	release, ok := s.guard.hold(ctx, u.ID)
 	if !ok {
-		return false // the browser went away
+		if ctx.Err() == nil {
+			fail(errStepUpBusy)
+		}
+		return false // (or the browser went away)
 	}
 	defer release()
+	// From here on the answer counts, also when the browser goes away.
+	r = r.WithContext(context.WithoutCancel(ctx))
+	ctx = r.Context()
 	// The session may have ended while the request waited (too many wrong
 	// answers of others of its requests, a sign-out).
 	if _, err := s.store.SessionByHash(ctx, x.Hash); errors.Is(err, store.ErrNotFound) {
@@ -88,15 +97,19 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	case stepRight:
 		s.guard.stepClear(x.Hash)
 		return true
-	case stepSignInAgain, stepUsed, stepClosed:
+	case stepSignInAgain, stepUsed, stepClosed, stepLate:
 		s.guard.stepRelease(x.Hash)
 		fail(stepErr(res))
 		return false
 	}
 	s.guard.fail(ctx, ip, u.Username, reason)
 	if n >= stepUpMax {
-		_ = s.store.DeleteSession(ctx, x.Hash)
-		s.guard.stepClear(x.Hash)
+		// The count stays when the session could not be deleted.
+		if err := s.store.DeleteSession(ctx, x.Hash); err == nil {
+			s.guard.stepClear(x.Hash)
+		} else {
+			s.log.Error("cannot end a session", "err", err)
+		}
 		s.audit(r, "session.end", "user:"+u.Username, "session ended after %d wrong confirmations (%s)", stepUpMax, reason)
 		s.clearSessionCookie(w, r)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)

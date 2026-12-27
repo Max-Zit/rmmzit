@@ -145,14 +145,22 @@ func stepErr(res stepResult) error {
 		return errCodesClosed
 	case stepSignInAgain:
 		return errSignInAgain
+	case stepLate:
+		return errTooLate
 	}
 	return nil
 }
 
+// holdWait is how long a check waits for the ones before it (the password
+// of a directory account may take that long).
+const holdWait = 40 * time.Second
+
 // hold makes the checks of one account's codes wait for each other; false
-// when the browser went away meanwhile.
+// when the browser went away meanwhile or it took too long.
 func (g *loginGuard) hold(ctx context.Context, userID int64) (release func(), ok bool) {
-	return g.slot(ctx, "user "+strconv.FormatInt(userID, 10), 1)
+	wctx, cancel := context.WithTimeout(ctx, holdWait)
+	defer cancel()
+	return g.slot(wctx, "user "+strconv.FormatInt(userID, 10), 1)
 }
 
 func (g *loginGuard) codesClosed(ip, username string, known bool) bool {
@@ -400,7 +408,11 @@ func (s *Server) offerKeys(w http.ResponseWriter, r *http.Request, u *store.User
 func (s *Server) checkKey(r *http.Request, u *store.User, session, purpose, answer string) (stepResult, *store.SecurityKey, error) {
 	challenge := s.factors.takeChallenge(session, purpose, s.now())
 	var a webauthn.Assertion
-	if challenge == nil || !u.TOTPEnabled || len(answer) > maxKeyJSON || json.Unmarshal([]byte(answer), &a) != nil {
+	if challenge == nil {
+		// Too slow, or another tab asked meanwhile: no guess.
+		return stepLate, nil, nil
+	}
+	if !u.TOTPEnabled || len(answer) > maxKeyJSON || json.Unmarshal([]byte(answer), &a) != nil {
 		return stepWrong, nil, nil
 	}
 	keys, err := s.keysHere(r, u.ID)

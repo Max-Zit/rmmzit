@@ -196,7 +196,7 @@ echo
 say "RMMZit $REL_VERSION is running"
 echo "  Web console:  https://${IP:-<this server>}:8443"
 if [ -f /var/lib/rmmzit/setup-token.txt ]; then
-    echo "  Setup token:  $(cat /var/lib/rmmzit/setup-token.txt)"
+    echo "  Setup token:  $(runuser -u rmmzit -- head -c 200 /var/lib/rmmzit/setup-token.txt)"
     echo "  Open the console, enter the setup token and create the first administrator."
 fi
 echo "  The browser warns about the certificate once; see Settings -> Certificate for a trusted one."

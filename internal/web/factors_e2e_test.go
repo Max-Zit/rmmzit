@@ -225,15 +225,6 @@ func TestFactorWithRecoveryCode(t *testing.T) {
 	}
 }
 
-// at asks from another address of the console.
-func (c *client) at(host, path string, kv ...string) resp {
-	f := map[string][]string{}
-	for i := 0; i+1 < len(kv); i += 2 {
-		f[kv[i]] = append(f[kv[i]], kv[i+1])
-	}
-	return c.do(http.MethodPost, path, f, map[string]string{"Host": host, "Origin": "http://" + host})
-}
-
 var createRE = regexp.MustCompile(`data-key-create="([^"]*)"`)
 
 type keyOpts struct {

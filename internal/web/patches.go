@@ -71,7 +71,7 @@ func (p PatchPolicy) pick(r *proto.PatchReport, seen map[string]time.Time, now t
 	var ids []string
 	for i := range r.Updates {
 		u := &r.Updates[i]
-		if u.Upgrade() || (p.Mode == PatchAutoSecurity && !u.Security()) || !proto.ValidUpdateID(u.ID) {
+		if u.Upgrade() || u.Held() || (p.Mode == PatchAutoSecurity && !u.Security()) || !proto.ValidUpdateID(u.ID) {
 			continue
 		}
 		if !u.Definitions() && ringWaits(seen[u.ID+"\x00"], p.DelayDays, now) {
@@ -327,6 +327,9 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 			_, until, _ = mw.windowSpan(now) // it must not start after the window
 		}
 		in := proto.PatchInstall{IDs: ids, Reboot: p.restartMode() == RestartAuto, By: "automatic"}
+		if !until.IsZero() {
+			in.RebootBefore = &until // an installation may take longer than the window
+		}
 		d := &store.Device{ID: dp.ID, Hostname: dp.Hostname}
 		qctx := ctx
 		if l != nil { // it runs only while this policy still asks for it

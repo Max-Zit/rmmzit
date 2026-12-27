@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -235,6 +236,16 @@ func (s *Server) fsDone(w http.ResponseWriter, r *http.Request, d *store.Device,
 	s.redirect(w, r, s.filesURL(d, dir), ok)
 }
 
+// watched gives a request that ends when its user loses access to the
+// device (signed out, disabled, another role or customer): a large transfer
+// may take hours.
+func (s *Server) watched(r *http.Request, deviceID int64) (*http.Request, func()) {
+	ctx, cancel := context.WithCancel(r.Context())
+	r = r.WithContext(ctx)
+	go s.watchAccess(ctx, cancel, r, deviceID, (*store.User).CanWrite)
+	return r, cancel
+}
+
 func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	d := s.deviceForFiles(w, r)
 	if d == nil {
@@ -244,6 +255,8 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	// Large files take longer than the server's default write timeout.
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{})
+	r, done := s.watched(r, d.ID)
+	defer done()
 	var first proto.FSReadResult
 	if err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSRead, proto.FSRead{Path: p, Length: proto.FSChunk}, &first, fsTimeout); err != nil {
 		s.redirect(w, r, s.filesURL(d, winParent(p)), err.Error())
@@ -283,6 +296,8 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
 	_ = rc.SetWriteDeadline(time.Time{})
+	r, done := s.watched(r, d.ID)
+	defer done()
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -385,9 +400,7 @@ func (s *Server) handleFileMkdir(w http.ResponseWriter, r *http.Request) {
 	}
 	p := winJoin(dir, name)
 	err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSMkdir, proto.FSPath{Path: p}, nil, fsTimeout)
-	if err == nil {
-		s.audit(r, "file.mkdir", "device:"+strconv.FormatInt(d.ID, 10), "created folder %s on %q", p, d.Hostname)
-	}
+	s.auditTry(r, err, "file.mkdir", "device:"+strconv.FormatInt(d.ID, 10), "created folder %s on %q", p, d.Hostname)
 	s.fsDone(w, r, d, dir, err, "Folder created.")
 }
 
@@ -404,9 +417,7 @@ func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) {
 	}
 	to := winJoin(dir, name)
 	err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSRename, proto.FSRename{From: from, To: to}, nil, fsTimeout)
-	if err == nil {
-		s.audit(r, "file.rename", "device:"+strconv.FormatInt(d.ID, 10), "renamed %s to %s on %q", from, to, d.Hostname)
-	}
+	s.auditTry(r, err, "file.rename", "device:"+strconv.FormatInt(d.ID, 10), "renamed %s to %s on %q", from, to, d.Hostname)
 	s.fsDone(w, r, d, dir, err, "Renamed.")
 }
 
@@ -418,9 +429,7 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	p := r.FormValue("path")
 	rec := r.FormValue("recursive") == "1"
 	err := s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSDelete, proto.FSPath{Path: p, Recursive: rec}, nil, 5*time.Minute)
-	if err == nil {
-		s.audit(r, "file.delete", "device:"+strconv.FormatInt(d.ID, 10), "deleted %s (recursive %v) on %q", p, rec, d.Hostname)
-	}
+	s.auditTry(r, err, "file.delete", "device:"+strconv.FormatInt(d.ID, 10), "deleted %s (recursive %v) on %q", p, rec, d.Hostname)
 	s.fsDone(w, r, d, winParent(p), err, "Deleted.")
 }
 
@@ -492,9 +501,7 @@ func (s *Server) handleFileChmod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = s.call(r.Context(), d.ID, s.issuer(r), proto.KindFSChmod, proto.FSChmod{Path: p, Mode: mode, Owner: owner}, nil, fsTimeout)
-	if err == nil {
-		s.audit(r, "file.chmod", "device:"+strconv.FormatInt(d.ID, 10), "changed permissions of %s on %q%s", p, d.Hostname, permNote(mode, owner))
-	}
+	s.auditTry(r, err, "file.chmod", "device:"+strconv.FormatInt(d.ID, 10), "changed permissions of %s on %q%s", p, d.Hostname, permNote(mode, owner))
 	s.fsDone(w, r, d, dir, err, "Permissions changed.")
 }
 

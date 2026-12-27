@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "更新已撤销；版本 %s 已恢复运行",
   "the update was undone; version %s runs again: %s": "更新已撤销；版本 %s 已恢复运行：%s",
   "update failed": "更新失败",
-  "works at %s": "适用于 %s"
+  "works at %s": "适用于 %s",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "您帐户的另一次确认仍在检查中。请稍后重试。",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "一天后会自动重试，最多三次；设备继续使用版本 %s 运行。",
+  "The settings were changed meanwhile. Test again.": "设置在此期间已被更改。请重新测试。",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "更新大约需要一分钟，期间设备处于离线状态。失败的更新会在一天后重试，最多三次；被 Windows 阻止的更新不会重试。更新的版本始终会尝试。",
+  "This version is not tried again by itself; the device keeps working with version %s.": "此版本不再自动重试；设备继续使用版本 %s 运行。"
 }

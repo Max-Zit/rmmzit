@@ -811,6 +811,9 @@ func taskPatchInstall(s *Server, ctx context.Context, d *store.Device, t *store.
 		before = rep.Install.Started
 	}
 	a.Tag = patchTag(d, t)
+	if tooOldFor(d, "0.31.0") {
+		a.RebootBefore = nil // older agents refuse what they do not know
+	}
 	if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindPatchInstall, a.PatchInstall, nil, actionTimeout); err != nil {
 		return taskOutcome{}, err
 	}

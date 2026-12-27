@@ -248,3 +248,11 @@ func (s *Server) AutoUpdateForTest(d *store.Device) {
 
 // NoteTryForTest handles what a hello says about the last update.
 func (s *Server) NoteTryForTest(id int64, h *proto.Hello) { s.noteTry(context.Background(), id, h) }
+
+// PackageSumForTest is the hash of the package offered to a device.
+func (s *Server) PackageSumForTest(d *store.Device) string { return s.packages().For(d).SHA256 }
+
+// TriedAlreadyForTest: the package is not offered by itself after this try.
+func (s *Server) TriedAlreadyForTest(d *store.Device, t *store.UpdateTry) bool {
+	return s.packages().triedAlready(d, t, s.now())
+}

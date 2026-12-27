@@ -241,6 +241,9 @@ type agentConn struct {
 	at         time.Time // when the message being handled was read
 }
 
+// errNoAnswer: the device is connected, but the time for the answer is up.
+var errNoAnswer = errors.New("the device did not answer in time")
+
 // ErrOffline is returned for commands to a device without a channel.
 var ErrOffline = errors.New("the device is offline")
 
@@ -339,7 +342,7 @@ func (s *Server) await(ctx context.Context, c *agentConn, issuer string, cmd pro
 		if s.hub.get(deviceID) != c {
 			return ErrOffline
 		}
-		return errors.New("the device did not answer in time")
+		return errNoAnswer
 	}
 }
 

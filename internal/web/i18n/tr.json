@@ -2287,5 +2287,10 @@
   "the update was undone; version %s runs again": "güncelleme geri alındı; yeniden %s sürümü çalışıyor",
   "the update was undone; version %s runs again: %s": "güncelleme geri alındı; yeniden %s sürümü çalışıyor: %s",
   "update failed": "güncelleme başarısız",
-  "works at %s": "%s adresinde çalışır"
+  "works at %s": "%s adresinde çalışır",
+  "Another confirmation of your account is still being checked. Try again in a moment.": "Hesabınızın başka bir onayı hâlâ denetleniyor. Birazdan yeniden deneyin.",
+  "It is tried again by itself after a day, at most three times; the device keeps working with version %s.": "Bir gün sonra kendiliğinden yeniden denenir, en fazla üç kez; cihaz %s sürümüyle çalışmaya devam eder.",
+  "The settings were changed meanwhile. Test again.": "Ayarlar bu arada değişti. Yeniden sınayın.",
+  "The update takes about a minute; the device is offline meanwhile. An update that failed is tried again after a day, at most three times; one that Windows blocked is not. A newer version is tried in any case.": "Güncelleme yaklaşık bir dakika sürer; bu sırada cihaz çevrimdışıdır. Başarısız olan bir güncelleme bir gün sonra yeniden denenir, en fazla üç kez; Windows'un engellediği denenmez. Daha yeni bir sürüm her durumda denenir.",
+  "This version is not tried again by itself; the device keeps working with version %s.": "Bu sürüm artık kendiliğinden denenmez; cihaz %s sürümüyle çalışmaya devam eder."
 }
