@@ -99,6 +99,8 @@ type Hello struct {
 	// DomainController: the computer is an Active Directory domain
 	// controller (agents 0.28+; nil: not known).
 	DomainController *bool `json:"domain_controller,omitempty"`
+	// UpdateFailed: the last update of the agent was undone (agents 0.31+).
+	UpdateFailed *UpdateFailed `json:"update_failed,omitempty"`
 }
 
 // Welcome tells the agent how often to report.

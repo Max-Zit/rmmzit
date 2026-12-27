@@ -54,7 +54,8 @@ func uiTexts(t *testing.T) map[string]bool {
 	for _, k := range []string{"Done.", "Nothing had to be changed.", "Removed from %s groups: %s", "Removed from %s groups: %s. Not removed from: %s",
 		"Done. The password is shown once on the Active Directory page of the device.", "Done, but not added to: %s. The password is shown once on the Active Directory page of the device.",
 		"refused by %s", "Cancelled. FullZit was not connected.", "The connection has ended.", "The password was shown already or is too old. Set a new one.",
-		"warning", "critical", "unknown"} {
+		"warning", "critical", "unknown", "Windows blocked the new agent (Smart App Control or an application control policy); version %s runs again",
+		"the update was undone; version %s runs again", "the update was undone; version %s runs again: %s"} {
 		out[k] = true
 	}
 	// The checks of the agent and its answers that people see.

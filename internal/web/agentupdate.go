@@ -216,15 +216,26 @@ func (s *Server) updateDevice(ctx context.Context, d *store.Device, issuer strin
 	var res struct {
 		Started bool `json:"started"`
 	}
+	if !s.Connected(d.ID) {
+		return ErrOffline
+	}
 	err := s.call(ctx, d.ID, issuer, proto.KindAgentUpdate, proto.AgentUpdate{Version: pkg.Version, SHA256: pkg.SHA256, Size: pkg.Size}, &res, 10*time.Minute)
 	if err == nil && !res.Started {
-		err = errors.New("the agent did not start the update")
+		return errors.New("the agent did not start the update")
+	}
+	// An error the agent reports (a failed download, a running script) is no
+	// try; a connection that ended first may be one.
+	if err == nil || errors.Is(err, ErrOffline) {
+		if err := s.store.SaveUpdateTry(context.WithoutCancel(ctx), d.ID, pkg.Version, pkg.SHA256, err == nil); err != nil {
+			s.log.Warn("cannot note the agent update", "device", d.ID, "err", err)
+		}
 	}
 	return err
 }
 
 // autoUpdate offers the package to a device that just connected with an
-// older agent (at most once per autoRetry).
+// older agent (at most once per autoRetry, and each package once: a try
+// that failed is repeated by hand only, see updatefail.go).
 func (s *Server) autoUpdate(d *store.Device, version string) {
 	pkg := s.packages().For(d)
 	if !pkg.Outdated(version) {
@@ -253,6 +264,9 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	if !s.AgentUpdate(ctx).Auto {
+		return
+	}
+	if t, err := s.store.UpdateTry(ctx, d.ID); err != nil || s.packages().triedAlready(d, t) {
 		return
 	}
 	s.pkg.mu.Lock()
@@ -309,6 +323,7 @@ type agentUpdatesData struct {
 	Devices  []*store.Device
 	Outdated int
 	Online   map[int64]bool
+	Failed   map[int64]*store.UpdateTry
 }
 
 func (s *Server) handleAgentUpdates(w http.ResponseWriter, r *http.Request) {
@@ -317,11 +332,19 @@ func (s *Server) handleAgentUpdates(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	d := &agentUpdatesData{Settings: s.AgentUpdate(r.Context()), Packages: s.packages(), Devices: list, Online: map[int64]bool{}}
+	tries, err := s.store.UpdateTries(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d := &agentUpdatesData{Settings: s.AgentUpdate(r.Context()), Packages: s.packages(), Devices: list, Online: map[int64]bool{}, Failed: map[int64]*store.UpdateTry{}}
 	for _, dev := range list {
 		d.Online[dev.ID] = s.Connected(dev.ID)
 		if d.Packages.Offers(dev) {
 			d.Outdated++
+		}
+		if t := d.Packages.failedTry(dev, tries[dev.ID], s.now()); t != nil {
+			d.Failed[dev.ID] = t
 		}
 	}
 	s.render(w, r, http.StatusOK, "agentupdates", &Page{Title: "Agent updates", Nav: "settings", Data: d})
@@ -427,9 +450,15 @@ func (s *Server) handlePackageUpload(w http.ResponseWriter, r *http.Request) {
 	s.redirect(w, r, back, translate(s.lang(r, userFrom(r)), "Agent installer %s uploaded.", pkg.Version))
 }
 
-// handleUpdateAll updates every connected, outdated agent now.
+// handleUpdateAll updates every connected, outdated agent now, except where
+// this package failed before (tried again on the page of the device).
 func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.Devices(r.Context(), userFrom(r), store.DeviceFilter{Limit: 2000})
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	tries, err := s.store.UpdateTries(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -438,7 +467,7 @@ func (s *Server) handleUpdateAll(w http.ResponseWriter, r *http.Request) {
 	issuer := s.issuer(r)
 	queued := 0
 	for _, d := range list {
-		if !pkgs.Offers(d) || !s.Connected(d.ID) {
+		if !pkgs.Offers(d) || !s.Connected(d.ID) || pkgs.failedTry(d, tries[d.ID], s.now()) != nil {
 			continue
 		}
 		if _, err := s.queueTask(r.Context(), d, issuer, "agent.update", "Update the agent to %s", []string{pkgs.For(d).Version}, struct{}{}); err != nil {

@@ -46,6 +46,7 @@ type deviceData struct {
 	Software  []proto.Software
 	SwQuery   string
 	Package   *Packages
+	Failed    *store.UpdateTry // the offered agent version was tried and did not stay
 	Health    *store.DiskHealthState
 	Forecast  []DiskForecast
 	NetChecks []store.NetCheckState
@@ -73,6 +74,9 @@ func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	dd := &deviceData{D: d, Inv: d.Inventory, Online: d.Online(s.now(), onlineWindow) && s.Connected(d.ID), Now: s.now(), Package: s.packages()}
 	dd.IsoError = s.isoErrs.get(d.ID)
+	if t, err := s.store.UpdateTry(r.Context(), d.ID); err == nil {
+		dd.Failed = dd.Package.failedTry(d, t, s.now())
+	}
 	if list, err := s.store.Passages(r.Context(), d.ID, 10); err == nil {
 		dd.Passages = slices.DeleteFunc(list, func(p store.LanPassage) bool { return !p.Active() })
 	}

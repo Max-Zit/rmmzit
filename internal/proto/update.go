@@ -25,6 +25,22 @@ type AgentUpdate struct {
 	Size    int64  `json:"size"`
 }
 
+// UpdateFailed tells the server that the last update of the agent did not
+// stay and the previous version runs again (Hello, agents 0.31+).
+type UpdateFailed struct {
+	Version string `json:"version"`          // that was to be installed
+	Reason  string `json:"reason,omitempty"` // UpdateBlocked, UpdateInstaller or "" (not known)
+	Detail  string `json:"detail,omitempty"` // the message of the installer
+}
+
+const (
+	// UpdateBlocked: Windows refused to run the new program (Smart App
+	// Control, an application control policy, AppLocker).
+	UpdateBlocked = "blocked"
+	// UpdateInstaller: the installer failed; Detail has its message.
+	UpdateInstaller = "installer"
+)
+
 // CompareVersions compares dotted versions such as 0.2.10 and 0.2.9
 // numerically (-1, 0, 1). A suffix after the numbers ("-dev") sorts before
 // the plain version.

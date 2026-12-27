@@ -83,7 +83,12 @@ func selfUpdate(ctx context.Context, a proto.AgentUpdate) (*UpdateResult, error)
 		updating.Store(false)
 	}
 	self.Log.Info("installing agent update", "version", a.Version, "file", path)
-	if err := RunInstaller(path, filepath.Join(filepath.Dir(path), "update-"+a.Version+".log")); err != nil {
+	logFile := filepath.Join(filepath.Dir(path), "update-"+a.Version+".log")
+	if err := self.writePending(pendingUpdate{Version: a.Version, Log: filepath.Base(logFile), At: time.Now()}); err != nil {
+		self.Log.Warn("cannot note the update", "err", err)
+	}
+	if err := RunInstaller(path, logFile); err != nil {
+		_ = os.Remove(self.pendingPath())
 		again()
 		return nil, fmt.Errorf("cannot start the installer: %w", err)
 	}

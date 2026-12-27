@@ -1017,6 +1017,7 @@ func (s *Server) agentMessage(ctx context.Context, c *agentConn, d *store.Device
 		}
 		s.stopResumed(c, h.Resume)
 		s.askLostInventory(ctx, c)
+		s.noteTry(ctx, d.ID, h)
 		go s.autoUpdate(d, h.AgentVersion) // #nosec G118 -- outlives the agent's message; own timeouts inside
 		// Only this device's waiting work: after a server restart hundreds
 		// of agents connect within seconds.
