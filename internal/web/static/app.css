@@ -582,8 +582,10 @@ table.factors details.pop[open] { display: block; margin: 0 0 8px; }
 table.factors details.pop[open] > .pop-body { position: static; box-shadow: none; min-width: 0; margin-top: 8px; }
 .factor-buttons .btn, .factor-buttons button { white-space: normal; text-align: left; max-width: 100%; }
 @media (max-width: 640px) {
-  table.factors td.actions { white-space: normal; }
-  table.factors td.actions > * { display: block; margin: 0 0 6px; width: max-content; max-width: 100%; margin-left: auto; }
-  table.factors details.pop[open] { width: auto; }
+  table.factors, table.factors tbody, table.factors tr, table.factors td:not(.hide-sm) { display: block; }
+  table.factors thead { display: none; }
+  table.factors tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.factors td { border: 0; padding: 4px 0; }
+  table.factors td.actions { white-space: normal; text-align: left; }
   table.factors .pop-body form.row > input { flex-basis: 100%; min-width: 0; }
 }
