@@ -199,7 +199,7 @@ The site page offers the downloads and the exact commands. Agents update themsel
 
 *Settings → RMMZit updates* checks GitHub for new releases and installs them (optionally automatically). Only releases signed with the RMMZit release key are installed; the server backs up its database first and rolls back if the new version does not start. The *Testing* update channel offers release candidates for a test console before they become official.
 
-*Settings → Console backup* keeps daily backups of the database, keys and certificates; `rmmzit-server -restore FILE` (or the appliance setup menu) restores them on a new machine.
+*Settings → Console backup* keeps daily backups of the database, keys and certificates; `rmmzit-server -restore FILE` (or the appliance setup menu) restores them on a new machine; the restored console then waits for an administrator before it does anything by itself.
 
 ## Security
 

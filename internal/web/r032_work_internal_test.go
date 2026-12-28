@@ -6,12 +6,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -400,7 +402,9 @@ func TestPackageDownloadTime(t *testing.T) {
 	for range cap(packageSlots) {
 		packageSlots <- struct{}{}
 	}
+	var free atomic.Bool
 	time.AfterFunc(time.Second, func() {
+		free.Store(true)
 		for range cap(packageSlots) {
 			<-packageSlots
 		}
@@ -410,6 +414,20 @@ func TestPackageDownloadTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Body.Close()
+	if free.Load() {
+		t.Fatal("the answer began only after the wait: agents would have given up")
+	}
+	if got, err := io.ReadAll(r.Body); err != nil || string(got) != body || !free.Load() {
+		t.Fatalf("%d bytes, %v", len(got), err)
+	}
+	open := func() int {
+		e.srv.pkg.mu.Lock()
+		defer e.srv.pkg.mu.Unlock()
+		return len(e.srv.pkg.downloads)
+	}
+	for end := time.Now().Add(10 * time.Second); open() != 0 && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond) // the server is about to end it
+	}
 	if r.StatusCode != http.StatusOK || r.ContentLength != int64(len(body)) {
 		t.Fatalf("%d, %d bytes", r.StatusCode, r.ContentLength)
 	}

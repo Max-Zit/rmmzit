@@ -512,6 +512,7 @@ article.doc ul, article.doc ol { padding-left: 22px; margin: 0 0 14px; }
 article.doc li { margin-bottom: 5px; }
 article.doc table { margin: 8px 0 16px; font-size: 13.5px; }
 article.doc pre { margin: 6px 0 16px; }
+article.doc code { overflow-wrap: anywhere; }
 .callout { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
 .callout.warn { border-left-color: #f59e0b; background: var(--warn-bg); }
 .callout.tip { border-left-color: #10b981; background: var(--ok-bg); }
