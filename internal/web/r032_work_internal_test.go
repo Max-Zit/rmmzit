@@ -117,7 +117,7 @@ func TestInstallAndRestartDoNotMeet(t *testing.T) {
 	e.sql(`UPDATE device_tasks SET status='done', finished_at=$2 WHERE device_id=$1 AND kind='power'`, d.ID, e.now)
 	e.sql(`UPDATE device_patches SET auto_install_on=NULL WHERE device_id=$1`, d.ID)
 	e.sql(`DELETE FROM policy_marks WHERE key LIKE 'apps:%'`)
-	e.now = dec(15, 22, 5)
+	e.setNow(dec(15, 22, 5))
 	e.srv.RunPatchSchedule(e.ctx)
 	e.srv.RunAppUpdates(e.ctx)
 	if n := installs(); n != 2 {
@@ -126,7 +126,7 @@ func TestInstallAndRestartDoNotMeet(t *testing.T) {
 	if err := e.st.AgentHeartbeat(e.ctx, d.ID, proto.Heartbeat{BootTime: dec(15, 22, 13)}); err != nil {
 		t.Fatal(err)
 	}
-	e.now = dec(15, 22, 14)
+	e.setNow(dec(15, 22, 14))
 	e.srv.RunPatchSchedule(e.ctx)
 	e.srv.RunAppUpdates(e.ctx)
 	if n := installs(); n != 4 {
@@ -258,7 +258,7 @@ func TestLostResults(t *testing.T) {
 	if status(ids[0]) != "running" || e.count(`SELECT count(*) FROM script_job_devices WHERE status='running'`) != 1 {
 		t.Fatal("closed at once")
 	}
-	e.now = e.now.Add(lostAfter + time.Second)
+	e.setNow(e.now.Add(lostAfter + time.Second))
 	e.srv.jobs.live = map[[2]int64]bool{{j.ID, d.ID}: true}
 	e.srv.DispatchTasks(e.ctx)
 	e.srv.DispatchJobs(e.ctx)
@@ -306,7 +306,7 @@ func TestAutomationsAndSchedules(t *testing.T) {
 	jobs := func() int { return e.count(`SELECT count(*) FROM script_jobs`) }
 	devices := func() int { return e.count(`SELECT count(DISTINCT device_id) FROM script_job_devices`) }
 	e.policy(`{"automations":{"runs":[` + run(0) + `,` + run(1) + `]}}`)
-	e.now = dec(14, 10, 1) // Monday
+	e.setNow(dec(14, 10, 1)) // Monday
 	// 0.31 marked the position in the list.
 	if _, err := e.st.MarkOnce(e.ctx, "automation:"+strconv.FormatInt(e.pid, 10)+":0:"+strconv.FormatInt(sid[0], 10), dec(14, 10, 0)); err != nil {
 		t.Fatal(err)
@@ -322,7 +322,7 @@ func TestAutomationsAndSchedules(t *testing.T) {
 		t.Fatalf("%d jobs on %d devices, want the second script on the Windows device", n, devices())
 	}
 	e.policy(`{"automations":{"runs":[` + run(1) + `]}}`)
-	e.now = dec(14, 10, 4)
+	e.setNow(dec(14, 10, 4))
 	e.srv.RunPolicyAutomations(e.ctx)
 	if n := jobs(); n != 1 {
 		t.Fatal("ran again because another automation was removed")
@@ -507,7 +507,7 @@ func TestRestoredConsoleWaits(t *testing.T) {
 	if _, _, err := e.st.SyncAlerts(e.ctx, []store.Condition{{DeviceID: d.ID, Kind: AlertOffline, Severity: "critical", Message: "x"}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	e.now = dec(14, 10, 3)
+	e.setNow(dec(14, 10, 3))
 	w := httptest.NewRecorder()
 	e.srv.handleRestored(w, httptest.NewRequest(http.MethodPost, "http://x/settings/restored", nil))
 	if auto(e.ctx); ran != 1 || e.srv.held(e.ctx) {

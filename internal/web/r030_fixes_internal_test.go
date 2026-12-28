@@ -143,7 +143,7 @@ func TestEnrollAgain(t *testing.T) {
 	if _, err := enroll(other, "a"); err == nil {
 		t.Fatal("an enrolled key was taken with another code")
 	}
-	e.now = e.now.Add(2 * time.Hour)
+	e.setNow(e.now.Add(2 * time.Hour))
 	if _, err := enroll(once, "a"); err == nil {
 		t.Fatal("an expired code still answers")
 	}

@@ -132,7 +132,7 @@ func TestOSVCache(t *testing.T) {
 	if v := look(); v != "CACHED" || asked != 0 {
 		t.Fatal(v, asked)
 	}
-	e.now = e.now.Add(vulnCacheFresh + time.Minute)
+	e.setNow(e.now.Add(vulnCacheFresh + time.Minute))
 	if v := look(); v != "NEW" || asked != 1 {
 		t.Fatal("old entry:", v, asked)
 	}

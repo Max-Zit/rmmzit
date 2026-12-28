@@ -17,7 +17,6 @@ import (
 
 	"github.com/max-zit/rmmzit/internal/agent"
 	"github.com/max-zit/rmmzit/internal/proto"
-	"github.com/max-zit/rmmzit/internal/web"
 )
 
 // slowUpload posts a file in two halves and calls between after the first.
@@ -85,7 +84,6 @@ func TestSoftwareUploadAfterDemotion(t *testing.T) {
 
 // Pasting files into a remote desktop ends when the user signs out.
 func TestPasteEndsWithAccess(t *testing.T) {
-	t.Cleanup(web.SetAccessRecheckForTest(20 * time.Millisecond))
 	e := newEnv(t)
 	e.useRealClock()
 	_, key, _ := ed25519.GenerateKey(rand.Reader)

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,8 +22,21 @@ type restartEnv struct {
 	ctx context.Context
 	st  *store.Store
 	srv *Server
-	now time.Time
+	mu  sync.Mutex // background work of the server reads the clock
+	now time.Time  // set with setNow
 	pid int64
+}
+
+func (e *restartEnv) setNow(t time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.now = t
+}
+
+func (e *restartEnv) clock() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.now
 }
 
 func newRestartEnv(t *testing.T) *restartEnv {
@@ -37,8 +51,8 @@ func newRestartEnv(t *testing.T) *restartEnv {
 		t.Fatal(err)
 	}
 	e := &restartEnv{t: t, ctx: ctx, st: st, srv: srv, now: time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local)} // a Monday
-	srv.SetClock(func() time.Time { return e.now })
-	st.SetClock(func() time.Time { return e.now })
+	srv.SetClock(e.clock)
+	st.SetClock(e.clock)
 	p := &store.Policy{Name: "Restarts", Settings: []byte(`{"updates":{"mode":"off","restart_mode":"deadline","deadline_days":1}}`), UpdatedBy: "admin"}
 	if err := st.SavePolicy(ctx, p); err != nil {
 		t.Fatal(err)
@@ -71,7 +85,7 @@ func (e *restartEnv) report(d *store.Device, reboot bool) {
 
 // at sets the clock and runs the restart loop.
 func (e *restartEnv) at(t time.Time) {
-	e.now = t
+	e.setNow(t)
 	e.srv.RunRestarts(e.ctx)
 }
 
@@ -93,7 +107,7 @@ func (e *restartEnv) ran(d *store.Device, boot time.Time) {
 	if err := e.st.AgentHeartbeat(e.ctx, d.ID, proto.Heartbeat{BootTime: boot}); err != nil {
 		e.t.Fatal(err)
 	}
-	e.now = boot.Add(5 * time.Minute)
+	e.setNow(boot.Add(5 * time.Minute))
 	e.report(d, true)
 }
 
@@ -158,13 +172,13 @@ func TestForcedRestartLimit(t *testing.T) {
 		t.Fatal("the Policy tab does not show that the restarts were given up")
 	}
 	// Fixed by hand: the request goes; a new one is forced again.
-	e.now = dec(19, 9, 0)
+	e.setNow(dec(19, 9, 0))
 	e.report(d, false)
 	e.at(dec(19, 9, 1))
 	if reqs, _ := e.st.RestartRequests(e.ctx); len(reqs) != 0 {
 		t.Fatal("the request stayed")
 	}
-	e.now = dec(19, 10, 0)
+	e.setNow(dec(19, 10, 0))
 	e.report(d, true)
 	e.at(dec(19, 10, 1)) // new request, deadline Sunday 10:01
 	reqs, _ = e.st.RestartRequests(e.ctx)

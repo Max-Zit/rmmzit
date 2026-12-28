@@ -279,13 +279,9 @@ func (s *Server) TriedAlreadyForTest(d *store.Device, t *store.UpdateTry) bool {
 	return s.packages().triedAlready(d, t, s.now())
 }
 
-// SetAccessRecheckForTest shortens how often open transfers and streams
-// check their user, until the returned function is called.
-func SetAccessRecheckForTest(d time.Duration) func() {
-	old := accessRecheck
-	accessRecheck = d
-	return func() { accessRecheck = old }
-}
+// In all tests open transfers and streams check their user often. Set once:
+// watchers of an earlier test may still read it.
+func init() { accessRecheck = 50 * time.Millisecond }
 
 // RingPicksForTest is how many updates of a report a policy with an update
 // ring would install now.

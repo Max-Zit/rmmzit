@@ -116,7 +116,7 @@ func TestVulnOldDataIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	day := e.now.UTC().Format("2006-01-02")
-	e.now = e.now.Add(30 * 24 * time.Hour)
+	e.setNow(e.now.Add(30 * 24 * time.Hour))
 	d, err := e.srv.osvDetails(e.ctx, []string{"X1", "X2"})
 	if err == nil || d["X1"].Severity != "critical" || d["X2"].Severity != "unknown" {
 		t.Fatalf("%+v %v", d, err)
@@ -316,9 +316,9 @@ func TestReportSaysNotChecked(t *testing.T) {
 	e := newRestartEnv(t)
 	fresh, old, failed := e.device("a"), e.device("b"), e.device("c")
 	e.report(fresh, false)
-	e.now = e.now.Add(-8 * 24 * time.Hour)
+	e.setNow(e.now.Add(-8 * 24 * time.Hour))
 	e.report(old, false)
-	e.now = e.now.Add(8 * 24 * time.Hour)
+	e.setNow(e.now.Add(8 * 24 * time.Hour))
 	if _, err := e.st.SavePatchReport(e.ctx, failed.ID, &proto.PatchReport{State: proto.PatchIdle, ScannedAt: e.now, ScanError: "no answer"}); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestReportRetry(t *testing.T) {
 	if err := e.st.SetSetting(e.ctx, settingReports, x); err != nil {
 		t.Fatal(err)
 	}
-	e.now = dec(14, 9, 0) // the hour is over (the server was off)
+	e.setNow(dec(14, 9, 0)) // the hour is over (the server was off)
 	e.srv.RunReports(e.ctx)
 	got := e.srv.Reports(e.ctx)
 	if got.LastRun != "" || got.Tries != 1 || got.Next.IsZero() {
@@ -365,7 +365,7 @@ func TestReportRetry(t *testing.T) {
 	if g := e.srv.Reports(e.ctx); g.Tries != 1 {
 		t.Fatalf("tried again at once: %+v", g)
 	}
-	e.now = e.now.Add(reportRetry + time.Minute)
+	e.setNow(e.now.Add(reportRetry + time.Minute))
 	e.srv.RunReports(e.ctx)
 	select {
 	case <-mails:
@@ -375,7 +375,7 @@ func TestReportRetry(t *testing.T) {
 	if g := e.srv.Reports(e.ctx); g.LastRun != "2026-W51" || g.Recipients[id] == nil {
 		t.Fatalf("after sending: %+v", g)
 	}
-	e.now = e.now.Add(3 * time.Hour)
+	e.setNow(e.now.Add(3 * time.Hour))
 	e.srv.RunReports(e.ctx)
 	if g := e.srv.Reports(e.ctx); g.Tries != 2 {
 		t.Fatalf("sent twice: %+v", g)

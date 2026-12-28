@@ -204,14 +204,14 @@ func TestLateRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	e.now = dec(15, 2, 10)
+	e.setNow(dec(15, 2, 10))
 	report(run)
 	for _, c := range []struct {
 		what string
 		at   time.Time
 		want int
 	}{{"right after it", dec(15, 2, 10), 0}, {"in the afternoon", dec(15, 15, 0), 0}, {"too late in the window", dec(15, 23, 55), 0}, {"the next window", dec(16, 22, 1), 1}, {"a minute later", dec(16, 22, 2), 1}, {"the window after", dec(17, 22, 1), 1}} {
-		e.now = c.at
+		e.setNow(c.at)
 		e.srv.RunPatchSchedule(e.ctx) // nothing to install: the restart is free
 		e.at(c.at)
 		if n := e.restarts(d); n != c.want {
@@ -224,7 +224,7 @@ func TestLateRestart(t *testing.T) {
 		x.Finished = e.now
 		change(&x)
 		report(x)
-		e.now = e.now.Add(24 * time.Hour)
+		e.setNow(e.now.Add(24 * time.Hour))
 		e.srv.RunPatchSchedule(e.ctx)
 		e.at(e.now)
 		if n := e.restarts(d); n != 1 {
