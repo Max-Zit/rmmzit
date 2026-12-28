@@ -119,7 +119,8 @@ if ($p.action -eq 'ous') {
   exit 0
 }
 
-if ($p.action -eq 'create') {
+# check_create does all the checks of create and changes nothing.
+if ($p.action -eq 'create' -or $p.action -eq 'check_create') {
   $ou = Get-OU $p.ou
   $q = { param($v) ($v.ToCharArray() | ForEach-Object { if ('*()\'.Contains($_)) { '\' + ([int]$_).ToString('x2') } else { $_ } }) -join '' }
   if (@(Search-AD ('(|(sAMAccountName=' + (& $q $p.sam) + ')(userPrincipalName=' + (& $q $p.upn) + '))') @('distinguishedName') 1).Count) { Stop-With 'exists' $p.sam }
@@ -130,6 +131,23 @@ if ($p.action -eq 'create') {
     $ge = Get-Entry ([string](Get-Value $r[0] 'distinguishedname'))
     if (Get-Why $ge) { Stop-With 'admingroup' $g }
     $groups += [pscustomobject]@{ name = $g; dn = [string](Get-Value $r[0] 'distinguishedname') }
+  }
+  if ($p.action -eq 'check_create') {
+    # The groups of the account to copy, with the reason why one is left out.
+    $copy = @()
+    if ($p.guid) {
+      $r = Find-ByGuid $p.guid
+      if (-not $r) { Stop-With 'notfound' '' }
+      $why = Get-Why (Get-Entry ([string](Get-Value $r 'distinguishedname')))
+      if ($why) { Stop-With 'copyadmin' $why }
+      foreach ($g in @(@($r.Properties['memberof']) | Where-Object { $_ })) {
+        $sam = Get-Name $g; $why = 'cannot be checked'
+        try { $ge = Get-Entry $g; $why = Get-Why $ge; $sam = [string]$ge.Properties['sAMAccountName'].Value } catch { }
+        $copy += [ordered]@{ name = $sam; why = $why }
+      }
+    }
+    Write-Answer @{ domain = $base; groups = $copy }
+    exit 0
   }
   $name = (([string]$p.given_name + ' ' + [string]$p.surname).Trim())
   $cn = $name -replace '([,\\#+<>;"=/])', '\$1'

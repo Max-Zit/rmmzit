@@ -15,7 +15,7 @@ import (
 
 func TestADScriptLength(t *testing.T) {
 	// Windows takes a command line of 32767 characters.
-	if n := len(encodeCommand(adScript)); n > 32000 {
+	if n := len(adCommand); n > 32000 {
 		t.Fatalf("the Active Directory script is too long for a command line: %d", n)
 	}
 	if dc := domainController(); dc == nil {
@@ -58,6 +58,11 @@ func TestADLive(t *testing.T) {
 	}
 	dns := ou[strings.Index(ou, "DC="):]
 	dns = strings.ReplaceAll(strings.ReplaceAll(dns, "DC=", ""), ",", ".")
+	// The check before: nothing is made, and what would be refused is refused.
+	check := proto.ADRequest{Action: "check_create", SAM: "rz.test1", UPN: "rz.test1@" + dns, Surname: "x", OU: ou, Groups: []string{group}}
+	if r := must(check); r.User != nil || r.Password != "" || len(r.Groups) != 0 || r.Domain == "" {
+		t.Fatalf("check: %+v", r)
+	}
 	c := must(proto.ADRequest{Action: "create", SAM: "rz.test1", UPN: "rz.test1@" + dns, GivenName: "Ana, Marija", Surname: `Anić (Test)`, Mail: "rz.test1@example.com", OU: ou, Groups: []string{group}})
 	u := c.User
 	if u == nil || u.SAM != "rz.test1" || !u.Enabled || u.Privileged || u.OU != ou || !slices.Contains(u.Groups, group) || len(c.Password) != 20 || len(c.Failed) != 0 {
@@ -66,17 +71,24 @@ func TestADLive(t *testing.T) {
 	if u.DisplayName != "Ana, Marija Anić (Test)" {
 		t.Errorf("name %q", u.DisplayName)
 	}
+	check.SAM, check.UPN, check.Groups, check.GUID = "rz.test3", "rz.test3@"+dns, nil, u.GUID
+	if r := must(check); !slices.Equal(r.Groups, []proto.ADGroup{{Name: group}}) {
+		t.Fatalf("groups to copy: %+v", r.Groups)
+	}
 	for what, q := range map[string]proto.ADRequest{
-		"same user name":   {Action: "create", SAM: "rz.test1", UPN: "other@" + dns, Surname: "x", OU: ou},
-		"admin group":      {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"Domain Admins"}},
-		"nested admin":     {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{nested}},
-		"unknown group":    {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"no such group"}},
-		"other spelling":   {Action: "move_ou", GUID: u.GUID, OU: `OU=\44omain Controllers,` + ou[strings.Index(ou, "DC="):]},
-		"unit of the DCs":  {Action: "move_ou", GUID: u.GUID, OU: "OU=Domain Controllers," + ou[strings.Index(ou, "DC="):]},
-		"unknown unit":     {Action: "move_ou", GUID: u.GUID, OU: "OU=nothing," + ou[strings.Index(ou, "DC="):]},
-		"unknown account":  {Action: "disable", GUID: "0f8fad5b-d9cb-469f-a165-70867728950e"},
-		"foreign base":     {Action: "move_ou", GUID: u.GUID, OU: "OU=x,DC=other,DC=lab"},
-		"group, not a DN*": {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"*"}},
+		"check, same name":   {Action: "check_create", SAM: "rz.test1", UPN: "other@" + dns, Surname: "x", OU: ou},
+		"check, nested":      {Action: "check_create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x", OU: ou, Groups: []string{nested}},
+		"check, unit of DCs": {Action: "check_create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x", OU: "OU=Domain Controllers," + ou[strings.Index(ou, "DC="):]},
+		"same user name":     {Action: "create", SAM: "rz.test1", UPN: "other@" + dns, Surname: "x", OU: ou},
+		"admin group":        {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"Domain Admins"}},
+		"nested admin":       {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{nested}},
+		"unknown group":      {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"no such group"}},
+		"other spelling":     {Action: "move_ou", GUID: u.GUID, OU: `OU=\44omain Controllers,` + ou[strings.Index(ou, "DC="):]},
+		"unit of the DCs":    {Action: "move_ou", GUID: u.GUID, OU: "OU=Domain Controllers," + ou[strings.Index(ou, "DC="):]},
+		"unknown unit":       {Action: "move_ou", GUID: u.GUID, OU: "OU=nothing," + ou[strings.Index(ou, "DC="):]},
+		"unknown account":    {Action: "disable", GUID: "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		"foreign base":       {Action: "move_ou", GUID: u.GUID, OU: "OU=x,DC=other,DC=lab"},
+		"group, not a DN*":   {Action: "create", SAM: "rz.test2", UPN: "rz.test2@" + dns, Surname: "x2", OU: ou, Groups: []string{"*"}},
 	} {
 		if r, err := run(q); err == nil {
 			t.Errorf("%s: accepted %+v", what, r)
@@ -111,6 +123,12 @@ func TestADLive(t *testing.T) {
 	r := must(proto.ADRequest{Action: "find", Query: "rz.nested", Exact: true}) // made by the caller, member of nested
 	if len(r.Users) != 1 || !r.Users[0].Privileged || r.Users[0].Why != "administrative group" {
 		t.Errorf("nested administrator: %+v", r.Users)
+	}
+	if len(r.Users) == 1 {
+		check.GUID = r.Users[0].GUID
+		if x, err := run(check); err == nil {
+			t.Errorf("groups of an administrator copied: %+v", x)
+		}
 	}
 	if r := must(proto.ADRequest{Action: "find", Query: "rz.sync", Exact: true}); len(r.Users) != 1 || !r.Users[0].Privileged {
 		t.Errorf("account that may read all password hashes: %+v", r.Users)
