@@ -71,6 +71,17 @@ func openRead(p string) (*os.File, error) {
 	return os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- the file manager reads files chosen by the technician
 }
 
+// openWhere opens a folder for reading and returns its path; statLocal and
+// lstatLocal are os.Stat and os.Lstat (Windows has more to look at).
+func openWhere(p string) (*os.File, string, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_DIRECTORY, 0) // #nosec G304 -- the file manager lists folders chosen by the technician
+	return f, p, err
+}
+
+func statLocal(p string) (os.FileInfo, error) { return os.Stat(p) }
+
+func lstatLocal(p string) (os.FileInfo, error) { return os.Lstat(p) }
+
 // finishPart moves the complete upload to its name.
 func finishPart(part, p string) error { return renamePath(part, p) }
 

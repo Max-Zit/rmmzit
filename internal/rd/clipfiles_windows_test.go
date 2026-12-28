@@ -42,8 +42,9 @@ func TestFileItems(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "f.txt")
 	_ = os.WriteFile(file, []byte("x"), 0o600)
-	save := driveType
-	t.Cleanup(func() { driveType = save })
+	save, saveL := driveType, LstatLocal
+	t.Cleanup(func() { driveType, LstatLocal = save, saveL })
+	LstatLocal = os.Lstat
 
 	driveType = func(string) uint32 { return windows.DRIVE_FIXED }
 	got := FileItems([]string{dir, file, `\\attacker\share\x`})
