@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -80,6 +81,7 @@ type client struct {
 	e       *env
 	ip      string
 	cookies map[string]string
+	pass    string // the password of the user, when it is not that of setupAdmin
 }
 
 func (e *env) client(ip string) *client { return &client{e: e, ip: ip, cookies: map[string]string{}} }
@@ -133,7 +135,7 @@ func (c *client) post(path string, kv ...string) resp {
 	}
 	// The forms about users ask for the administrator's own password.
 	if strings.HasPrefix(path, "/users") && !f.Has("confirm") {
-		f.Set("confirm", "admin password 123")
+		f.Set("confirm", cmp.Or(c.pass, "admin password 123"))
 	}
 	return c.do(http.MethodPost, path, f, nil)
 }

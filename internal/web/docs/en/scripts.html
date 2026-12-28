@@ -13,7 +13,7 @@
 <p>Besides devices, sites and customers you can choose <b>tags</b>: the job then runs on the devices that carry them. Technicians reach only the devices of their customers this way too.</p>
 <p><b>Run again where it failed</b> starts a new job on the devices where the job failed or expired, with the current version of the library script. <b>Export as CSV</b> downloads the result of every device. To be told when a script fails, switch on the <a href="/docs/monitoring#rules">Script failed</a> alert rule in the policy.</p>
 <h2 id="schedules">Schedules</h2>
-<p>A script in the library can run on a schedule: on chosen days of the week at a time (server time), on single devices, on all devices of some customers or on all devices (also new ones). A schedule can be paused and resumed. Devices that are offline at that time run the script when they connect, within 24 hours.</p>
+<p>A script in the library can run on a schedule: on chosen days of the week at a time (server time), on single devices, on all devices of some customers or on all devices (also new ones). A schedule can be paused and resumed. Devices that are offline at that time run the script when they connect, within 24 hours. Devices whose system cannot run the script are left out (PowerShell on Linux, for example).</p>
 
 <p>A schedule can also run on the devices of chosen tags; it takes the devices that carry them each time it runs, so newly tagged devices join by themselves.</p>
 <h2 id="as-user">As the signed-in user (API)</h2>

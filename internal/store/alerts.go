@@ -433,8 +433,9 @@ type AlertFilter struct {
 func (s *Store) CountAlerts(ctx context.Context, u *User, f AlertFilter) (map[int64]int, int, error) {
 	rows, err := s.db.Query(ctx, `SELECT a.device_id, count(*) FROM alerts a JOIN devices d ON d.id=a.device_id JOIN sites x ON x.id=d.site_id
 		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
-		  AND ($3::bigint = 0 OR a.device_id=$3) AND (NOT $4 OR a.resolved_at IS NULL) GROUP BY a.device_id`,
-		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.Open)
+		  AND ($3::bigint = 0 OR a.device_id=$3) AND (NOT $4 OR a.resolved_at IS NULL)
+		  AND ($5 OR a.kind <> 'script' OR d.customer_since IS NULL OR a.opened_at >= d.customer_since) GROUP BY a.device_id`,
+		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.Open, u.IsAdmin())
 	if err != nil {
 		return nil, 0, err
 	}

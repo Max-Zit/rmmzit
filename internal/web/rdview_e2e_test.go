@@ -21,6 +21,7 @@ func (e *env) signedIn(t *testing.T, admin *client, name, role, ip string) *clie
 	sec := secretRE.FindStringSubmatch(c.get("/login/enroll").body)[1]
 	c.post("/login/enroll", "code", e.code(sec))
 	c.post("/account/password", "current", name+" password 1", "password", name+" password 22", "password2", name+" password 22")
+	c.pass = name + " password 22"
 	return c
 }
 

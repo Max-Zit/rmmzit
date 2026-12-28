@@ -34,7 +34,7 @@
 <p>The thresholds of a policy apply to its devices. Alert emails and chat channels are set for the whole server under <a href="/settings/monitoring">Monitoring and alerts</a>.</p>
 
 <h2 id="automations">Automations</h2>
-<p>An automation runs a script of the <a href="/scripts">script library</a> on the chosen days and time (server time) as one job for all devices whose automations come from this policy. Offline devices run it when they connect, within 24 hours; the results are on the job's page and under each device's Activity.</p>
+<p>An automation runs a script of the <a href="/scripts">script library</a> on the chosen days and time (server time) as one job for all devices whose automations come from this policy. Offline devices run it when they connect, within 24 hours; the results are on the job's page and under each device's Activity. Devices whose system cannot run the script are left out (PowerShell on Linux, for example).</p>
 
 <h2 id="bitlocker">BitLocker and recovery keys</h2>
 <p>The server keeps the BitLocker recovery keys of its Windows devices: once a day it reads them from every device with BitLocker on, and <b>Read the recovery keys now</b> on the device's <b>BitLocker</b> page (linked from the BitLocker line of the device overview) reads them at once. The keys are stored encrypted with the server's secret key. Only administrators can show a key, after entering their password; every key shown and every wrong password is recorded in the audit log.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Maintenance windows</h2>
 <p>A maintenance window is a weekly time span, for example Saturday from 22:00 for 4 hours (server time). Windows updates and program updates set to <b>In the maintenance window</b> run then, and a restart past its deadline waits for the next window. With <b>No new alerts during a maintenance window</b>, the devices open no new alerts while a window is open; alerts already open stay as they are.</p>
-<p>Work set for the window ends with it: no further program update and no forced restart starts after its end, and a device that is off during the whole window waits for the next one. Queued work of a policy is dropped when that policy no longer applies to the device.</p>
+<p>Work set for the window ends with it: no further program update and no forced restart starts after its end, and a device that is off during the whole window waits for the next one. Queued work of a policy is dropped when that policy no longer applies to the device. A policy does not restart a computer while updates are being installed on it or are about to be.</p>
 
 <h2 id="device">What applies to a device</h2>
 <p>The <b>Policy</b> tab of a device shows, for each part, which policy sets it (and whether it is assigned to the device, its site or its customer) or that the built-in defaults apply, the state of every required program (installed, missing, when an installation was started), the Windows Update and alert settings that apply and the automations.</p>

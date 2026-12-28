@@ -48,7 +48,7 @@ func TestMovedDevicesMigration(t *testing.T) {
 			}
 		}
 	}
-	sqlText, err := os.ReadFile("migrations/049_moved_devices.sql")
+	sqlText, err := os.ReadFile("migrations/047_moved_devices.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

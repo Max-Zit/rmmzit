@@ -11,7 +11,7 @@
 <p>Technicians and read-only users get access to <b>all customers</b> (also future ones) or <b>only some customers</b>.</p>
 
 <h2 id="local">Local accounts</h2>
-<p>Under <a href="/users">Users</a> an administrator adds a user with an initial password; the user must change it and set up two-factor sign-in at the first sign-in. An administrator can disable a user (open sessions end), set a new password, or reset two-factor sign-in for a user who lost the phone and the recovery codes. At least one enabled administrator always remains.</p>
+<p>Under <a href="/users">Users</a> an administrator adds a user with an initial password; the user must change it and set up two-factor sign-in at the first sign-in. An administrator can disable a user (open sessions end), set a new password, or reset two-factor sign-in for a user who lost the phone and the recovery codes. At least one enabled administrator always remains. Adding a user, giving somebody the administrator role, setting a password and resetting two-factor sign-in ask for your own password or code.</p>
 
 <h2 id="2fa">Two-factor sign-in</h2>
 <p>RMMZit has administrator access to every managed computer, so every local and directory account needs an <b>authenticator app</b> (Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden …). Each account also gets 10 single-use <b>recovery codes</b>; new ones can be made under <a href="/account">Account</a>. Failed sign-ins block the address for a while (longer after each repeated block); the limits are under <a href="/settings/security">Settings → Sign-in and security</a>, together with the session length and the sign-out after inactivity. Failed agent enrollments block an address only for the agent port, never for the console; IPv6 addresses are blocked per /64. A username that fails too often from many addresses cannot sign in with a password until the counting period ends; browsers that signed in as that user before and the server itself are not affected, and an administrator can lift it on the same page. Wrong API tokens from a <a href="/docs/api#tokens">trusted API client</a> do not block its address.</p>
@@ -27,17 +27,17 @@
   <li><b>Server:</b> <code>ldaps://dc1.example.local</code> (port 636), or <code>ldap://</code> (389) with StartTLS — passwords never cross the network unencrypted. Add the CA certificate if the directory's certificate comes from a company CA.</li>
   <li><b>Service account</b> (DN or <code>user@domain</code>) and its password, the <b>base DN</b> and the <b>user filter</b>, e.g. <code>(&amp;(objectClass=user)(sAMAccountName={username}))</code> for Active Directory.</li>
   <li><b>Groups and roles:</b> map directory groups to Administrator, Technician and Read-only; the highest role wins. Nested groups of Active Directory can be included.</li>
-  <li><b>Customer groups:</b> lines <code>group = customer</code> limit technicians and read-only users to those customers.</li>
+  <li><b>Customer groups:</b> lines <code>group = customer</code> limit technicians and read-only users to those customers. When a user is no longer in any of these groups, the next sign-in closes the account: open sessions end, and its API tokens and FullZit connections stop working until the directory allows a sign-in again.</li>
 </ul>
 <p><b>Test</b> checks a directory account with the saved settings, without signing in, and shows what RMMZit would make of it. Directory accounts change their password in the directory, not in RMMZit.</p>
 <p>Enter the group for administrators with its full DN, e.g. <code>CN=RMM Admins,OU=Groups,DC=example,DC=local</code>. A short name matches any group of that name in the directory, also one that somebody else may create.</p>
 
 <h2 id="sso">Single sign-on (OpenID Connect, SAML)</h2>
-<p>Under <a href="/settings/sso">Settings → Single sign-on</a> users sign in with their account at an identity provider: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) or <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). The sign-in page then shows a button.</p>
+<p>Under <a href="/settings/sso">Settings → Single sign-on</a> users sign in with their account at an identity provider: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) or <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). The sign-in page then shows a button. An account belongs to the person at the identity provider, not only to the user name: somebody who gets the same name there later cannot open it. When a person has a new account at the provider, an administrator releases the old one on the page of the user (<b>Release the account</b>).</p>
 <ul>
   <li><b>OpenID Connect:</b> register an application at the provider with the redirect URI shown on the page, then enter the issuer (e.g. <code>https://login.microsoftonline.com/&lt;tenant&gt;/v2.0</code>), the client ID and the client secret.</li>
   <li><b>SAML:</b> give the provider the console's metadata (link on the page) or its entity ID and reply (ACS) address, then enter the provider's metadata URL or paste its metadata XML.</li>
-  <li>The <b>groups claim</b> carries the groups (names or IDs; Entra ID sends group IDs), mapped to roles and customers as with LDAP.</li>
+  <li>The <b>groups claim</b> carries the groups (names or IDs; Entra ID sends group IDs), mapped to roles and customers as with LDAP. If you enter a user name claim, only that claim is used; a sign-in without it is refused.</li>
   <li>The identity provider's own multi-factor policy applies; optionally RMMZit asks for its own second factor too.</li>
 </ul>
 <div class="callout tip"><p>Local accounts keep working when LDAP or single sign-on is on, so an administrator can always sign in. Keep one local administrator for emergencies.</p></div>
