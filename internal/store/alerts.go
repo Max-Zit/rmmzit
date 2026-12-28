@@ -3,9 +3,15 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -252,6 +258,11 @@ type Condition struct {
 // except the alert kind release names for the device (a rule switched off).
 // Open alerts of the kinds in keepKinds stay open on every device: their
 // source could not be read this round (a failed query is not good news).
+//
+// Keys and messages hold text of agents: both are cleaned and shortened, and
+// data of one device the database refuses leaves only that device out (its
+// open alerts stay). The error is then an *AlertsSkipped, and the other
+// results count.
 func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int64]bool, release map[int64]string, keepKinds map[string]bool) (opened, resolved []Alert, err error) {
 	now := s.now()
 	tx, err := s.db.Begin(ctx)
@@ -263,7 +274,10 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 		return nil, nil, err
 	}
 	seen := map[int64]bool{}
-	for _, c := range conds {
+	skipped := &AlertsSkipped{}
+	// store saves the conditions of one device.
+	store := func(tx pgx.Tx, c Condition) error {
+		c.Key, c.Message = CleanAlertText(c.Key, maxAlertKey), CleanAlertText(c.Message, maxAlertMessage)
 		var id int64
 		var isNew bool
 		var before *string // the severity it was open with
@@ -274,18 +288,56 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 			DO UPDATE SET last_seen=EXCLUDED.last_seen, message=EXCLUDED.message, severity=EXCLUDED.severity
 			RETURNING id, (xmax = 0), (SELECT severity FROM old)`, c.DeviceID, c.Kind, c.Key, c.Severity, c.Message, now).Scan(&id, &isNew, &before)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
 		seen[id] = true
 		if c.Escalates && before != nil && *before == "warning" && c.Severity == "critical" {
 			if _, err := tx.Exec(ctx, `UPDATE alerts SET acked_by=NULL, acked_at=NULL, notified=false, notify_from=$2 WHERE id=$1`, id, now); err != nil {
-				return nil, nil, err
+				return err
 			}
 			isNew = true
 		}
 		if isNew {
 			opened = append(opened, Alert{ID: id, DeviceID: c.DeviceID, Kind: c.Kind, Key: c.Key, Severity: c.Severity, Message: c.Message, OpenedAt: now})
 		}
+		return nil
+	}
+	byDevice := map[int64][]Condition{}
+	var devices []int64
+	for _, c := range conds {
+		if byDevice[c.DeviceID] == nil {
+			devices = append(devices, c.DeviceID)
+		}
+		byDevice[c.DeviceID] = append(byDevice[c.DeviceID], c)
+	}
+	for _, id := range devices {
+		sp, err := tx.Begin(ctx) // a savepoint
+		if err != nil {
+			return nil, nil, err
+		}
+		before := len(opened)
+		for _, c := range byDevice[id] {
+			if err = store(sp, c); err != nil {
+				break
+			}
+		}
+		if err == nil {
+			err = sp.Commit(ctx)
+		}
+		if err == nil {
+			continue
+		}
+		if !badData(err) {
+			return nil, nil, err // the database itself: the next round tries again
+		}
+		if err := sp.Rollback(ctx); err != nil {
+			return nil, nil, err
+		}
+		opened = opened[:before]
+		if skipped.Devices == nil {
+			skipped.Devices = map[int64]error{}
+		}
+		skipped.Devices[id] = err
 	}
 	rows, err := tx.Query(ctx, `SELECT id, device_id, kind, key, severity, message, opened_at FROM alerts WHERE resolved_at IS NULL`)
 	if err != nil {
@@ -298,7 +350,7 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 			rows.Close()
 			return nil, nil, err
 		}
-		if !seen[a.ID] && !keepKinds[a.Kind] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
+		if skipped.Devices[a.DeviceID] == nil && !seen[a.ID] && !keepKinds[a.Kind] && (!keep[a.DeviceID] || (release[a.DeviceID] != "" && release[a.DeviceID] == a.Kind)) {
 			gone = append(gone, a)
 		}
 	}
@@ -311,7 +363,62 @@ func (s *Store) SyncAlerts(ctx context.Context, conds []Condition, keep map[int6
 		a.ResolvedAt = &t
 		resolved = append(resolved, a)
 	}
-	return opened, resolved, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, err
+	}
+	if len(skipped.Devices) > 0 {
+		return opened, resolved, skipped
+	}
+	return opened, resolved, nil
+}
+
+// AlertsSkipped is the error of SyncAlerts when the alerts of some devices
+// could not be stored; those of all others were.
+type AlertsSkipped struct{ Devices map[int64]error }
+
+func (e *AlertsSkipped) Error() string {
+	return fmt.Sprintf("the alerts of %d device(s) could not be stored", len(e.Devices))
+}
+
+// badData reports whether PostgreSQL refused the values of a statement (data
+// exception, constraint, a limit such as the size of an index row), not that
+// the database has a problem.
+func badData(err error) bool {
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || len(pe.Code) != 5 {
+		return false
+	}
+	switch pe.Code[:2] {
+	case "22", "23", "54":
+		return true
+	}
+	return false
+}
+
+// Limits of the texts of an alert, in bytes. The key is part of an index,
+// whose rows hold about 2,700 bytes.
+const (
+	maxAlertKey     = 500
+	maxAlertMessage = 2000
+)
+
+// CleanAlertText makes a text of an agent fit for an alert: one line without
+// control and format characters (they could forge lines of an email), at most
+// n bytes.
+func CleanAlertText(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, "?"))
+	if len(s) > n {
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		s = s[:n]
+	}
+	return s
 }
 
 // AlertFilter selects alerts.
