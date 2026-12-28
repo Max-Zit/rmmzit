@@ -7,6 +7,9 @@ cd /root/rmmzit-install
 mkdir -p /var/lib/rmmzit
 touch /var/lib/rmmzit/.appliance
 dpkg -i rmmzit-server_*.deb
+# The package enables the console, but its database gets a password only at
+# the first start: rmmzit-firstboot enables and starts it after that.
+systemctl disable rmmzit-server.service
 install -m 0755 rmmzit-firstboot /usr/local/sbin/rmmzit-firstboot
 install -m 0644 rmmzit-firstboot.service /etc/systemd/system/rmmzit-firstboot.service
 systemctl enable rmmzit-firstboot.service

@@ -19,7 +19,10 @@ su postgres -s /bin/sh -c "cd /; psql -qc \"SET password_encryption = 'scram-sha
 su postgres -s /bin/sh -c "cd /; createdb -O rmmzit rmmzit" 2>/dev/null || true
 ENV=/etc/rmmzit/server.env
 sed -i "s#^RMMZIT_DB=.*#RMMZIT_DB=postgres://rmmzit:$DB_PASS@127.0.0.1:5432/rmmzit?sslmode=disable#" $ENV
-systemctl enable --now rmmzit-server
+# restart, not start: after a first start that was cut off the console may
+# already run, with the password from before.
+systemctl enable rmmzit-server
+systemctl restart rmmzit-server
 for i in $(seq 60); do [ -f /var/lib/rmmzit/setup-token.txt ] && break; sleep 1; done
 /usr/local/sbin/rmmzit-appliance-boot issue || true
 touch /var/lib/rmmzit/.appliance-ready
