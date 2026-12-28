@@ -160,7 +160,7 @@ func TestADCreateFullZit(t *testing.T) {
 	if ok, err := e.st.ApproveTask(ctx, tid, "boss", time.Hour); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	_, action = connect(true, false)
+	connect(true, false)
 	e.srv.DispatchTasks(ctx)
 	waitFor(t, "the refusal", func() bool { x, _ := e.st.Task(ctx, tid); return x.Status == "failed" })
 	if ad.count(proto.ADCreate) != 1 {
