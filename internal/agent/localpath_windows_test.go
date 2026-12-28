@@ -86,3 +86,31 @@ func TestReadThroughJunction(t *testing.T) {
 		t.Fatalf("owner: %v", err)
 	}
 }
+
+// A disk that an administrator mounted in a folder (no drive letter) can be
+// listed, the folder itself as well as what is below it.
+func TestListMountedDisk(t *testing.T) {
+	base := t.TempDir()
+	vol := make([]uint16, 300)
+	if err := windows.GetVolumeNameForVolumeMountPoint(windows.StringToUTF16Ptr(base[:3]), &vol[0], uint32(len(vol))); err != nil {
+		t.Skip(err)
+	}
+	mount := filepath.Join(base, "disk")
+	junction(t, mount, windows.UTF16ToString(vol))
+	list := func(p string) error {
+		_, err := call(t, proto.KindFSList, proto.FSPath{Path: p})
+		return err
+	}
+	if list(mount) == nil {
+		t.Fatal("made by a user, it is followed")
+	}
+	old := reparseTrusted
+	defer func() { reparseTrusted = old }()
+	reparseTrusted = func(p string) bool { return p == mount }
+	if err := list(mount); err != nil {
+		t.Fatal("the folder itself:", err)
+	}
+	if err := list(filepath.Join(mount, "Windows")); err != nil {
+		t.Fatal("below it:", err)
+	}
+}

@@ -39,7 +39,13 @@ func openLocal(p string, last bool) (r *os.Root, rel, real string, err error) {
 			r, err := os.OpenRoot(p)
 			return r, ".", p, err
 		}
-		base, err := rootFor(p)
+		// An administrator's link counts as part of the drive also when it is
+		// the last element: a disk mounted in a folder instead of a letter.
+		look := p
+		if last {
+			look += `\x`
+		}
+		base, err := rootFor(look)
 		if err != nil {
 			return nil, "", "", err
 		}
@@ -48,6 +54,9 @@ func openLocal(p string, last bool) (r *os.Root, rel, real string, err error) {
 			return nil, "", "", rootErr(err)
 		}
 		rel := strings.TrimPrefix(p[len(base):], `\`)
+		if rel == "" {
+			return r, ".", p, nil
+		}
 		next, err := nextLink(r, base, rel, last)
 		if err == nil && next == "" {
 			return r, rel, p, nil
