@@ -74,7 +74,7 @@ func (p PatchPolicy) pick(r *proto.PatchReport, seen map[string]time.Time, now t
 		if u.Upgrade() || u.Held() || (p.Mode == PatchAutoSecurity && !u.Security()) || !proto.ValidUpdateID(u.ID) {
 			continue
 		}
-		if !u.Definitions() && ringWaits(seen[u.ID+"\x00"], p.DelayDays, now) {
+		if !u.Definitions() && ringWaits(seen[u.ID+"\x00"+ringVersion(u)], p.DelayDays, now) {
 			continue
 		}
 		ids = append(ids, u.ID)
