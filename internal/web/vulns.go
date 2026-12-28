@@ -112,12 +112,45 @@ func (s *Server) startVulnScan() bool {
 	return true
 }
 
+// Limits of the scan for one device: its program list comes from the agent,
+// and thousands of made-up versions of one program with many known
+// vulnerabilities must not fill the memory of the server. Real computers
+// stay far below (a few kernels side by side, some ten thousand findings
+// on a system that was never updated).
+const (
+	maxSameProgram   = 20
+	maxDeviceMatches = 50000
+)
+
+// vulnFindings collects the findings of one device, each vulnerability of a
+// product once: the first one counts, as when they are stored.
+type vulnFindings struct {
+	list []store.DeviceVuln
+	have map[[2]string]bool
+}
+
+// add adds a finding (dropped above maxDeviceMatches).
+func (f *vulnFindings) add(v store.DeviceVuln) {
+	k := [2]string{v.ID, v.Product}
+	if f.have[k] || len(f.list) >= maxDeviceMatches {
+		return
+	}
+	if f.have == nil {
+		f.have = map[[2]string]bool{}
+	}
+	f.have[k] = true
+	f.list = append(f.list, v)
+}
+
 func (s *Server) scanVulns(ctx context.Context) error {
 	invs, err := s.store.Inventories(ctx)
 	if err != nil {
 		return err
 	}
-	found := map[int64][]store.DeviceVuln{}
+	found := map[int64]*vulnFindings{}
+	for id := range invs {
+		found[id] = &vulnFindings{}
+	}
 	stay := map[int64]map[[2]string]bool{} // programs (name, version) that could not be looked up
 	var problems []string
 
@@ -132,8 +165,17 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		if !isWindowsOS(inv.OS.Name) {
 			continue
 		}
+		same := map[*vulnApp]map[[2]string]bool{}
 		for _, sw := range inv.Software {
 			if app, ver := catalogApp(sw.Name, sw.Version); app != nil && ver != "" {
+				if same[app] == nil {
+					same[app] = map[[2]string]bool{}
+				}
+				k := [2]string{sw.Name, ver}
+				if same[app][k] || len(same[app]) >= maxSameProgram {
+					continue
+				}
+				same[app][k] = true
 				items[app] = append(items[app], winItem{dev: id, name: sw.Name, version: ver})
 			}
 		}
@@ -162,7 +204,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 			for _, c := range cves {
 				for _, r := range c.Ranges {
 					if r.matches(it.version) {
-						found[it.dev] = append(found[it.dev], store.DeviceVuln{ID: c.ID, Product: it.name, Version: it.version,
+						found[it.dev].add(store.DeviceVuln{ID: c.ID, Product: it.name, Version: it.version,
 							Severity: severityOf(c.Score), Score: c.Score, Vector: c.Vector, Summary: c.Summary, Source: "nvd"})
 						break
 					}
@@ -181,6 +223,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 		if eco == "" {
 			continue
 		}
+		have, versions := map[pkgAt]bool{}, map[string]int{}
 		for _, sw := range inv.Software {
 			p := pkgAt{eco: eco, name: sw.Name, version: sw.Version}
 			if sw.Source != "" && sw.SourceVersion != "" {
@@ -189,6 +232,11 @@ func (s *Server) scanVulns(ctx context.Context) error {
 			if p.name == "" || len(p.name) > maxOSVField || len(p.version) > maxOSVField {
 				continue // no real package: not asked
 			}
+			if have[p] || versions[p.name] >= maxSameProgram {
+				continue // many binary packages share a source
+			}
+			have[p] = true
+			versions[p.name]++
 			devPkgs[id] = append(devPkgs[id], p)
 			want[p] = true
 		}
@@ -249,7 +297,7 @@ func (s *Server) scanVulns(ctx context.Context) error {
 					if fix == "" && d.Ranges {
 						fix = "none"
 					}
-					found[dev] = append(found[dev], store.DeviceVuln{ID: id, Product: p.name, Version: p.version,
+					found[dev].add(store.DeviceVuln{ID: id, Product: p.name, Version: p.version,
 						Severity: d.Severity, Score: d.Score, Vector: d.Vector, Summary: d.Summary, Source: "osv", Fix: fix})
 				}
 			}
@@ -272,16 +320,16 @@ func (s *Server) scanVulns(ctx context.Context) error {
 			}
 			for _, v := range old {
 				if v.Source == "nvd" && stay[id][[2]string{v.Product, v.Version}] {
-					found[id] = append(found[id], v)
+					found[id].add(v)
 				}
 			}
 		}
 		// Without a list (never fetched, or the cache cannot be read) the
 		// stored marks stay; only a real list sets or clears them.
 		if kev != nil {
-			markKEV(found[id], kev)
+			markKEV(found[id].list, kev)
 		}
-		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id], kev != nil); err != nil {
+		if err := s.store.ReplaceDeviceVulns(ctx, id, found[id].list, kev != nil); err != nil {
 			return err
 		}
 	}
