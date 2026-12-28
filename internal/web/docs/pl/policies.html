@@ -34,7 +34,7 @@
 <p>Progi zasady obowiązują jej urządzenia. E-maile alertów i kanały czatu ustawia się dla całego serwera w <a href="/settings/monitoring">Monitorowanie i alerty</a>.</p>
 
 <h2 id="automations">Automatyzacje</h2>
-<p>Automatyzacja uruchamia skrypt z <a href="/scripts">biblioteki skryptów</a> w wybrane dni o wybranej godzinie (czas serwera) jako jedno zadanie dla wszystkich urządzeń, których automatyzacje pochodzą z tej zasady. Urządzenia offline uruchamiają go po połączeniu, w ciągu 24 godzin; wyniki są na stronie zadania i w Aktywności każdego urządzenia.</p>
+<p>Automatyzacja uruchamia skrypt z <a href="/scripts">biblioteki skryptów</a> w wybrane dni o wybranej godzinie (czas serwera) jako jedno zadanie dla wszystkich urządzeń, których automatyzacje pochodzą z tej zasady. Urządzenia offline uruchamiają go po połączeniu, w ciągu 24 godzin; wyniki są na stronie zadania i w Aktywności każdego urządzenia. Urządzenia, których system nie może uruchomić skryptu, są pomijane (na przykład PowerShell w Linuksie).</p>
 
 <h2 id="bitlocker">BitLocker i klucze odzyskiwania</h2>
 <p>Serwer przechowuje klucze odzyskiwania BitLocker swoich urządzeń z Windows: raz dziennie odczytuje je z każdego urządzenia z włączoną funkcją BitLocker, a <b>Odczytaj klucze odzyskiwania teraz</b> na stronie <b>BitLocker</b> urządzenia (link w wierszu BitLocker przeglądu urządzenia) odczytuje je od razu. Klucze są zapisywane w postaci zaszyfrowanej tajnym kluczem serwera. Tylko administratorzy mogą pokazać klucz, po wpisaniu hasła; każdy pokazany klucz i każde błędne hasło trafia do dziennika aktywności.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Okna serwisowe</h2>
 <p>Okno serwisowe to cotygodniowy przedział czasu, na przykład sobota od 22:00 przez 4 godziny (czas serwera). Aktualizacje Windows i programów ustawione na <b>W oknie serwisowym</b> odbywają się wtedy, a ponowne uruchomienie po terminie czeka na następne okno. Z opcją <b>Bez nowych alertów w oknie serwisowym</b> urządzenia nie otwierają nowych alertów, gdy okno jest otwarte; już otwarte alerty pozostają bez zmian.</p>
-<p>Praca zaplanowana na okno kończy się wraz z nim: po jego zakończeniu nie zaczyna się żadna kolejna aktualizacja programu ani wymuszone ponowne uruchomienie, a urządzenie wyłączone przez całe okno czeka na następne. Oczekująca praca zasady przepada, gdy zasada nie dotyczy już urządzenia.</p>
+<p>Praca zaplanowana na okno kończy się wraz z nim: po jego zakończeniu nie zaczyna się żadna kolejna aktualizacja programu ani wymuszone ponowne uruchomienie, a urządzenie wyłączone przez całe okno czeka na następne. Oczekująca praca zasady przepada, gdy zasada nie dotyczy już urządzenia. Zasada nie uruchamia komputera ponownie, gdy są na nim instalowane aktualizacje lub ich instalacja ma się zaraz zacząć.</p>
 
 <h2 id="device">Co obowiązuje urządzenie</h2>
 <p>Karta <b>Zasada</b> urządzenia pokazuje dla każdej części, która zasada ją ustawia (i czy jest przypisana do urządzenia, jego lokalizacji czy klienta) lub że obowiązują wbudowane wartości domyślne, stan każdego wymaganego programu (zainstalowany, brak, kiedy rozpoczęto instalację), obowiązujące ustawienia Windows Update i alertów oraz automatyzacje.</p>

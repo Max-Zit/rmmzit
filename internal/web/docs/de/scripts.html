@@ -13,7 +13,7 @@
 <p>Neben Geräten, Standorten und Kunden können Sie <b>Tags</b> wählen: Der Auftrag läuft dann auf den Geräten, die sie tragen. Techniker erreichen auch so nur die Geräte ihrer Kunden.</p>
 <p><b>Erneut ausführen, wo es fehlschlug</b> startet einen neuen Auftrag auf den Geräten, auf denen der Auftrag fehlschlug oder ablief, mit der aktuellen Version des Bibliotheksskripts. <b>Als CSV exportieren</b> lädt das Ergebnis jedes Geräts herunter. Um zu erfahren, wann ein Skript fehlschlägt, schalten Sie in der Richtlinie die Warnregel <a href="/docs/monitoring#rules">Skript fehlgeschlagen</a> ein.</p>
 <h2 id="schedules">Zeitpläne</h2>
-<p>Ein Skript der Bibliothek kann nach Zeitplan laufen: an gewählten Wochentagen zu einer Uhrzeit (Serverzeit), auf einzelnen Geräten, auf allen Geräten einiger Kunden oder auf allen Geräten (auch neuen). Ein Zeitplan kann pausiert und fortgesetzt werden. Geräte, die zu diesem Zeitpunkt offline sind, führen das Skript beim Verbinden aus, innerhalb von 24 Stunden.</p>
+<p>Ein Skript der Bibliothek kann nach Zeitplan laufen: an gewählten Wochentagen zu einer Uhrzeit (Serverzeit), auf einzelnen Geräten, auf allen Geräten einiger Kunden oder auf allen Geräten (auch neuen). Ein Zeitplan kann pausiert und fortgesetzt werden. Geräte, die zu diesem Zeitpunkt offline sind, führen das Skript beim Verbinden aus, innerhalb von 24 Stunden. Geräte, deren System das Skript nicht ausführen kann, werden ausgelassen (zum Beispiel PowerShell unter Linux).</p>
 
 <p>Ein Zeitplan kann auch auf den Geräten gewählter Tags laufen; er nimmt bei jedem Lauf die Geräte, die sie tragen, sodass neu markierte Geräte von selbst dazukommen.</p>
 <h2 id="as-user">Als angemeldeter Benutzer (API)</h2>

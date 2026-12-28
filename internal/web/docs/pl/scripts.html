@@ -13,7 +13,7 @@
 <p>Oprócz urządzeń, lokalizacji i klientów możesz wybrać <b>tagi</b>: zadanie działa wtedy na urządzeniach, które je mają. Także w ten sposób technicy docierają tylko do urządzeń swoich klientów.</p>
 <p><b>Uruchom ponownie tam, gdzie się nie powiódł</b> tworzy nowe zadanie na urządzeniach, na których zadanie się nie powiodło lub wygasło, z bieżącą wersją skryptu z biblioteki. <b>Eksportuj jako CSV</b> pobiera wynik każdego urządzenia. Aby wiedzieć, kiedy skrypt się nie powiedzie, włącz w zasadach regułę ostrzeżenia <a href="/docs/monitoring#rules">Skrypt się nie powiódł</a>.</p>
 <h2 id="schedules">Harmonogramy</h2>
-<p>Skrypt z biblioteki może działać według harmonogramu: w wybrane dni tygodnia o danej godzinie (czas serwera), na pojedynczych urządzeniach, na wszystkich urządzeniach niektórych klientów lub na wszystkich urządzeniach (także nowych). Harmonogram można wstrzymać i wznowić. Urządzenia offline w tym czasie uruchamiają skrypt po połączeniu, w ciągu 24 godzin.</p>
+<p>Skrypt z biblioteki może działać według harmonogramu: w wybrane dni tygodnia o danej godzinie (czas serwera), na pojedynczych urządzeniach, na wszystkich urządzeniach niektórych klientów lub na wszystkich urządzeniach (także nowych). Harmonogram można wstrzymać i wznowić. Urządzenia offline w tym czasie uruchamiają skrypt po połączeniu, w ciągu 24 godzin. Urządzenia, których system nie może uruchomić skryptu, są pomijane (na przykład PowerShell w Linuksie).</p>
 
 <p>Harmonogram może też działać na urządzeniach wybranych tagów; przy każdym uruchomieniu bierze urządzenia, które je mają, więc później oznaczone urządzenia dołączają same.</p>
 <h2 id="as-user">Jako zalogowany użytkownik (API)</h2>

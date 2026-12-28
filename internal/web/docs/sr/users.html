@@ -11,7 +11,7 @@
 <p>Tehničari i korisnici samo za čitanje dobijaju pristup <b>svim klijentima</b> (i budućim) ili <b>samo nekim klijentima</b>.</p>
 
 <h2 id="local">Lokalni nalozi</h2>
-<p>U <a href="/users">Korisnici</a> administrator dodaje korisnika sa početnom lozinkom; korisnik pri prvoj prijavi mora da je promeni i podesi prijavu u dva koraka. Administrator može da isključi korisnika (otvorene sesije se završavaju), postavi novu lozinku ili poništi prijavu u dva koraka korisniku koji je izgubio telefon i rezervne kodove. Uvek ostaje bar jedan uključen administrator.</p>
+<p>U <a href="/users">Korisnici</a> administrator dodaje korisnika sa početnom lozinkom; korisnik pri prvoj prijavi mora da je promeni i podesi prijavu u dva koraka. Administrator može da isključi korisnika (otvorene sesije se završavaju), postavi novu lozinku ili poništi prijavu u dva koraka korisniku koji je izgubio telefon i rezervne kodove. Uvek ostaje bar jedan uključen administrator. Dodavanje korisnika, dodela uloge administratora, postavljanje lozinke i poništavanje prijave u dva koraka traže vašu lozinku ili kod.</p>
 
 <h2 id="2fa">Prijava u dva koraka</h2>
 <p>RMMZit ima administratorski pristup svakom računaru, pa svaki lokalni i direktorijumski nalog traži <b>aplikaciju za autentifikaciju</b> (Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden …). Svaki nalog dobija i 10 jednokratnih <b>rezervnih kodova</b>; nove pravite u <a href="/account">Nalog</a>. Neuspele prijave blokiraju adresu na neko vreme (duže posle svake ponovljene blokade); granice su u <a href="/settings/security">Podešavanja → Prijava i bezbednost</a>, zajedno sa trajanjem sesije i odjavom posle neaktivnosti. Neuspele registracije agenata blokiraju adresu samo za port agenata, nikad za konzolu; IPv6 adrese se blokiraju po /64. Korisničko ime koje previše puta ne uspe sa mnogo adresa ne može da se prijavi lozinkom dok ne istekne period brojanja; to ne važi za pregledače koji su se ranije prijavili kao taj korisnik ni za sam server, a administrator ograničenje može da ukloni na istoj stranici. Pogrešni API tokeni od <a href="/docs/api#tokens">pouzdanog API klijenta</a> ne blokiraju njegovu adresu.</p>
@@ -27,17 +27,17 @@
   <li><b>Server:</b> <code>ldaps://dc1.example.local</code> (port 636), ili <code>ldap://</code> (389) sa StartTLS-om — lozinke nikad ne idu mrežom nešifrovane. Dodajte CA sertifikat ako sertifikat direktorijuma potiče od firmenog CA.</li>
   <li><b>Servisni nalog</b> (DN ili <code>korisnik@domen</code>) i njegova lozinka, <b>osnovni DN</b> i <b>filter korisnika</b>, npr. <code>(&amp;(objectClass=user)(sAMAccountName={username}))</code> za Active Directory.</li>
   <li><b>Grupe i uloge:</b> povežite grupe direktorijuma sa ulogama Administrator, Tehničar i Samo čitanje; pobeđuje najviša uloga. Mogu se uključiti ugnježdene grupe Active Directory-ja.</li>
-  <li><b>Grupe klijenata:</b> redovi <code>grupa = klijent</code> ograničavaju tehničare i korisnike samo za čitanje na te klijente.</li>
+  <li><b>Grupe klijenata:</b> redovi <code>grupa = klijent</code> ograničavaju tehničare i korisnike samo za čitanje na te klijente. Kada korisnik više nije ni u jednoj od ovih grupa, sledeća prijava zatvara nalog: otvorene sesije se završavaju, a njegovi API tokeni i FullZit veze prestaju da rade dok direktorijum ponovo ne dozvoli prijavu.</li>
 </ul>
 <p><b>Proveri</b> proverava direktorijumski nalog sa sačuvanim podešavanjima, bez prijave, i pokazuje šta bi RMMZit od njega napravio. Direktorijumski nalozi menjaju lozinku u direktorijumu, ne u RMMZit-u.</p>
 <p>Grupu za administratore unesite punim DN-om, npr. <code>CN=RMM Admins,OU=Groups,DC=example,DC=local</code>. Kratko ime odgovara svakoj grupi tog imena u direktorijumu, i onoj koju može da napravi neko drugi.</p>
 
 <h2 id="sso">Jedinstvena prijava (OpenID Connect, SAML)</h2>
-<p>U <a href="/settings/sso">Podešavanja → Jedinstvena prijava</a> korisnici se prijavljuju nalogom kod dobavljača identiteta: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) ili <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). Stranica za prijavu tada pokazuje dugme.</p>
+<p>U <a href="/settings/sso">Podešavanja → Jedinstvena prijava</a> korisnici se prijavljuju nalogom kod dobavljača identiteta: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) ili <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). Stranica za prijavu tada pokazuje dugme. Nalog pripada osobi kod dobavljača identiteta, a ne samo korisničkom imenu: neko ko tamo kasnije dobije isto ime ne može da ga otvori. Kada osoba ima novi nalog kod dobavljača, administrator oslobađa stari na stranici korisnika (<b>Oslobodi nalog</b>).</p>
 <ul>
   <li><b>OpenID Connect:</b> registrujte aplikaciju kod dobavljača sa adresom za preusmeravanje sa stranice, pa unesite izdavaoca (npr. <code>https://login.microsoftonline.com/&lt;tenant&gt;/v2.0</code>), ID klijenta i tajnu klijenta.</li>
   <li><b>SAML:</b> dajte dobavljaču metapodatke konzole (veza na stranici) ili njen entity ID i adresu za odgovor (ACS), pa unesite URL metapodataka dobavljača ili nalepite njegov XML.</li>
-  <li><b>Claim grupa</b> nosi grupe (imena ili ID-jeve; Entra ID šalje ID-jeve grupa), povezane sa ulogama i klijentima kao kod LDAP-a.</li>
+  <li><b>Claim grupa</b> nosi grupe (imena ili ID-jeve; Entra ID šalje ID-jeve grupa), povezane sa ulogama i klijentima kao kod LDAP-a. Ako unesete claim za korisničko ime, koristi se samo taj claim; prijava bez njega se odbija.</li>
   <li>Važi politika višestruke provere dobavljača identiteta; po želji RMMZit traži i svoj drugi korak.</li>
 </ul>
 <div class="callout tip"><p>Lokalni nalozi rade i kad su LDAP ili jedinstvena prijava uključeni, pa administrator uvek može da se prijavi. Zadržite jednog lokalnog administratora za hitne slučajeve.</p></div>

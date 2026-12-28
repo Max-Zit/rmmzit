@@ -13,7 +13,7 @@
 <p>Cihazlar, konumlar ve müşterilerin yanında <b>etiketler</b> de seçebilirsiniz: iş o zaman bunları taşıyan cihazlarda çalışır. Teknisyenler bu yolla da yalnızca kendi müşterilerinin cihazlarına ulaşır.</p>
 <p><b>Başarısız olduğu yerde yeniden çalıştır</b>, işin başarısız olduğu veya süresinin dolduğu aygıtlarda kitaplık betiğinin güncel sürümüyle yeni bir iş başlatır. <b>CSV olarak dışa aktar</b> her aygıtın sonucunu indirir. Bir betik başarısız olduğunda haber almak için ilkede <a href="/docs/monitoring#rules">Betik başarısız oldu</a> uyarı kuralını açın.</p>
 <h2 id="schedules">Zamanlamalar</h2>
-<p>Kitaplıktaki bir betik bir zamanlamayla çalışabilir: seçilen haftanın günlerinde bir saatte (sunucu saati), tek tek cihazlarda, bazı müşterilerin tüm cihazlarında veya tüm cihazlarda (yeniler dahil). Bir zamanlama duraklatılabilir ve sürdürülebilir. O sırada çevrimdışı olan cihazlar betiği bağlandıklarında, 24 saat içinde çalıştırır.</p>
+<p>Kitaplıktaki bir betik bir zamanlamayla çalışabilir: seçilen haftanın günlerinde bir saatte (sunucu saati), tek tek cihazlarda, bazı müşterilerin tüm cihazlarında veya tüm cihazlarda (yeniler dahil). Bir zamanlama duraklatılabilir ve sürdürülebilir. O sırada çevrimdışı olan cihazlar betiği bağlandıklarında, 24 saat içinde çalıştırır. Sistemi betiği çalıştıramayan cihazlar atlanır (örneğin Linux'ta PowerShell).</p>
 
 <p>Bir zamanlama, seçilen etiketlerin cihazlarında da çalışabilir; her çalıştığında bunları taşıyan cihazları alır, böylece sonradan etiketlenen cihazlar kendiliğinden katılır.</p>
 <h2 id="as-user">Oturum açmış kullanıcı olarak (API)</h2>

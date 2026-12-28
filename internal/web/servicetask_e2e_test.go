@@ -99,7 +99,7 @@ func TestServiceTasks(t *testing.T) {
 		_ = json.Unmarshal([]byte(b), &task)
 		for end := time.Now().Add(30 * time.Second); time.Now().Before(end) && task.Status != "done" && task.Status != "failed"; {
 			time.Sleep(100 * time.Millisecond)
-			_, b = apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(task.ID), "")
+			_, b = apiCall(e, tech, "GET", "/api/v1/tasks/"+itoa(task.ID), "")
 			_ = json.Unmarshal([]byte(b), &task)
 		}
 		return task
@@ -131,7 +131,10 @@ func TestServiceTasks(t *testing.T) {
 	empty = true
 	mu.Unlock()
 	x = run(`{"kind":"service","action":"list"}`)
-	_, raw := apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(x.ID), "")
+	if _, b := apiCall(e, ro, "GET", "/api/v1/tasks/"+itoa(x.ID), ""); !strings.Contains(b, `"services": []`) {
+		t.Errorf("a read-only token sees the list: %s", b)
+	}
+	_, raw := apiCall(e, tech, "GET", "/api/v1/tasks/"+itoa(x.ID), "")
 	if x.Status != "done" || !strings.Contains(raw, `"services": []`) || x.Result != "0 services listed" {
 		t.Fatalf("empty list: %s", raw)
 	}

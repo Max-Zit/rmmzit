@@ -34,7 +34,7 @@
 <p>Le soglie di un criterio valgono per i suoi dispositivi. Le email di avviso e i canali chat si impostano per tutto il server in <a href="/settings/monitoring">Monitoraggio e avvisi</a>.</p>
 
 <h2 id="automations">Automazioni</h2>
-<p>Un'automazione esegue uno script della <a href="/scripts">libreria di script</a> nei giorni e all'ora scelti (ora del server) come un'unica attività per tutti i dispositivi le cui automazioni vengono da questo criterio. I dispositivi offline lo eseguono quando si connettono, entro 24 ore; i risultati sono nella pagina dell'attività e nelle Attività di ogni dispositivo.</p>
+<p>Un'automazione esegue uno script della <a href="/scripts">libreria di script</a> nei giorni e all'ora scelti (ora del server) come un'unica attività per tutti i dispositivi le cui automazioni vengono da questo criterio. I dispositivi offline lo eseguono quando si connettono, entro 24 ore; i risultati sono nella pagina dell'attività e nelle Attività di ogni dispositivo. I dispositivi il cui sistema non può eseguire lo script vengono esclusi (PowerShell su Linux, ad esempio).</p>
 
 <h2 id="bitlocker">BitLocker e chiavi di ripristino</h2>
 <p>Il server conserva le chiavi di ripristino BitLocker dei suoi dispositivi Windows: una volta al giorno le legge da ogni dispositivo con BitLocker attivo, e <b>Leggi subito le chiavi di ripristino</b> nella pagina <b>BitLocker</b> del dispositivo (collegata dalla riga BitLocker della panoramica del dispositivo) le legge subito. Le chiavi sono salvate crittografate con la chiave segreta del server. Solo gli amministratori possono mostrare una chiave, dopo aver inserito la propria password; ogni chiave mostrata e ogni password errata vengono registrate nel registro attività.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Finestre di manutenzione</h2>
 <p>Una finestra di manutenzione è un intervallo settimanale, ad esempio il sabato dalle 22:00 per 4 ore (ora del server). Gli aggiornamenti di Windows e dei programmi impostati su <b>Nella finestra di manutenzione</b> vengono eseguiti allora, e un riavvio oltre la scadenza attende la finestra successiva. Con <b>Nessun nuovo avviso durante una finestra di manutenzione</b>, i dispositivi non aprono nuovi avvisi mentre una finestra è aperta; gli avvisi già aperti restano come sono.</p>
-<p>Il lavoro previsto per la finestra termina con essa: dopo la fine non inizia nessun altro aggiornamento di programmi né riavvio forzato, e un dispositivo spento per tutta la finestra attende la successiva. Il lavoro in coda di un criterio viene scartato quando quel criterio non si applica più al dispositivo.</p>
+<p>Il lavoro previsto per la finestra termina con essa: dopo la fine non inizia nessun altro aggiornamento di programmi né riavvio forzato, e un dispositivo spento per tutta la finestra attende la successiva. Il lavoro in coda di un criterio viene scartato quando quel criterio non si applica più al dispositivo. Un criterio non riavvia un computer mentre vi si stanno installando aggiornamenti o stanno per essere installati.</p>
 
 <h2 id="device">Cosa vale per un dispositivo</h2>
 <p>La scheda <b>Criterio</b> di un dispositivo mostra, per ogni parte, quale criterio la imposta (e se è assegnato al dispositivo, alla sua sede o al suo cliente) o che valgono i valori predefiniti integrati, lo stato di ogni programma richiesto (installato, mancante, quando è stata avviata un'installazione), le impostazioni di Windows Update e degli avvisi in vigore e le automazioni.</p>

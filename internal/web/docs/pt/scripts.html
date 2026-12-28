@@ -13,7 +13,7 @@
 <p>Além de dispositivos, locais e clientes, pode escolher <b>etiquetas</b>: a tarefa corre então nos dispositivos que as têm. Também assim os técnicos só chegam aos dispositivos dos seus clientes.</p>
 <p><b>Executar de novo onde falhou</b> cria uma nova tarefa nos dispositivos onde a tarefa falhou ou expirou, com a versão atual do script da biblioteca. <b>Exportar como CSV</b> transfere o resultado de cada dispositivo. Para saber quando um script falha, ative na política a regra de alerta <a href="/docs/monitoring#rules">O script falhou</a>.</p>
 <h2 id="schedules">Agendamentos</h2>
-<p>Um script da biblioteca pode correr segundo um agendamento: nos dias da semana escolhidos a uma hora (hora do servidor), em dispositivos individuais, em todos os dispositivos de alguns clientes ou em todos os dispositivos (incluindo novos). Um agendamento pode ser pausado e retomado. Os dispositivos offline nessa altura executam o script quando se ligam, dentro de 24 horas.</p>
+<p>Um script da biblioteca pode correr segundo um agendamento: nos dias da semana escolhidos a uma hora (hora do servidor), em dispositivos individuais, em todos os dispositivos de alguns clientes ou em todos os dispositivos (incluindo novos). Um agendamento pode ser pausado e retomado. Os dispositivos offline nessa altura executam o script quando se ligam, dentro de 24 horas. Os dispositivos cujo sistema não consegue executar o script são excluídos (PowerShell no Linux, por exemplo).</p>
 
 <p>Um agendamento também pode correr nos dispositivos das etiquetas escolhidas; em cada execução usa os dispositivos que as têm, por isso os dispositivos etiquetados depois juntam-se sozinhos.</p>
 <h2 id="as-user">Como o utilizador com sessão iniciada (API)</h2>

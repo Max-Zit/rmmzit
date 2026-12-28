@@ -11,7 +11,7 @@
 <p>Technici a uživatelé jen pro čtení mají přístup ke <b>všem zákazníkům</b> (i budoucím) nebo <b>jen k některým</b>.</p>
 
 <h2 id="local">Místní účty</h2>
-<p>V <a href="/users">Uživatelé</a> správce přidá uživatele s počátečním heslem; uživatel jej musí při prvním přihlášení změnit a nastavit dvoufázové přihlášení. Správce může uživatele vypnout (otevřené relace končí), nastavit nové heslo nebo resetovat dvoufázové přihlášení uživateli, který ztratil telefon i záložní kódy. Vždy zůstává alespoň jeden aktivní správce.</p>
+<p>V <a href="/users">Uživatelé</a> správce přidá uživatele s počátečním heslem; uživatel jej musí při prvním přihlášení změnit a nastavit dvoufázové přihlášení. Správce může uživatele vypnout (otevřené relace končí), nastavit nové heslo nebo resetovat dvoufázové přihlášení uživateli, který ztratil telefon i záložní kódy. Vždy zůstává alespoň jeden aktivní správce. Přidání uživatele, udělení role správce, nastavení hesla a resetování dvoufázového přihlášení vyžadují vaše vlastní heslo nebo kód.</p>
 
 <h2 id="2fa">Dvoufázové přihlášení</h2>
 <p>RMMZit má správcovský přístup ke každému spravovanému počítači, proto každý místní i adresářový účet potřebuje <b>ověřovací aplikaci</b> (Microsoft Authenticator, Google Authenticator, Authy, 1Password, Bitwarden …). Každý účet dostane také 10 jednorázových <b>záložních kódů</b>; nové vytvoříte v <a href="/account">Účet</a>. Neúspěšná přihlášení na čas zablokují adresu (po každé opakované blokaci déle); limity jsou v <a href="/settings/security">Nastavení → Přihlášení a zabezpečení</a> spolu s délkou relace a odhlášením po nečinnosti. Neúspěšné registrace agentů blokují adresu jen pro port agentů, nikdy pro konzoli; adresy IPv6 se blokují po /64. Uživatelské jméno, které z mnoha adres příliš často selže, se nemůže přihlásit heslem, dokud neskončí období počítání; netýká se to prohlížečů, které se jako tento uživatel dříve přihlásily, ani samotného serveru, a správce může omezení zrušit na stejné stránce. Chybné tokeny API od <a href="/docs/api#tokens">důvěryhodného klienta API</a> jeho adresu neblokují.</p>
@@ -27,17 +27,17 @@
   <li><b>Server:</b> <code>ldaps://dc1.example.local</code> (port 636), nebo <code>ldap://</code> (389) se StartTLS — hesla nikdy nejdou sítí nešifrovaně. Přidejte certifikát CA, pokud certifikát adresáře pochází z firemní CA.</li>
   <li><b>Servisní účet</b> (DN nebo <code>uživatel@doména</code>) a jeho heslo, <b>základní DN</b> a <b>filtr uživatelů</b>, např. <code>(&amp;(objectClass=user)(sAMAccountName={username}))</code> pro Active Directory.</li>
   <li><b>Skupiny a role:</b> přiřaďte skupiny adresáře k rolím Správce, Technik a Jen pro čtení; vyhrává nejvyšší role. Lze zahrnout vnořené skupiny Active Directory.</li>
-  <li><b>Skupiny zákazníků:</b> řádky <code>skupina = zákazník</code> omezí techniky a uživatele jen pro čtení na tyto zákazníky.</li>
+  <li><b>Skupiny zákazníků:</b> řádky <code>skupina = zákazník</code> omezí techniky a uživatele jen pro čtení na tyto zákazníky. Když uživatel už není v žádné z těchto skupin, příští přihlášení účet uzavře: otevřené relace skončí a jeho tokeny API a připojení FullZit přestanou fungovat, dokud adresář přihlášení znovu nepovolí.</li>
 </ul>
 <p><b>Test</b> ověří adresářový účet s uloženým nastavením, bez přihlášení, a ukáže, co by z něj RMMZit udělal. Adresářové účty mění heslo v adresáři, ne v RMMZit.</p>
 <p>Skupinu správců zadejte s úplným DN, např. <code>CN=RMM Admins,OU=Groups,DC=example,DC=local</code>. Krátký název odpovídá každé skupině toho jména v adresáři, i takové, kterou smí vytvořit někdo jiný.</p>
 
 <h2 id="sso">Jednotné přihlášení (OpenID Connect, SAML)</h2>
-<p>V <a href="/settings/sso">Nastavení → Jednotné přihlášení</a> se uživatelé přihlašují svým účtem u poskytovatele identity: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) nebo <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). Přihlašovací stránka pak ukáže tlačítko.</p>
+<p>V <a href="/settings/sso">Nastavení → Jednotné přihlášení</a> se uživatelé přihlašují svým účtem u poskytovatele identity: <b>OpenID Connect</b> (Microsoft Entra ID, Google, Okta, Keycloak …) nebo <b>SAML 2.0</b> (ADFS, Entra ID, Okta …). Přihlašovací stránka pak ukáže tlačítko. Účet patří osobě u poskytovatele identity, ne pouze uživatelskému jménu: kdo tam později dostane stejné jméno, nemůže ho otevřít. Když má osoba u poskytovatele nový účet, správce uvolní ten starý na stránce uživatele (<b>Uvolnit účet</b>).</p>
 <ul>
   <li><b>OpenID Connect:</b> zaregistrujte u poskytovatele aplikaci s URI přesměrování ze stránky a pak zadejte vydavatele (např. <code>https://login.microsoftonline.com/&lt;tenant&gt;/v2.0</code>), ID klienta a tajný klíč klienta.</li>
   <li><b>SAML:</b> předejte poskytovateli metadata konzole (odkaz na stránce) nebo její entity ID a adresu odpovědi (ACS) a zadejte URL metadat poskytovatele nebo vložte jeho XML.</li>
-  <li><b>Claim skupin</b> nese skupiny (názvy nebo ID; Entra ID posílá ID skupin), přiřazené k rolím a zákazníkům jako u LDAP.</li>
+  <li><b>Claim skupin</b> nese skupiny (názvy nebo ID; Entra ID posílá ID skupin), přiřazené k rolím a zákazníkům jako u LDAP. Pokud zadáte claim uživatelského jména, použije se jen tento claim; přihlášení bez něj se odmítne.</li>
   <li>Platí zásady vícefaktorového ověření poskytovatele identity; volitelně RMMZit vyžaduje i svůj druhý faktor.</li>
 </ul>
 <div class="callout tip"><p>Místní účty fungují i při zapnutém LDAP nebo jednotném přihlášení, takže se správce může vždy přihlásit. Ponechte si jednoho místního správce pro nouzové situace.</p></div>

@@ -34,7 +34,7 @@
 <p>Pragovi polise važe za njene uređaje. Mejlovi i chat kanali za alarme podešavaju se za ceo server u <a href="/settings/monitoring">Nadzor i upozorenja</a>.</p>
 
 <h2 id="automations">Automatizacije</h2>
-<p>Automatizacija pokreće skriptu iz <a href="/scripts">biblioteke skripti</a> izabranim danima i u izabrano vreme (vreme servera) kao jedan posao za sve uređaje čije automatizacije dolaze iz ove polise. Uređaji van mreže je pokreću kada se povežu, u roku od 24 sata; rezultati su na stranici posla i u Aktivnostima svakog uređaja.</p>
+<p>Automatizacija pokreće skriptu iz <a href="/scripts">biblioteke skripti</a> izabranim danima i u izabrano vreme (vreme servera) kao jedan posao za sve uređaje čije automatizacije dolaze iz ove polise. Uređaji van mreže je pokreću kada se povežu, u roku od 24 sata; rezultati su na stranici posla i u Aktivnostima svakog uređaja. Uređaji čiji sistem ne može da pokrene skriptu se izostavljaju (na primer PowerShell na Linuxu).</p>
 
 <h2 id="bitlocker">BitLocker i ključevi za oporavak</h2>
 <p>Server čuva BitLocker ključeve za oporavak svojih Windows uređaja: jednom dnevno ih čita sa svakog uređaja sa uključenim BitLocker-om, a <b>Pročitaj ključeve za oporavak sada</b> na stranici <b>BitLocker</b> uređaja (link je u redu BitLocker na pregledu uređaja) čita ih odmah. Ključevi se čuvaju šifrovani tajnim ključem servera. Samo administratori mogu da prikažu ključ, posle unosa lozinke; svaki prikazan ključ i svaka pogrešna lozinka beleže se u dnevnik aktivnosti.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Prozori održavanja</h2>
 <p>Prozor održavanja je nedeljni period, na primer subota od 22:00 u trajanju od 4 sata (vreme servera). Windows ažuriranja i ažuriranja programa podešena na <b>U prozoru održavanja</b> rade tada, a restart posle roka čeka sledeći prozor. Uz <b>Bez novih alarma tokom prozora održavanja</b> uređaji ne otvaraju nove alarme dok je prozor otvoren; već otvoreni alarmi ostaju kakvi jesu.</p>
-<p>Posao zadat za prozor završava se s njim: posle njegovog kraja ne počinje nijedno novo ažuriranje programa ni prinudni restart, a uređaj koji je isključen tokom celog prozora čeka sledeći. Posao smernice koji čeka u redu otpada kada ta smernica više ne važi za uređaj.</p>
+<p>Posao zadat za prozor završava se s njim: posle njegovog kraja ne počinje nijedno novo ažuriranje programa ni prinudni restart, a uređaj koji je isključen tokom celog prozora čeka sledeći. Posao smernice koji čeka u redu otpada kada ta smernica više ne važi za uređaj. Polisa ne pokreće računar ponovo dok se na njemu instaliraju ažuriranja ili samo što nije počela njihova instalacija.</p>
 
 <h2 id="device">Šta važi za uređaj</h2>
 <p>Kartica <b>Polisa</b> uređaja za svaki deo pokazuje koja ga polisa podešava (i da li je dodeljena uređaju, lokaciji ili klijentu) ili da važe ugrađene podrazumevane vrednosti, stanje svakog obaveznog programa (instaliran, nedostaje, kada je instalacija pokrenuta), podešavanja Windows Update i alarma koja važe i automatizacije.</p>

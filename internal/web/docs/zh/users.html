@@ -11,7 +11,7 @@
 <p>技术员和只读用户可以访问<b>所有客户</b>（包括将来的客户）或<b>仅部分客户</b>。</p>
 
 <h2 id="local">本地账户</h2>
-<p>在<a href="/users">用户</a>中，管理员使用初始密码添加用户；用户必须在首次登录时更改密码并设置双重验证登录。管理员可以禁用用户（已打开的会话将结束）、设置新密码，或为丢失手机和恢复码的用户重置双重验证登录。系统始终至少保留一个已启用的管理员。</p>
+<p>在<a href="/users">用户</a>中，管理员使用初始密码添加用户；用户必须在首次登录时更改密码并设置双重验证登录。管理员可以禁用用户（已打开的会话将结束）、设置新密码，或为丢失手机和恢复码的用户重置双重验证登录。系统始终至少保留一个已启用的管理员。添加用户、授予管理员角色、设置密码和重置双重验证登录时，需要输入您自己的密码或代码。</p>
 
 <h2 id="2fa">双重验证登录</h2>
 <p>RMMZit 对每台受管计算机都有管理员权限，因此每个本地账户和目录账户都需要<b>身份验证器应用</b>（Microsoft Authenticator、Google Authenticator、Authy、1Password、Bitwarden …）。每个账户还会获得 10 个一次性<b>恢复码</b>；可在<a href="/account">账户</a>中生成新的恢复码。登录失败会在一段时间内封锁该地址（每次重复封锁后时间更长）；相关限制以及会话时长和闲置退出位于<a href="/settings/security">设置 → 登录与安全</a>。 代理注册失败只会在代理端口上封锁该地址，不会影响控制台；IPv6 地址按 /64 封锁。从许多地址频繁登录失败的用户名，在计数周期结束前不能用密码登录；之前以该用户登录过的浏览器和服务器本身不受影响，管理员可以在同一页面解除限制。来自<a href="/docs/api#tokens">受信任的 API 客户端</a>的错误 API 令牌不会封锁其地址。</p>
@@ -27,17 +27,17 @@
   <li><b>服务器：</b><code>ldaps://dc1.example.local</code>（端口 636），或使用 StartTLS 的 <code>ldap://</code>（389）——密码永远不会以未加密方式通过网络。如果目录的证书来自公司 CA，请添加 CA 证书。</li>
   <li><b>服务账户</b>（DN 或 <code>user@domain</code>）及其密码、<b>基准 DN</b> 和<b>用户筛选器</b>，例如 Active Directory 的 <code>(&amp;(objectClass=user)(sAMAccountName={username}))</code>。</li>
   <li><b>组与角色：</b>将目录组映射到管理员、技术员和只读角色；最高角色优先。可以包含 Active Directory 的嵌套组。</li>
-  <li><b>客户组：</b><code>组 = 客户</code> 形式的行将技术员和只读用户限制为这些客户。</li>
+  <li><b>客户组：</b><code>组 = 客户</code> 形式的行将技术员和只读用户限制为这些客户。当用户不再属于其中任何一个组时，下一次登录会关闭该账户：已打开的会话将结束，其 API 令牌和 FullZit 连接也会停止工作，直到目录再次允许登录。</li>
 </ul>
 <p><b>测试</b>使用已保存的设置检查目录账户（不登录），并显示 RMMZit 会如何处理该账户。目录账户在目录中更改密码，而不是在 RMMZit 中。</p>
 <p>请使用完整的 DN 输入管理员组，例如 <code>CN=RMM Admins,OU=Groups,DC=example,DC=local</code>。短名称会匹配目录中任何同名的组，包括他人可以创建的组。</p>
 
 <h2 id="sso">单点登录（OpenID Connect、SAML）</h2>
-<p>在<a href="/settings/sso">设置 → 单点登录</a>中，用户使用其在身份提供商处的账户登录：<b>OpenID Connect</b>（Microsoft Entra ID、Google、Okta、Keycloak …）或 <b>SAML 2.0</b>（ADFS、Entra ID、Okta …）。登录页面随后会显示一个按钮。</p>
+<p>在<a href="/settings/sso">设置 → 单点登录</a>中，用户使用其在身份提供商处的账户登录：<b>OpenID Connect</b>（Microsoft Entra ID、Google、Okta、Keycloak …）或 <b>SAML 2.0</b>（ADFS、Entra ID、Okta …）。登录页面随后会显示一个按钮。账户属于身份提供商处的那个人，而不仅仅对应用户名：之后在那里获得相同名称的人无法打开该账户。当某人在提供商处有了新账户时，由管理员在该用户的页面上释放旧账户（<b>释放账户</b>）。</p>
 <ul>
   <li><b>OpenID Connect：</b>在提供商处使用页面上显示的重定向 URI 注册应用，然后输入颁发者（例如 <code>https://login.microsoftonline.com/&lt;tenant&gt;/v2.0</code>）、客户端 ID 和客户端密钥。</li>
   <li><b>SAML：</b>向提供商提供控制台的元数据（页面上的链接）或其 entity ID 和回复（ACS）地址，然后输入提供商的元数据 URL 或粘贴其 XML。</li>
-  <li><b>组声明</b>携带组（名称或 ID；Entra ID 发送组 ID），并像 LDAP 一样映射到角色和客户。</li>
+  <li><b>组声明</b>携带组（名称或 ID；Entra ID 发送组 ID），并像 LDAP 一样映射到角色和客户。如果您输入了用户名声明，则只使用该声明；不含该声明的登录会被拒绝。</li>
   <li>身份提供商的多重身份验证策略适用；RMMZit 也可以选择额外要求自己的第二重验证。</li>
 </ul>
 <div class="callout tip"><p>启用 LDAP 或单点登录后，本地账户仍然有效，因此管理员始终可以登录。请保留一个本地管理员以备紧急情况。</p></div>

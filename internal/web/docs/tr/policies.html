@@ -34,7 +34,7 @@
 <p>Bir ilkenin eşikleri cihazlarına uygulanır. Uyarı e-postaları ve sohbet kanalları tüm sunucu için <a href="/settings/monitoring">İzleme ve uyarılar</a> altında ayarlanır.</p>
 
 <h2 id="automations">Otomasyonlar</h2>
-<p>Bir otomasyon, <a href="/scripts">betik kitaplığındaki</a> bir betiği seçilen günlerde ve saatte (sunucu saati), otomasyonları bu ilkeden gelen tüm cihazlar için tek bir görev olarak çalıştırır. Çevrimdışı cihazlar bunu bağlandıklarında, 24 saat içinde çalıştırır; sonuçlar görevin sayfasında ve her cihazın Etkinlik bölümündedir.</p>
+<p>Bir otomasyon, <a href="/scripts">betik kitaplığındaki</a> bir betiği seçilen günlerde ve saatte (sunucu saati), otomasyonları bu ilkeden gelen tüm cihazlar için tek bir görev olarak çalıştırır. Çevrimdışı cihazlar bunu bağlandıklarında, 24 saat içinde çalıştırır; sonuçlar görevin sayfasında ve her cihazın Etkinlik bölümündedir. Sistemi betiği çalıştıramayan cihazlar atlanır (örneğin Linux'ta PowerShell).</p>
 
 <h2 id="bitlocker">BitLocker ve kurtarma anahtarları</h2>
 <p>Sunucu, Windows cihazlarının BitLocker kurtarma anahtarlarını saklar: BitLocker'ı açık olan her cihazdan günde bir kez okur; cihazın <b>BitLocker</b> sayfasındaki (cihaz özetinin BitLocker satırından bağlantılı) <b>Kurtarma anahtarlarını şimdi oku</b> düğmesi onları hemen okur. Anahtarlar sunucunun gizli anahtarıyla şifrelenerek saklanır. Bir anahtarı yalnızca yöneticiler, parolalarını girdikten sonra gösterebilir; gösterilen her anahtar ve her yanlış parola etkinlik günlüğüne kaydedilir.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Bakım pencereleri</h2>
 <p>Bakım penceresi haftalık bir zaman aralığıdır, örneğin cumartesi 22:00'den itibaren 4 saat (sunucu saati). <b>Bakım penceresinde</b> olarak ayarlanan Windows ve program güncellemeleri o zaman çalışır ve süresi geçen bir yeniden başlatma sonraki pencereyi bekler. <b>Bakım penceresi sırasında yeni uyarı yok</b> seçeneğiyle cihazlar pencere açıkken yeni uyarı açmaz; zaten açık olan uyarılar olduğu gibi kalır.</p>
-<p>Pencere için ayarlanan iş onunla birlikte biter: bitişinden sonra yeni bir program güncellemesi veya zorunlu yeniden başlatma başlamaz; pencere boyunca kapalı olan cihaz sonrakini bekler. Bir ilkenin bekleyen işi, ilke artık cihaz için geçerli değilse bırakılır.</p>
+<p>Pencere için ayarlanan iş onunla birlikte biter: bitişinden sonra yeni bir program güncellemesi veya zorunlu yeniden başlatma başlamaz; pencere boyunca kapalı olan cihaz sonrakini bekler. Bir ilkenin bekleyen işi, ilke artık cihaz için geçerli değilse bırakılır. Bir ilke, üzerinde güncellemeler kurulurken veya kurulmak üzereyken bir bilgisayarı yeniden başlatmaz.</p>
 
 <h2 id="device">Bir cihaz için ne geçerli</h2>
 <p>Bir cihazın <b>İlke</b> sekmesi her bölüm için hangi ilkenin onu ayarladığını (ve cihaza, konumuna veya müşterisine mi atandığını) ya da yerleşik varsayılanların geçerli olduğunu, her gerekli programın durumunu (yüklü, eksik, kurulumun ne zaman başlatıldığı), geçerli Windows Update ve uyarı ayarlarını ve otomasyonları gösterir.</p>

@@ -34,7 +34,7 @@
 <p>Prahy zásady platí pro její zařízení. E-maily upozornění a chatovací kanály se nastavují pro celý server v <a href="/settings/monitoring">Monitorování a upozornění</a>.</p>
 
 <h2 id="automations">Automatizace</h2>
-<p>Automatizace spustí skript z <a href="/scripts">knihovny skriptů</a> ve zvolené dny a čas (čas serveru) jako jednu úlohu pro všechna zařízení, jejichž automatizace pocházejí z této zásady. Zařízení offline ho spustí po připojení, do 24 hodin; výsledky jsou na stránce úlohy a v Aktivitě každého zařízení.</p>
+<p>Automatizace spustí skript z <a href="/scripts">knihovny skriptů</a> ve zvolené dny a čas (čas serveru) jako jednu úlohu pro všechna zařízení, jejichž automatizace pocházejí z této zásady. Zařízení offline ho spustí po připojení, do 24 hodin; výsledky jsou na stránce úlohy a v Aktivitě každého zařízení. Zařízení, jejichž systém skript spustit neumí, se vynechají (například PowerShell na Linuxu).</p>
 
 <h2 id="bitlocker">BitLocker a klíče pro obnovení</h2>
 <p>Server uchovává klíče pro obnovení BitLockeru svých zařízení s Windows: jednou denně je přečte z každého zařízení se zapnutým BitLockerem a <b>Přečíst klíče pro obnovení teď</b> na stránce <b>BitLocker</b> zařízení (odkaz je v řádku BitLocker v přehledu zařízení) je přečte hned. Klíče se ukládají zašifrované tajným klíčem serveru. Klíč mohou zobrazit jen správci po zadání svého hesla; každý zobrazený klíč a každé špatné heslo se zapíše do protokolu aktivit.</p>
@@ -47,7 +47,7 @@
 
 <h2 id="maintenance">Okna údržby</h2>
 <p>Okno údržby je týdenní časový úsek, například sobota od 22:00 na 4 hodiny (čas serveru). Aktualizace Windows a programů nastavené na <b>V okně údržby</b> proběhnou tehdy a restart po termínu čeká na další okno. S volbou <b>Žádná nová upozornění během okna údržby</b> zařízení neotevírají nová upozornění, dokud je okno otevřené; již otevřená upozornění zůstávají.</p>
-<p>Práce určená pro okno končí s ním: po jeho konci nezačne žádná další aktualizace programu ani vynucený restart a zařízení, které je po celé okno vypnuté, čeká na další. Čekající práce zásady se zruší, když zásada pro zařízení už neplatí.</p>
+<p>Práce určená pro okno končí s ním: po jeho konci nezačne žádná další aktualizace programu ani vynucený restart a zařízení, které je po celé okno vypnuté, čeká na další. Čekající práce zásady se zruší, když zásada pro zařízení už neplatí. Zásada nerestartuje počítač, když se na něm instalují aktualizace nebo se jejich instalace právě chystá.</p>
 
 <h2 id="device">Co platí pro zařízení</h2>
 <p>Karta <b>Zásada</b> zařízení ukazuje pro každou část, která zásada ji nastavuje (a zda je přiřazena zařízení, jeho lokalitě nebo zákazníkovi) nebo že platí vestavěné výchozí hodnoty, stav každého povinného programu (nainstalován, chybí, kdy byla spuštěna instalace), platná nastavení Windows Update a upozornění a automatizace.</p>

@@ -13,7 +13,7 @@
 <p>Naast apparaten, locaties en klanten kunt u <b>tags</b> kiezen: de taak draait dan op de apparaten die ze hebben. Ook zo bereiken technici alleen de apparaten van hun klanten.</p>
 <p><b>Opnieuw uitvoeren waar het mislukte</b> start een nieuwe taak op de apparaten waar de taak mislukte of verliep, met de huidige versie van het bibliotheekscript. <b>Exporteren als CSV</b> downloadt het resultaat van elk apparaat. Wilt u horen wanneer een script mislukt, zet dan in het beleid de waarschuwingsregel <a href="/docs/monitoring#rules">Script mislukt</a> aan.</p>
 <h2 id="schedules">Schema's</h2>
-<p>Een script uit de bibliotheek kan volgens schema draaien: op gekozen weekdagen op een tijd (servertijd), op afzonderlijke apparaten, op alle apparaten van enkele klanten of op alle apparaten (ook nieuwe). Een schema kan worden gepauzeerd en hervat. Apparaten die op dat moment offline zijn, voeren het script uit wanneer ze verbinden, binnen 24 uur.</p>
+<p>Een script uit de bibliotheek kan volgens schema draaien: op gekozen weekdagen op een tijd (servertijd), op afzonderlijke apparaten, op alle apparaten van enkele klanten of op alle apparaten (ook nieuwe). Een schema kan worden gepauzeerd en hervat. Apparaten die op dat moment offline zijn, voeren het script uit wanneer ze verbinden, binnen 24 uur. Apparaten waarvan het systeem het script niet kan uitvoeren, worden overgeslagen (bijvoorbeeld PowerShell op Linux).</p>
 
 <p>Een planning kan ook op de apparaten van gekozen tags draaien; bij elke run neemt ze de apparaten die ze hebben, zodat later getagde apparaten vanzelf meedoen.</p>
 <h2 id="as-user">Als de aangemelde gebruiker (API)</h2>
