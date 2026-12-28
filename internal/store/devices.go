@@ -50,6 +50,8 @@ type Device struct {
 	// ADEnabled: an administrator switched the Active Directory actions on.
 	DomainController *bool
 	ADEnabled        bool
+	// CustomerSince: when it moved here from another customer (nil: never).
+	CustomerSince *time.Time
 }
 
 // Locked reports a locked device.
@@ -145,7 +147,7 @@ const DeviceLabel = `COALESCE(NULLIF(d.name, ''), d.hostname)`
 
 const deviceCols = `d.id, d.site_id, x.name, x.customer_id, c.name, d.agent_id::text, ` + DeviceLabel + `, d.name, d.hostname, d.os, d.os_version, d.os_build,
 	d.agent_version, d.last_user, d.boot_time, d.remote_ip, d.remote_ip_since, d.enrolled_at, d.last_seen_at, d.connected, d.inventory_at,
-	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at, d.domain_controller, d.ad_enabled`
+	d.locked_at, COALESCE(d.locked_by, ''), d.isolated, d.isolated_at, d.domain_controller, d.ad_enabled, d.customer_since`
 
 const deviceFrom = ` FROM devices d JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id `
 
@@ -153,8 +155,14 @@ func scanDevice(row interface{ Scan(...any) error }, extra ...any) (*Device, err
 	d := &Device{}
 	dst := []any{&d.ID, &d.SiteID, &d.Site, &d.CustomerID, &d.Customer, &d.AgentID, &d.Hostname, &d.Name, &d.RealHostname, &d.OS, &d.OSVersion, &d.OSBuild,
 		&d.AgentVersion, &d.LastUser, &d.BootTime, &d.RemoteIP, &d.RemoteIPSince, &d.EnrolledAt, &d.LastSeenAt, &d.Connected, &d.InventoryAt,
-		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt, &d.DomainController, &d.ADEnabled}
+		&d.LockedAt, &d.LockedBy, &d.Isolated, &d.IsolatedAt, &d.DomainController, &d.ADEnabled, &d.CustomerSince}
 	return d, row.Scan(append(dst, extra...)...)
+}
+
+// HiddenFrom reports whether something the device did at that time belongs
+// to its former customer: only administrators see it.
+func (d *Device) HiddenFrom(u *User, at time.Time) bool {
+	return d.CustomerSince != nil && at.Before(*d.CustomerSince) && !u.IsAdmin()
 }
 
 // Device loads a device with its inventory.
@@ -391,15 +399,19 @@ func (s *Store) SetIsolation(ctx context.Context, id int64, isolated bool, since
 // own policy, its tags and fields stay with it. A device policy of another
 // customer does not follow the device to a new customer (its technicians
 // would control the device through it): it is removed, and its name is
-// returned. Server-wide policies stay.
+// returned. Server-wide policies stay. What it did for the old customer
+// (script runs, tasks) is for administrators from then on.
 func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) (dropped string, err error) {
 	defer s.scopesChanged()
+	now := s.now()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE devices SET site_id=$2 WHERE id=$1 AND locked_at IS NULL AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID)
+	tag, err := tx.Exec(ctx, `UPDATE devices SET site_id=$2,
+		customer_since=CASE WHEN (SELECT customer_id FROM sites WHERE id=$2) <> (SELECT customer_id FROM sites WHERE id=site_id) THEN $3::timestamptz ELSE customer_since END
+		WHERE id=$1 AND locked_at IS NULL AND EXISTS (SELECT 1 FROM sites WHERE id=$2)`, id, siteID, now)
 	if err != nil {
 		return "", err
 	}
@@ -408,6 +420,10 @@ func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) (dropped strin
 			return "", ErrDeviceLocked
 		}
 		return "", ErrNotFound
+	}
+	// An alert about failed scripts quotes their output: the count begins anew.
+	if _, err := tx.Exec(ctx, `DELETE FROM script_streaks WHERE device_id=$1 AND (SELECT customer_since FROM devices WHERE id=$1) = $2`, id, now); err != nil {
+		return "", err
 	}
 	err = tx.QueryRow(ctx, `DELETE FROM policy_assignments a USING policies p
 		WHERE a.target_type='device' AND a.target_id=$1 AND p.id=a.policy_id

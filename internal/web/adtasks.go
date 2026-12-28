@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,7 +20,7 @@ import (
 // enable, unlock, new password, remove from groups, move. An administrator
 // switches it on per domain controller. The agent refuses administrative,
 // built-in and service accounts by itself, whoever asks. Through the API,
-// disabling, a new password and code that runs on a domain controller wait
+// a new account, disabling, a new password and code that runs on a domain controller wait
 // for an administrator (approvals.go).
 
 // adKinds are the task kinds and their action on the agent.
@@ -59,12 +60,17 @@ const (
 	// adDisablesPerHour is how many accounts one API token may disable or take
 	// out of their groups in an hour: more looks like an attack or a mistake.
 	adDisablesPerHour = 20
+	// adCreatesPerHour is how many new accounts all API tokens together may
+	// ask for in an hour, per domain.
+	adCreatesPerHour = 10
 )
 
 var (
 	errADNotDC   = uiErr("This computer is not a domain controller.")
 	errADOff     = uiErr("The Active Directory actions are switched off for this domain controller.")
 	errADAgent   = uiErr("Update the agent to 0.28 or newer to manage domain accounts.")
+	errADCopy    = uiErr("Update the agent to 0.32 or newer to copy groups or to give a new user more than 10 groups.")
+	errADExists  = uiErr("an account with this user name or user principal name exists already")
 	errADProtect = uiErr("This is an administrative, built-in or service account; RMMZit changes nothing on it.")
 )
 
@@ -129,6 +135,68 @@ func (s *Server) adCall(ctx context.Context, d *store.Device, by string, q proto
 type adTask struct {
 	proto.ADRequest
 	Account string `json:"account"`
+	// A new account through the API: its domain (for the limit), the account
+	// whose groups it gets, and those of its groups it does not get. They are
+	// looked up when it is asked for; what is approved does not change.
+	Domain  string          `json:"domain,omitempty"`
+	CopyOf  string          `json:"copy_of,omitempty"`
+	LeftOut []proto.ADGroup `json:"left_out,omitempty"`
+}
+
+// text describes a new account for the audit log.
+func (a *adTask) text() string {
+	t := fmt.Sprintf("%s, %s", strings.TrimSpace(a.GivenName+" "+a.Surname), a.UPN)
+	if a.Mail != "" {
+		t += ", " + a.Mail
+	}
+	t += "; unit " + a.OU + "; groups: " + orDefault(strings.Join(a.Groups, ", "), "none")
+	if a.CopyOf != "" {
+		t += "; same groups as " + a.CopyOf
+	}
+	if len(a.LeftOut) > 0 {
+		t += "; not copied: " + strings.Join(leftOutText(a.LeftOut), ", ")
+	}
+	return t
+}
+
+// groupData is what an API client reads about the groups of a new account.
+func (a *adTask) groupData() map[string]any {
+	left := a.LeftOut
+	if left == nil {
+		left = []proto.ADGroup{}
+	}
+	return map[string]any{"groups": nonNilList(a.Groups), "left_out_groups": left}
+}
+
+func leftOutText(l []proto.ADGroup) (out []string) {
+	for _, g := range l {
+		out = append(out, g.Name+" ("+g.Why+")")
+	}
+	return out
+}
+
+// adNeutral are the titles for people who may only read: who the task is
+// about is for those who may start one.
+var adNeutral = map[string]string{
+	"ad.user.create":         "Create a domain account",
+	"ad.user.disable":        "Disable a domain account",
+	"ad.user.enable":         "Enable a domain account",
+	"ad.user.unlock":         "Unlock a domain account",
+	"ad.user.reset_password": "New password for a domain account",
+	"ad.user.remove_groups":  "Remove a domain account from its groups",
+	"ad.user.move_ou":        "Move a domain account to another unit",
+}
+
+// neutralTask takes names out of a task on a domain account.
+func neutralTask(t *store.DeviceTask) {
+	title := adNeutral[t.Kind]
+	if title == "" {
+		return
+	}
+	t.Title, t.TitleArgs, t.Note, t.Link = title, nil, "", ""
+	if t.Result != "" {
+		t.Result, t.ResultArgs = "Technicians and administrators see the details.", nil
+	}
 }
 
 // adTaskFor checks a request, asks the agent who the account is and returns
@@ -186,7 +254,7 @@ func taskAD(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask
 		return fail(err)
 	}
 	if t.TokenID != nil {
-		if ok, err := s.store.TokenManagesAD(ctx, *t.TokenID); err != nil {
+		if ok, err := s.store.TokenManagesAD(ctx, *t.TokenID, t.Kind == "ad.user.create"); err != nil {
 			return fail(err)
 		} else if !ok {
 			return fail(fmt.Errorf("the FullZit connection may no longer manage domain %s", "accounts"))
@@ -200,6 +268,9 @@ func taskAD(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask
 	data := map[string]any{"already": res.Already}
 	if res.User != nil {
 		data["user"] = res.User
+	}
+	if t.Kind == "ad.user.create" {
+		maps.Copy(data, a.groupData())
 	}
 	out := outcome(true, link, "Done.")
 	switch {
@@ -424,7 +495,7 @@ func (s *Server) apiADUsers(r *http.Request, u *store.User) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if t := apiTokenFrom(r.Context()); t != nil && t.ConnectionKind == store.ConnAction && !t.ManageAD {
+	if t := apiTokenFrom(r.Context()); t != nil && t.ConnectionKind == store.ConnAction && !t.ManageAD && !t.CreateAD {
 		return 0, nil, apiErr(http.StatusForbidden, "this FullZit connection may not manage domain accounts")
 	}
 	if err := adReady(d); err != nil {
@@ -482,8 +553,11 @@ func (s *Server) apiADTask(ctx context.Context, d *store.Device, by string, q ap
 		}
 	}
 	title, a, err := s.adTaskFor(ctx, d, by, q.Kind, proto.ADRequest{GUID: q.GUID, SAM: q.SAM, UPN: q.UPN, GivenName: q.GivenName, Surname: q.Surname, Mail: q.Mail, Groups: q.Groups, OU: q.OU})
+	if err == nil && q.Kind == "ad.user.create" {
+		err = s.adCreateFor(ctx, d, by, &a, q.GroupsFrom)
+	}
 	switch {
-	case errors.Is(err, errADNotDC), errors.Is(err, errADAgent), errors.Is(err, errADOff):
+	case errors.Is(err, errADNotDC), errors.Is(err, errADAgent), errors.Is(err, errADOff), errors.Is(err, errADCopy):
 		return "", nil, nil, apiErr(http.StatusConflict, "%s", err.Error())
 	case errors.Is(err, errADProtect):
 		return "", nil, nil, apiErr(http.StatusForbidden, "%s", err.Error())
@@ -491,6 +565,81 @@ func (s *Server) apiADTask(ctx context.Context, d *store.Device, by string, q ap
 		return "", nil, nil, adAPIError(err)
 	}
 	return title, []string{a.Account}, a, nil
+}
+
+// adCreateFor looks at a new account of the API before it waits for an
+// administrator: whether it can be made at all, and which groups of the
+// account from it gets. The agent checks everything again when it runs.
+func (s *Server) adCreateFor(ctx context.Context, d *store.Device, by string, a *adTask, from string) error {
+	a.GUID = ""
+	if tooOldFor(d, proto.ADCheckVersion) {
+		if from != "" || len(a.Groups) > proto.MaxADGroupsOld {
+			return errADCopy
+		}
+		res, err := s.adCall(ctx, d, by, proto.ADRequest{Action: proto.ADFind, Query: a.SAM, Exact: true})
+		if err != nil {
+			return err
+		}
+		for _, u := range res.Users {
+			if strings.EqualFold(u.SAM, a.SAM) {
+				return errADExists
+			}
+		}
+		a.Domain = res.Domain
+		return nil
+	}
+	q := a.ADRequest
+	q.Action, q.GUID = proto.ADCheck, from
+	if from != "" {
+		src, err := s.adCall(ctx, d, by, proto.ADRequest{Action: proto.ADGet, GUID: from})
+		if err != nil {
+			return err
+		}
+		if src.User == nil || src.User.Privileged {
+			return uiErr("the groups of an administrative, built-in or service account are not given to a new user")
+		}
+		a.CopyOf = adName(src.User)
+	}
+	res, err := s.adCall(ctx, d, by, q)
+	if err != nil {
+		return err
+	}
+	a.Domain = res.Domain
+	for _, g := range res.Groups {
+		has := slices.ContainsFunc(a.Groups, func(x string) bool { return strings.EqualFold(x, g.Name) })
+		switch {
+		case has:
+		case g.Why != "":
+			a.LeftOut = append(a.LeftOut, proto.ADGroup{Name: clipText(oneLine(g.Name, 256), 256), Why: clipText(oneLine(g.Why, 100), 100)})
+		case !proto.ValidADGroup(g.Name):
+			a.LeftOut = append(a.LeftOut, proto.ADGroup{Name: clipText(oneLine(g.Name, 256), 256), Why: "cannot be copied"})
+		default:
+			a.Groups = append(a.Groups, g.Name)
+		}
+	}
+	a.LeftOut = a.LeftOut[:min(len(a.LeftOut), 500)]
+	return a.Valid() // the number of groups
+}
+
+// adCreateKey names a domain of a customer in adLimit.
+func adCreateKey(d *store.Device, domain string) string {
+	return strconv.FormatInt(d.CustomerID, 10) + " " + strings.ToLower(domain)
+}
+
+// adCreateOverLimit refuses more new accounts of a domain than the hour
+// allows.
+func (s *Server) adCreateOverLimit(ctx context.Context, d *store.Device, domain, by string) error {
+	n, err := s.store.ADCreatesSince(ctx, d.CustomerID, domain, s.now().Add(-time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= adCreatesPerHour {
+		if ok, err := s.store.MarkOnce(ctx, "adcreates:"+strconv.FormatInt(d.ID, 10), s.now().Truncate(time.Hour)); err == nil && ok {
+			_ = s.store.Audit(ctx, by, "", "ad.flood", deviceTarget(d), fmt.Sprintf("more than %d new domain accounts an hour asked for on %q; refused", adCreatesPerHour, d.Hostname))
+		}
+		return apiErr(http.StatusTooManyRequests, "at most %d new domain accounts an hour can be asked for in one domain", adCreatesPerHour)
+	}
+	return nil
 }
 
 // adFlood tells the administrators, at most once an hour, that a token

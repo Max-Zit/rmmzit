@@ -479,6 +479,19 @@ type activityData struct {
 	Queued  int
 }
 
+// tasksFor leaves out what the device did for a former customer (work that
+// still waits stays: it can be cancelled), and makes the tasks on domain
+// accounts neutral for read-only users.
+func tasksFor(list []store.DeviceTask, d *store.Device, u *store.User) []store.DeviceTask {
+	list = slices.DeleteFunc(list, func(t store.DeviceTask) bool { return !t.Active() && d.HiddenFrom(u, t.CreatedAt) })
+	if !u.CanWrite() {
+		for i := range list {
+			neutralTask(&list[i])
+		}
+	}
+	return list
+}
+
 func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	d := s.deviceFor(w, r)
 	if d == nil {
@@ -489,6 +502,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	tasks = tasksFor(tasks, d, userFrom(r))
 	jobs, err := s.store.PendingJobRuns(r.Context(), d.ID)
 	if err != nil {
 		s.serverError(w, r, err)

@@ -28,6 +28,7 @@ type fakeAD struct {
 	mu      sync.Mutex
 	calls   []string
 	enabled bool
+	last    proto.ADRequest
 }
 
 func (f *fakeAD) handle(_ context.Context, raw json.RawMessage) (any, error) {
@@ -41,9 +42,19 @@ func (f *fakeAD) handle(_ context.Context, raw json.RawMessage) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, q.Action)
+	f.last = q
 	ana := &proto.ADUser{GUID: adGUID, SAM: "ana", DisplayName: "Ana Anić", Enabled: f.enabled, OU: "OU=Sales,DC=bz,DC=lab", Groups: []string{"Sales", "VPN"}}
 	root := &proto.ADUser{GUID: adAdmin, SAM: "root", Enabled: true, Privileged: true}
 	switch q.Action {
+	case proto.ADCheck:
+		if q.OU != "OU=Sales,DC=bz,DC=lab" {
+			return nil, errors.New("the organizational unit was not found or cannot be used")
+		}
+		res := proto.ADResult{Domain: "DC=bz,DC=lab"}
+		if q.GUID != "" {
+			res.Groups = []proto.ADGroup{{Name: "Sales"}, {Name: "VPN"}, {Name: "Server Operators", Why: "administrative group"}}
+		}
+		return res, nil
 	case proto.ADFind:
 		if q.Query == "ana" {
 			return proto.ADResult{Domain: "DC=bz,DC=lab", Users: []proto.ADUser{*ana, *root}}, nil

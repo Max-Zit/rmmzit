@@ -1,7 +1,7 @@
 {{template "app" .}}
 {{define "content"}}
 <h1>{{.T "Approvals"}}</h1>
-<p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: disabling an account, a new password, scripts and new programs."}} {{.T "Network passages to an address other than the router wait here too, up to 4 hours."}}</p>
+<p class="muted">{{.T "What an API token (for example FullZit) asks for on a domain controller and could harm the whole domain waits here for an administrator, up to 24 hours: a new account, disabling one, a new password, scripts and new programs, restarting, shutting down or isolating it, and stopping a service."}} {{.T "Network passages to an address other than the router wait here too, up to 4 hours."}}</p>
 {{range .Data.Passages}}<section class="panel">
   <h2>{{$.T "Network passage to %s" (print .Target)}}</h2>
   <p>{{$.T "Through"}}: <a href="/devices/{{.DeviceID}}">{{.Device}}</a>{{if and .D.RealHostname (ne .D.RealHostname .D.Hostname)}} · {{$.T "computer name"}} <b>{{controls .D.RealHostname}}</b>{{end}} <span class="muted">({{.Customer}} / {{.Site}})</span><br>
@@ -18,6 +18,7 @@
   <p>{{$.T "Device"}}: <a href="/devices/{{.D.ID}}">{{.D.Hostname}}</a>{{if and .D.RealHostname (ne .D.RealHostname .D.Hostname)}} · {{$.T "computer name"}} <b>{{controls .D.RealHostname}}</b>{{end}}{{if isDC .D}} <span class="badge warn">{{$.T "Domain controller"}}</span>{{end}} <span class="muted">({{.D.Customer}} / {{.D.Site}})</span><br>
   {{$.T "Asked by"}}: {{$t.CreatedBy}}, {{$.Time $t.CreatedAt}} · {{$.T "waits until %s" ($.Time $t.ExpiresAt)}}
   {{with $t.Note}}<br>{{$.T "Note"}}: {{controls .}}{{end}}{{with .As}}<br>{{$.T "Runs as"}}: {{.}}{{end}}</p>
+  {{if .Details}}<dl class="facts">{{range .Details}}<dt>{{$.T .Label}}</dt><dd>{{controls .Value}}</dd>{{end}}</dl>{{end}}
   {{if .Script}}<details open><summary>{{$.T "Script"}} ({{shell .Shell}}{{if .Limit}}, {{$.T "stopped after %d seconds" .Limit}}{{end}})</summary><pre class="output">{{controls .Script}}</pre></details>{{end}}
   <form method="post" action="/approvals/{{$t.ID}}" class="row">
     {{if $.User.TOTPEnabled}}<label>{{$.T "Your code from the app, to confirm"}}<input name="confirm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" class="code"></label>{{else if eq $.User.Source "sso"}}<p>{{template "freshnote" $}}</p>{{else}}<label>{{$.T "Your password, to confirm"}}<input type="password" name="confirm" autocomplete="current-password"></label>{{end}}

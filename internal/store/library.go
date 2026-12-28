@@ -215,11 +215,13 @@ type JobDevice struct {
 	TimedOut   bool
 	Error      string
 	UpdatedAt  time.Time
+	Before     bool // it ran before the device moved to its present customer
 }
 
 // JobDevices lists the devices of a job.
 func (s *Store) JobDevices(ctx context.Context, jobID int64) ([]JobDevice, error) {
-	rows, err := s.db.Query(ctx, `SELECT jd.device_id, COALESCE(NULLIF(d.name, ''), d.hostname), c.name, c.id, x.name, jd.status, jd.run_id, r.exit_code, COALESCE(r.timed_out, false), COALESCE(r.error, ''), jd.updated_at
+	rows, err := s.db.Query(ctx, `SELECT jd.device_id, COALESCE(NULLIF(d.name, ''), d.hostname), c.name, c.id, x.name, jd.status, jd.run_id, r.exit_code, COALESCE(r.timed_out, false), COALESCE(r.error, ''), jd.updated_at,
+		COALESCE(jd.status NOT IN ('pending', 'running') AND COALESCE(r.started_at, jd.updated_at) < d.customer_since, false)
 		FROM script_job_devices jd JOIN devices d ON d.id=jd.device_id JOIN sites x ON x.id=d.site_id JOIN customers c ON c.id=x.customer_id
 		LEFT JOIN script_runs r ON r.id=jd.run_id
 		WHERE jd.job_id=$1 ORDER BY lower(c.name), lower(COALESCE(NULLIF(d.name, ''), d.hostname))`, jobID)
@@ -230,7 +232,7 @@ func (s *Store) JobDevices(ctx context.Context, jobID int64) ([]JobDevice, error
 	var out []JobDevice
 	for rows.Next() {
 		var x JobDevice
-		if err := rows.Scan(&x.DeviceID, &x.Hostname, &x.Customer, &x.CustomerID, &x.Site, &x.Status, &x.RunID, &x.ExitCode, &x.TimedOut, &x.Error, &x.UpdatedAt); err != nil {
+		if err := rows.Scan(&x.DeviceID, &x.Hostname, &x.Customer, &x.CustomerID, &x.Site, &x.Status, &x.RunID, &x.ExitCode, &x.TimedOut, &x.Error, &x.UpdatedAt, &x.Before); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
