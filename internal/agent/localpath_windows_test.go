@@ -114,3 +114,21 @@ func TestListMountedDisk(t *testing.T) {
 		t.Fatal("below it:", err)
 	}
 }
+
+// The links Windows keeps for old programs: what is below them opens, also
+// those that nobody may list themselves.
+func TestListWindowsLinks(t *testing.T) {
+	sys := os.Getenv("SystemDrive") + `\`
+	link := filepath.Join(sys, "Documents and Settings", "Public")
+	want, err := os.ReadDir(link)
+	if err != nil || len(want) == 0 {
+		t.Skip("not here:", err)
+	}
+	raw, err := call(t, proto.KindFSList, proto.FSPath{Path: link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := raw.(proto.FSListing); len(got.Entries) != len(want) {
+		t.Fatalf("%d of %d entries", len(got.Entries), len(want))
+	}
+}

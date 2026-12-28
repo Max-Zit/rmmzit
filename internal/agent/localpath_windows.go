@@ -49,6 +49,16 @@ func openLocal(p string, last bool) (r *os.Root, rel, real string, err error) {
 		if err != nil {
 			return nil, "", "", err
 		}
+		// Links of Windows itself such as "C:\Documents and Settings" cannot be
+		// opened, only what they lead to.
+		if len(base) > 3 {
+			if t, err := os.Readlink(base); err == nil {
+				if t, err = cleanPath(t); err == nil && !strings.EqualFold(t, base) {
+					p = filepath.Join(t, p[len(base):])
+					continue
+				}
+			}
+		}
 		r, err := os.OpenRoot(base)
 		if err != nil {
 			return nil, "", "", rootErr(err)
