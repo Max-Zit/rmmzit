@@ -8,6 +8,7 @@
     <label>{{.T "Full name"}}<input name="display_name" value="{{.Data.U.DisplayName}}"></label>
     {{template "rolefields" roleForm $ .Data.U.Role .Data.U.AllCustomers .Data.U.CustomerIDs .Data.Customers}}
     {{if not .Data.Self}}<label class="check"><input type="checkbox" name="disabled" value="1" {{if .Data.U.Disabled}}checked{{end}}>{{.T "Disabled (cannot sign in; open sessions end)"}}</label>{{else}}<input type="hidden" name="disabled" value="">{{end}}
+    {{if or .Data.U.Disabled (not .Data.U.IsAdmin)}}<div>{{template "confirmown" .}}<small class="muted">{{.T "Only needed to make this user an administrator."}}</small></div>{{end}}
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
@@ -18,15 +19,24 @@
     <dt>{{.T "Last sign-in"}}</dt><dd>{{.Time .Data.U.LastLoginAt}}</dd>
     <dt>{{.T "Added"}}</dt><dd>{{.Time .Data.U.CreatedAt}}</dd>
     <dt>{{.T "Sign-in"}}</dt><dd>{{if eq .Data.U.Source "ldap"}}Active Directory / LDAP{{else if eq .Data.U.Source "sso"}}{{.T "Single sign-on"}}{{else}}{{.T "RMMZit account"}}{{end}}{{with .Data.U.Email}} · {{.}}{{end}}</dd>
+    {{with .Data.U.SSOSubject}}<dt>{{$.T "Person at the identity provider"}}</dt><dd class="mono small">{{controls .}}</dd>{{end}}
   </dl>
+  {{with .Data.U.RefusedAt}}<div class="flash warn" role="status">{{template "icon" "alert"}}<span>{{$.T "The directory has not allowed this account since %s: it cannot sign in, and its API tokens do not work." ($.Time .)}}</span></div>{{end}}
   {{if not .Data.Self}}
-  {{if eq .Data.U.Source "local"}}<form method="post" action="/users/{{.Data.U.ID}}/password" class="row mt">
-    <input type="password" name="password" required minlength="12" autocomplete="new-password" placeholder="{{.T "New password"}}" aria-label="{{.T "New password"}}">
-    <button class="secondary">{{.T "Set password"}}</button>
+  {{if eq .Data.U.Source "local"}}<form method="post" action="/users/{{.Data.U.ID}}/password" class="stack mt">
+    <div class="cols"><label>{{.T "New password"}}<input type="password" name="password" required minlength="12" autocomplete="new-password"></label>{{template "confirmown" .}}</div>
+    <div><button class="secondary">{{.T "Set password"}}</button></div>
   </form>{{end}}
   {{if .Data.U.TOTPEnabled}}
-  <form method="post" action="/users/{{.Data.U.ID}}/reset-2fa" class="mt" data-confirm="{{.T "Reset two-factor sign-in of this user?"}}">
-    <button class="danger">{{.T "Reset two-factor sign-in"}}</button> <small class="muted">{{.T "For a user who lost the phone and the recovery codes."}}</small>
+  <form method="post" action="/users/{{.Data.U.ID}}/reset-2fa" class="stack mt" data-confirm="{{.T "Reset two-factor sign-in of this user?"}}">
+    {{template "confirmown" .}}
+    <div><button class="danger">{{.T "Reset two-factor sign-in"}}</button> <small class="muted">{{.T "For a user who lost the phone and the recovery codes."}}</small></div>
+  </form>
+  {{end}}
+  {{if .Data.U.SSOSubject}}
+  <form method="post" action="/users/{{.Data.U.ID}}/release" class="stack mt" data-confirm="{{.T "Release this account?"}}">
+    {{template "confirmown" .}}
+    <div><button class="secondary">{{.T "Release the account"}}</button> <small class="muted">{{.T "Only when this person has a new account at the identity provider: whoever signs in with this username next gets the account."}}</small></div>
   </form>
   {{end}}
   {{else}}<p class="muted mt">{{.T "Change your own password on"}} <a href="/account">{{.T "My account"}}</a>.</p>{{end}}

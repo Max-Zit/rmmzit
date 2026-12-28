@@ -96,8 +96,16 @@ var errNoFactorOutside = uiErr("Two-factor sign-in is not set up for this accoun
 // from elsewhere and the account has no second factor yet. Setting one up
 // now would let whoever has the password register their own, so the
 // sign-in is refused instead. Single sign-on keeps its own rule.
+// Settings that cannot be read refuse it too: the defaults would let it in.
 func (s *Server) noFactorOutside(r *http.Request, u *store.User) bool {
-	return selfEnroll(u) && s.security(r.Context()).twoFAMode() == twoFATrusted && s.passwordOnly(r) == ""
+	if !selfEnroll(u) || s.DevNo2FA {
+		return false
+	}
+	var x SecuritySettings
+	if err := s.store.GetSetting(r.Context(), settingSecurity, &x); err != nil {
+		return true
+	}
+	return x.twoFAMode() == twoFATrusted && s.passwordOnly(r) == ""
 }
 
 type twoFAChange struct {

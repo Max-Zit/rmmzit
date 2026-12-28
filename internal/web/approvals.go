@@ -161,6 +161,24 @@ func (s *Server) showApprovals(w http.ResponseWriter, r *http.Request, status in
 	s.render(w, r, status, "approvals", &Page{Title: "Approvals", Nav: "approvals", Data: &approvalsData{Rows: rows, Passages: waiting}, Error: errMsg})
 }
 
+// errOwnFullZit: a FullZit that also says who the administrators are could
+// otherwise answer its own question.
+var errOwnFullZit = uiErr("You signed in through the FullZit that asks for this. Another administrator, who does not sign in through it, has to decide.")
+
+// ownFullZit reports whether the user signs in through the FullZit whose
+// token (id) made a request.
+func (s *Server) ownFullZit(ctx context.Context, u *store.User, id int64) bool {
+	if u.Source != "sso" {
+		return false
+	}
+	t, err := s.store.APITokenByID(ctx, id)
+	if err != nil || t.ConnectionID == nil {
+		return false // without its token the request does not run anyway
+	}
+	c, err := s.store.ConnectionByID(ctx, *t.ConnectionID)
+	return err != nil || s.ssoIs(ctx, c.Origin)
+}
+
 func (s *Server) handleApproval(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	id, ok := pathID(r, "tid")
@@ -194,6 +212,10 @@ func (s *Server) handleApproval(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.redirect(w, r, "/approvals", "The request was refused.")
+		return
+	}
+	if t.TokenID != nil && s.ownFullZit(r.Context(), u, *t.TokenID) {
+		s.showApprovals(w, r, http.StatusBadRequest, s.errText(r, errOwnFullZit))
 		return
 	}
 	wrong := errWrongCode

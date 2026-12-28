@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -135,6 +136,7 @@ type Server struct {
 	lans            lanHub // open connections of network passages
 	sso             ssoCache
 	ssoHosts        ssoHostList
+	setupMu         sync.Mutex // one first-run setup at a time
 	setupToken      string
 }
 
@@ -558,6 +560,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /users", s.handleUserCreate)
 	admin("GET /users/{id}", s.handleUser)
 	admin("POST /users/{id}", s.handleUserUpdate)
+	admin("POST /users/{id}/release", s.handleUserRelease)
 	admin("POST /users/{id}/password", s.handleUserPassword)
 	admin("POST /users/{id}/reset-2fa", s.handleUserReset2FA)
 	admin("POST /users/{id}/tokens/{tid}/delete", s.handleUserTokenDelete)
@@ -621,7 +624,7 @@ func (s *Server) Handler() http.Handler {
 
 	// /api/ takes only API tokens (no session cookies), so it needs no CSRF check.
 	api := apiNoNUL(s.APIHandler())
-	console := s.csrf(noNUL(s.loadSession(mux)))
+	console := signInBody(s.csrf(noNUL(s.loadSession(mux))))
 	return s.secure(s.forwarded(s.aclCheck(s.MgmtACL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			api.ServeHTTP(w, r)
@@ -629,6 +632,46 @@ func (s *Server) Handler() http.Handler {
 		}
 		console.ServeHTTP(w, r)
 	}))))
+}
+
+// Limits of what a visitor may send before the sign-in. The answer of a
+// SAML identity provider is larger (certificates, a long list of groups).
+const (
+	maxSignInBody = 64 << 10
+	maxSAMLBody   = 1 << 20
+)
+
+// signInBody reads the forms anybody can send (sign-in and first-run
+// setup) before anything else happens with them, small ones of the usual
+// kind only: nothing large ends up in memory, temporary files or the audit
+// log, and no check is made while the rest of the form is still on its way.
+func signInBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if r.Method != http.MethodPost || p != "/setup" && p != "/login" && !strings.HasPrefix(p, "/login/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		limit := int64(maxSignInBody)
+		if p == "/login/sso/saml" {
+			limit = maxSAMLBody
+		}
+		ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if ct != "" && ct != "application/x-www-form-urlencoded" {
+			http.Error(w, "a plain form is expected", http.StatusUnsupportedMediaType)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		if err := r.ParseForm(); err != nil {
+			status := http.StatusBadRequest
+			if errors.As(err, new(*http.MaxBytesError)) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			http.Error(w, "the form cannot be read", status)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // proxyPeerKey holds the trusted proxy a request came through.

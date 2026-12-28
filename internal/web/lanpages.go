@@ -196,6 +196,10 @@ func (s *Server) handlePassageAnswer(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "The request was refused.")
 		return
 	}
+	if s.ownFullZit(r.Context(), u, p.TokenID) {
+		s.showApprovals(w, r, http.StatusBadRequest, s.errText(r, errOwnFullZit))
+		return
+	}
 	wrong := errWrongCode
 	if !u.TOTPEnabled {
 		wrong = errWrongPassword

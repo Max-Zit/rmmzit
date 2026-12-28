@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/max-zit/rmmzit/internal/auth"
@@ -28,11 +30,55 @@ type Session struct {
 	ExpiresAt time.Time
 	IP        string
 	UserAgent string
+	// Epoch of the user when the password was checked (PromoteSession
+	// without a first step).
+	Epoch int64
 }
 
 // CreateSession starts a session and returns the cookie value.
 func (s *Store) CreateSession(ctx context.Context, userID int64, stage string, life time.Duration, ip, ua string) (string, *Session, error) {
 	return createSession(ctx, s.db, s.now(), userID, stage, life, ip, ua)
+}
+
+// CreateSessionFor starts a session for a user whose sign-in was just
+// checked. ErrSessionEnded: a new password, a reset or the end of the
+// account came in between (its epoch went up).
+func (s *Store) CreateSessionFor(ctx context.Context, u *User, stage string, life time.Duration, ip, ua string) (string, *Session, error) {
+	return s.createSessionAt(ctx, u.ID, u.Epoch, stage, life, ip, ua)
+}
+
+func (s *Store) createSessionAt(ctx context.Context, userID, epoch int64, stage string, life time.Duration, ip, ua string) (string, *Session, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback(ctx)
+	// The lock waits for a change of the account that is on its way.
+	var ok bool
+	err = tx.QueryRow(ctx, `SELECT known_epoch=$2 AND NOT disabled FROM users WHERE id=$1 FOR SHARE`, userID, epoch).Scan(&ok)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, err
+	}
+	if !ok {
+		return "", nil, ErrSessionEnded
+	}
+	tok, x, err := createSession(ctx, tx, s.now(), userID, stage, life, ip, ua)
+	if err != nil {
+		return "", nil, err
+	}
+	return tok, x, tx.Commit(ctx)
+}
+
+// liveSession reports ErrSessionEnded when a session of a user is gone.
+func liveSession(ctx context.Context, tx pgx.Tx, userID int64, hash string) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND user_id=$2)`, hash, userID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrSessionEnded
+	}
+	return nil
 }
 
 func createSession(ctx context.Context, db interface {
@@ -83,7 +129,7 @@ func (s *Store) TouchSession(ctx context.Context, x *Session) error {
 // under a NEW token (the pre-auth token must not become a session token).
 func (s *Store) PromoteSession(ctx context.Context, x *Session, life time.Duration) (string, error) {
 	if x.Hash == "" { // the password alone was enough: there is no first step
-		tok, _, err := s.CreateSession(ctx, x.UserID, StageFull, life, x.IP, x.UserAgent)
+		tok, _, err := s.createSessionAt(ctx, x.UserID, x.Epoch, StageFull, life, x.IP, x.UserAgent)
 		return tok, err
 	}
 	// Exactly one sign-in becomes one session, and only while it still

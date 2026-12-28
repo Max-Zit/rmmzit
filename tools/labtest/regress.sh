@@ -117,7 +117,7 @@ check "audit chain still intact" '$C $S/audit | grep -q "is intact\|neprekinut\|
 $C -o /dev/null -d "name=Other Customer QA" $S/customers
 OC=$($C $S/customers | grep -o 'href="/customers/[0-9]*">Other Customer QA' | grep -o '[0-9]*' | head -1)
 TPW="qa-tech-$(openssl rand -hex 6)"; QN="qatech$(openssl rand -hex 3)"
-$C -o /dev/null -d username=$QN --data-urlencode "password=$TPW" -d role=technician -d customers=$OC $S/users
+$C -o /dev/null -d username=$QN --data-urlencode "password=$TPW" --data-urlencode "confirm=$PW" -d role=technician -d customers=$OC $S/users
 T=.gotmp/rt.txt; rm -f $T
 curl -sk -b $T -c $T -H Origin:$S -o /dev/null --data-urlencode username=$QN --data-urlencode "password=$TPW" $S/login
 curl -sk -b $T -c $T -H Origin:$S -o /dev/null --data-urlencode current="$TPW" --data-urlencode password="$TPW-new" --data-urlencode password2="$TPW-new" $S/account/password

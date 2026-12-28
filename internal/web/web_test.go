@@ -131,6 +131,10 @@ func (c *client) post(path string, kv ...string) resp {
 	for i := 0; i+1 < len(kv); i += 2 {
 		f.Add(kv[i], kv[i+1])
 	}
+	// The forms about users ask for the administrator's own password.
+	if strings.HasPrefix(path, "/users") && !f.Has("confirm") {
+		f.Set("confirm", "admin password 123")
+	}
 	return c.do(http.MethodPost, path, f, nil)
 }
 

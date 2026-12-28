@@ -64,6 +64,12 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		Role: r.FormValue("role"), AllCustomers: r.FormValue("all_customers") == "1", CustomerIDs: formIDs(r, "customers"),
 		MustChangePassword: true,
 	}
+	if !s.confirmed(w, r, "new user", func(err error) {
+		n.Password = ""
+		s.showUsers(w, r, http.StatusBadRequest, &usersData{Form: n}, err.Error())
+	}) {
+		return
+	}
 	u, err := s.store.CreateUser(r.Context(), n)
 	if err != nil {
 		n.Password = ""
@@ -130,6 +136,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	role, all, disabled := r.FormValue("role"), r.FormValue("all_customers") == "1", r.FormValue("disabled") == "1"
 	ids := formIDs(r, "customers")
+	// More rights need a confirmation, fewer do not.
+	if role == store.RoleAdmin && !disabled && (!u.IsAdmin() || u.Disabled) &&
+		!s.confirmed(w, r, "new administrator", func(err error) { s.showUser(w, r, http.StatusBadRequest, u, err.Error()) }) {
+		return
+	}
 	if err := s.store.UpdateUser(r.Context(), u.ID, r.FormValue("display_name"), role, all, disabled, ids); err != nil {
 		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
 		return
@@ -148,6 +159,13 @@ func (s *Server) handleUserPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if u.Source != "local" {
 		s.showUser(w, r, http.StatusBadRequest, u, "This account signs in through its directory; its password is changed there.")
+		return
+	}
+	if u.ID == userFrom(r).ID {
+		s.showUser(w, r, http.StatusBadRequest, u, "Change your own password under My account.")
+		return
+	}
+	if !s.confirmed(w, r, "password of a user", func(err error) { s.showUser(w, r, http.StatusBadRequest, u, err.Error()) }) {
 		return
 	}
 	s.dropConnects(u.ID) // before, so none is exchanged in between, and after
@@ -169,6 +187,9 @@ func (s *Server) handleUserReset2FA(w http.ResponseWriter, r *http.Request) {
 		s.showUser(w, r, http.StatusBadRequest, u, "You cannot reset your own two-factor sign-in; ask another administrator.")
 		return
 	}
+	if !s.confirmed(w, r, "two-factor reset", func(err error) { s.showUser(w, r, http.StatusBadRequest, u, err.Error()) }) {
+		return
+	}
 	s.dropConnects(u.ID)
 	if err := s.store.ResetTwoFactor(r.Context(), u.ID); err != nil {
 		s.serverError(w, r, err)
@@ -177,6 +198,25 @@ func (s *Server) handleUserReset2FA(w http.ResponseWriter, r *http.Request) {
 	s.dropConnects(u.ID)
 	s.audit(r, "2fa.reset", "user:"+u.Username, "two-factor sign-in reset by an administrator; waiting work of the user was cancelled")
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Two-factor sign-in reset. The user sets it up again at the next sign-in.")
+}
+
+// handleUserRelease lets a single sign-on account be used by the next person
+// who signs in with its username (their account at the identity provider
+// was made anew).
+func (s *Server) handleUserRelease(w http.ResponseWriter, r *http.Request) {
+	u := s.loadUser(w, r)
+	if u == nil {
+		return
+	}
+	if !s.confirmed(w, r, "single sign-on account", func(err error) { s.showUser(w, r, http.StatusBadRequest, u, err.Error()) }) {
+		return
+	}
+	if err := s.store.ForgetSSOSubject(r.Context(), u.ID); err != nil {
+		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
+		return
+	}
+	s.audit(r, "user.release", "user:"+u.Username, "released from the person at the identity provider; the next one who signs in with this username gets the account")
+	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Released. The account belongs to the next person who signs in with this username.")
 }
 
 // handleUserTokenDelete: an administrator revokes another user's API token.
@@ -276,7 +316,10 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, "The new password must be different.")
 		return
 	}
-	if err := s.store.SetPassword(r.Context(), u.ID, r.FormValue("password"), false, sessionFrom(r).Hash); err != nil {
+	if err := s.store.SetPassword(r.Context(), u.ID, r.FormValue("password"), false, sessionFrom(r).Hash); errors.Is(err, store.ErrSessionEnded) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	} else if err != nil {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, storeErr(err))
 		return
 	}
@@ -358,7 +401,7 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.FormValue("days"))
 	// Running scripts as the signed-in user is chosen here once; a token
 	// without it needs a new token (scriptasuser.go).
-	opt := store.APITokenOptions{RunAsUser: r.FormValue("run_as_user") == "1"}
+	opt := store.APITokenOptions{RunAsUser: r.FormValue("run_as_user") == "1", Session: sessionFrom(r).Hash}
 	limit, err := s.tokenAddresses(r, r.FormValue("addresses"))
 	if err != nil {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, s.errText(r, err))
@@ -366,6 +409,10 @@ func (s *Server) handleAPITokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	opt.SourceAddress = limit
 	secret, t, err := s.store.CreateAPITokenWith(r.Context(), u, r.FormValue("name"), r.FormValue("role"), days, opt)
+	if errors.Is(err, store.ErrSessionEnded) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		s.showAccount(w, r, http.StatusBadRequest, &accountData{}, err.Error())
 		return

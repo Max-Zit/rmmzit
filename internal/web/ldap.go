@@ -241,6 +241,7 @@ func (s *Server) ldapSignIn(ctx context.Context, username, password string) (u *
 	}
 	role, all, ids, err := s.resolve(ctx, c.Groups, a.Groups)
 	if err != nil {
+		s.refusedByDirectory(ctx, err, store.DirectoryUser{Source: "ldap", Username: a.Username})
 		return nil, true, err
 	}
 	u, err = s.store.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "ldap", Username: a.Username, DisplayName: a.DisplayName, Email: a.Email,
@@ -314,6 +315,9 @@ func (s *Server) handleLDAPSave(w http.ResponseWriter, r *http.Request) {
 	if !c.Enabled && userFrom(r).Source == "ldap" {
 		// Switched off, the accounts of the directory are signed out.
 		s.redirectErr(w, r, "/settings/ldap", uiErr("You signed in through Active Directory / LDAP: switching it off would sign you out. Switch it off with a local administrator account."))
+		return
+	}
+	if !s.confirmed(w, r, "directory settings", func(err error) { s.redirectErr(w, r, "/settings/ldap", err) }) {
 		return
 	}
 	if err := s.store.SetSetting(r.Context(), settingLDAP, c); err != nil {

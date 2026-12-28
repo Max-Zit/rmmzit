@@ -30,7 +30,7 @@ func TestSSOGoesOnFromThisSite(t *testing.T) {
 	for _, totp := range []bool{false, true} {
 		c.RequireTOTP = totp
 		w := httptest.NewRecorder()
-		e.srv.ssoSignIn(w, r, c, "ana", "Ana", "", nil, `/devices?a=1&q="><script>`)
+		e.srv.ssoSignIn(w, r, c, ssoPerson{}, "ana", "Ana", "", nil, `/devices?a=1&q="><script>`)
 		b := w.Body.String()
 		if w.Code != http.StatusOK || w.Header().Get("Location") != "" {
 			t.Fatalf("totp %v: %d, redirect to %q", totp, w.Code, w.Header().Get("Location"))

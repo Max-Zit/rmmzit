@@ -22,6 +22,7 @@
     <label>{{.T "User filter"}}<input name="user_filter" value="{{.Data.S.UserFilter}}" class="mono" spellcheck="false"><small>{{.T "Active Directory: (&(objectClass=user)(sAMAccountName={username})); OpenLDAP: (&(objectClass=inetOrgPerson)(uid={username}))"}}</small></label>
     <label class="check"><input type="checkbox" name="nested" value="1" {{if .Data.S.NestedGroups}}checked{{end}}>{{.T "Include groups in groups (Active Directory)"}}</label>
     {{template "groupmapping" (groupMapping . .Data.S.Groups .Data.Groups)}}
+    {{template "confirmown" .}}
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>

@@ -184,6 +184,10 @@ type setupData struct {
 // are no users, and asks for the one-time token from the server's data
 // directory, so nobody else on the network can claim a fresh server.
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
+	// The form is here already (signInBody). One setup at a time, from the
+	// look at the accounts to the first one: the token is gone after it.
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	n, err := s.store.UserCount(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
@@ -218,7 +222,11 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		fail("The passwords do not match.")
 		return
 	}
-	u, err := s.store.CreateUser(r.Context(), store.NewUser{Username: d.Username, Password: r.FormValue("password"), Role: store.RoleAdmin, DisplayName: r.FormValue("display_name")})
+	u, err := s.store.CreateUser(r.Context(), store.NewUser{Username: d.Username, Password: r.FormValue("password"), Role: store.RoleAdmin, DisplayName: r.FormValue("display_name"), First: true})
+	if errors.Is(err, store.ErrNotFirst) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		fail(err.Error())
 		return
@@ -265,7 +273,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, "login", p)
 		return
 	}
-	d.Username = strings.TrimSpace(r.FormValue("username"))
+	began := time.Now()
+	d.Username = clipText(strings.TrimSpace(r.FormValue("username")), maxTypedName)
 	ip := clientIP(r)
 	// A directory that does not answer must not hold up local accounts.
 	leave, ok := s.guard.enter(r.Context(), ip, s.asksDirectory(r.Context(), d.Username))
@@ -319,6 +328,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		s.guard.fail(r.Context(), ip, d.Username, "password")
 		s.auditAs(r, d.Username, "login.failed", "user:"+d.Username, "wrong username or password")
+		s.evenAnswer(r.Context(), began)
 		p.Error = translate(lang, "Wrong username or password.")
 		s.render(w, r, http.StatusUnauthorized, "login", p)
 		return
@@ -326,7 +336,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// Two-factor sign-in off, a trusted network, or development mode: the
 	// password is enough, also for accounts that have an authenticator.
 	if how := s.passwordOnly(r); how != "" {
-		x := &store.Session{UserID: u.ID, IP: ip, UserAgent: r.UserAgent()}
+		x := &store.Session{UserID: u.ID, IP: ip, UserAgent: r.UserAgent(), Epoch: u.Epoch}
 		if s.finishLogin(w, r, x, u, how) {
 			http.Redirect(w, r, d.Next, http.StatusSeeOther)
 		}
@@ -343,7 +353,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Password ok: the second factor follows (setup if it does not exist yet).
-	tok, _, err := s.store.CreateSession(r.Context(), u.ID, store.StageMFA, store.MFATimeout, ip, r.UserAgent())
+	tok, _, err := s.store.CreateSessionFor(r.Context(), u, store.StageMFA, store.MFATimeout, ip, r.UserAgent())
+	if errors.Is(err, store.ErrSessionEnded) {
+		http.Redirect(w, r, "/login", http.StatusSeeOther) // a new password or a reset came in between
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -354,6 +368,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		next = "/login/enroll"
 	}
 	http.Redirect(w, r, next+"?next="+url.QueryEscape(d.Next), http.StatusSeeOther)
+}
+
+// maxTypedName is the longest user name that is looked at (a directory may
+// take user@domain).
+const maxTypedName = 256
+
+// evenAnswerAfter: while directory sign-in is on, a refused sign-in is
+// answered no earlier than this. Names of local accounts are checked here,
+// all others by the directory, and the time would tell which are which.
+var evenAnswerAfter = time.Second
+
+func (s *Server) evenAnswer(ctx context.Context, began time.Time) {
+	if !s.LDAP(ctx).Enabled {
+		return
+	}
+	t := time.NewTimer(time.Until(began.Add(evenAnswerAfter)))
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 // mfaUser is the user of a password-verified sign-in waiting for its code.

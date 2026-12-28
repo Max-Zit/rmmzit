@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -12,7 +13,9 @@ import (
 // signedIn makes a user with a role and signs it in from its own address.
 func (e *env) signedIn(t *testing.T, admin *client, name, role, ip string) *client {
 	t.Helper()
-	admin.post("/users", "username", name, "password", name+" password 1", "role", role, "all_customers", "1")
+	if r := admin.post("/users", "username", name, "password", name+" password 1", "role", role, "all_customers", "1"); r.code != 303 {
+		t.Fatalf("user %s: %d %v", name, r.code, regexp.MustCompile(`role="alert">.{0,400}`).FindString(r.body))
+	}
 	c := e.client(ip)
 	c.post("/login", "username", name, "password", name+" password 1")
 	sec := secretRE.FindStringSubmatch(c.get("/login/enroll").body)[1]

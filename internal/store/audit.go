@@ -40,12 +40,22 @@ func auditHash(e *AuditEntry) string {
 // maxDetail limits one entry (script output is stored elsewhere later).
 const maxDetail = 16 << 10
 
+// short is s as valid text of at most n bytes.
+func short(s string, n int) string {
+	if len(s) > n {
+		s = s[:n] + "…"
+	}
+	return strings.ToValidUTF8(s, "?")
+}
+
 // Audit appends an entry.
 func (s *Store) Audit(ctx context.Context, username, ip, action, target, detail string) error {
 	if len(detail) > maxDetail {
 		detail = detail[:maxDetail] + " …"
 	}
 	detail = strings.ToValidUTF8(detail, "?")
+	// What somebody typed at the sign-in is in these too.
+	username, ip, action, target = short(username, 256), short(ip, 256), short(action, 100), short(target, 1000)
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err

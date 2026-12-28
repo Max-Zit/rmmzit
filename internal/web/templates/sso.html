@@ -38,6 +38,7 @@
     </div>
     <label class="check"><input type="checkbox" name="require_totp" value="1" {{if .Data.S.RequireTOTP}}checked{{end}}>{{.T "Also ask for RMMZit's own second factor (otherwise the identity provider's sign-in, with its multi-factor policy, is enough)"}}</label>
     {{template "groupmapping" (groupMapping . .Data.S.Groups .Data.Groups)}}
+    {{template "confirmown" .}}
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>

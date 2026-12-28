@@ -323,7 +323,13 @@ func TestTwoFactorTrustedNoFactorOutside(t *testing.T) {
 	if _, err := e.st.CreateUser(ctx, store.NewUser{Username: "new", Password: "new password 1234", Role: store.RoleReadOnly}); err != nil {
 		t.Fatal(err)
 	}
-	e.trustedMode(t) // empty: invalid, read as the default (required)
+	e.trustedMode(t) // no network at all is no valid setting: nobody gets in without a factor
+	if r := e.client("192.168.1.61").post("/login", "username", "new", "password", "new password 1234"); r.code != http.StatusForbidden {
+		t.Fatalf("trusted mode without a network, new user: %d %s", r.code, r.loc)
+	}
+	if err := e.st.SetSetting(ctx, "security", web.DefaultSecurity); err != nil {
+		t.Fatal(err)
+	}
 	if r := e.client("192.168.1.61").post("/login", "username", "new", "password", "new password 1234"); r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/login/enroll") {
 		t.Fatalf("required mode, new user: %d %s", r.code, r.loc)
 	}

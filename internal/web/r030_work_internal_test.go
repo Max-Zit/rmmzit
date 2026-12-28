@@ -225,7 +225,11 @@ func TestAccountResetCancelsWork(t *testing.T) {
 				err = e.st.UpdateUser(e.ctx, ids["ana"], "Ana", store.RoleAdmin, true, true, nil)
 			case "own password":
 				gone = false
-				err = e.st.SetPassword(e.ctx, ids["ana"], "Another long 123!", false, "this session")
+				_, x, serr := e.st.CreateSession(e.ctx, ids["ana"], store.StageFull, time.Hour, "192.0.2.1", "test")
+				if serr != nil {
+					t.Fatal(serr)
+				}
+				err = e.st.SetPassword(e.ctx, ids["ana"], "Another long 123!", false, x.Hash)
 			case "changed":
 				gone = false
 				err = e.st.UpdateUser(e.ctx, ids["ana"], "Ana B", store.RoleAdmin, true, false, nil)

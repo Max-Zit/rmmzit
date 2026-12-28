@@ -57,6 +57,9 @@ type APITokenOptions struct {
 	// SourceAddress limits it to addresses and networks (checked before,
 	// with a space between them; "": everywhere).
 	SourceAddress string
+	// Session is the hash of the session it is made in, which must still
+	// exist ("": not made in a browser).
+	Session string
 }
 
 var roleRank = map[string]int{RoleReadOnly: 1, RoleTechnician: 2, RoleAdmin: 3}
@@ -96,9 +99,27 @@ func (s *Store) CreateAPITokenWith(ctx context.Context, u *User, name, role stri
 		t.ExpiresAt = &e
 	}
 	secret := TokenPrefix + auth.RandomToken(32)
-	err := s.db.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, source_address) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback(ctx)
+	if opt.Session != "" {
+		// A reset of the account that is on its way deletes all tokens; a
+		// token made after it must not come out of a session it ended.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR SHARE`, u.ID); err != nil {
+			return "", nil, err
+		}
+		if err := liveSession(ctx, tx, u.ID, opt.Session); err != nil {
+			return "", nil, err
+		}
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, source_address) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
 		t.UserID, t.Name, t.Role, auth.HashToken("api", secret), t.CreatedAt, t.ExpiresAt, t.RunAsUser, t.SourceAddress).Scan(&t.ID)
-	return secret, t, err
+	if err != nil {
+		return "", nil, err
+	}
+	return secret, t, tx.Commit(ctx)
 }
 
 // APITokens lists the tokens of a user.

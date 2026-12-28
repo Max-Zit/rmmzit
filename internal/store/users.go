@@ -44,6 +44,14 @@ type User struct {
 	// administrator hid, and until when.
 	UpdateHiddenVersion string
 	UpdateHiddenUntil   *time.Time
+	// SSOSubject: the person at the identity provider this account belongs
+	// to ("" = not bound yet, or not a single sign-on account).
+	SSOSubject string
+	// RefusedAt: since when the directory no longer allows the account.
+	RefusedAt *time.Time
+	// Epoch goes up when older sign-ins must stop counting (a new password,
+	// a reset): a sign-in that began before it makes no session.
+	Epoch int64
 }
 
 // IsAdmin reports the admin role.
@@ -80,12 +88,12 @@ func reservedName(u string) error {
 	return nil
 }
 
-const userCols = `id, username, display_name, role, all_customers, totp_enabled, must_change_password, disabled, lang, created_at, last_login_at, source, email, update_hidden_version, update_hidden_until`
+const userCols = `id, username, display_name, role, all_customers, totp_enabled, must_change_password, disabled, lang, created_at, last_login_at, source, email, update_hidden_version, update_hidden_until, sso_subject, refused_at, known_epoch`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	u := &User{}
 	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.AllCustomers, &u.TOTPEnabled, &u.MustChangePassword,
-		&u.Disabled, &u.Lang, &u.CreatedAt, &u.LastLoginAt, &u.Source, &u.Email, &u.UpdateHiddenVersion, &u.UpdateHiddenUntil)
+		&u.Disabled, &u.Lang, &u.CreatedAt, &u.LastLoginAt, &u.Source, &u.Email, &u.UpdateHiddenVersion, &u.UpdateHiddenUntil, &u.SSOSubject, &u.RefusedAt, &u.Epoch)
 	return u, err
 }
 
@@ -119,7 +127,13 @@ type NewUser struct {
 	AllCustomers                          bool
 	CustomerIDs                           []int64
 	MustChangePassword                    bool
+	// First: the first administrator of a new server; refused with
+	// ErrNotFirst when there is an account already.
+	First bool
 }
+
+// ErrNotFirst: the server has an account already.
+var ErrNotFirst = errors.New("the setup is already done")
 
 // CreateUser adds an account. The second factor is set up at the first sign-in.
 func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
@@ -146,6 +160,19 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (*User, error) {
 	}
 	defer tx.Rollback(ctx)
 	var id int64
+	if n.First {
+		// One at a time: the second one waits here and then sees the first.
+		if _, err := tx.Exec(ctx, `LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return nil, err
+		}
+		var any bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users)`).Scan(&any); err != nil {
+			return nil, err
+		}
+		if any {
+			return nil, ErrNotFirst
+		}
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO users(username, display_name, password_hash, role, all_customers, must_change_password)
 		VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, n.Username, strings.TrimSpace(n.DisplayName), h, n.Role, n.AllCustomers, n.MustChangePassword).Scan(&id)
 	if isUnique(err) {
@@ -205,12 +232,12 @@ func (s *Store) Users(ctx context.Context) ([]*User, error) {
 // disabled users and for a wrong password, and spends the same time in
 // every case.
 func (s *Store) CheckPassword(ctx context.Context, username, password string) (*User, error) {
-	var id int64
+	var id, epoch int64
 	var hash string
 	var disabled bool
 	var source string
-	err := s.db.QueryRow(ctx, `SELECT id, password_hash, disabled, source FROM users WHERE lower(username)=lower($1)`, strings.TrimSpace(username)).
-		Scan(&id, &hash, &disabled, &source)
+	err := s.db.QueryRow(ctx, `SELECT id, password_hash, disabled, source, known_epoch FROM users WHERE lower(username)=lower($1)`, strings.TrimSpace(username)).
+		Scan(&id, &hash, &disabled, &source, &epoch)
 	if err == nil && source != "local" {
 		auth.BurnTime(password)
 		return nil, ErrNotFound // signs in through its directory
@@ -226,11 +253,18 @@ func (s *Store) CheckPassword(ctx context.Context, username, password string) (*
 	if !ok || disabled {
 		return nil, ErrNotFound
 	}
-	return s.UserByID(ctx, id)
+	u, err := s.UserByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	u.Epoch = epoch // of the password that was checked, not of a newer one
+	return u, nil
 }
 
 // SetPassword changes a password and signs the user out everywhere else
-// (keepSession is the hash of the session to keep, or "").
+// (keepSession is the hash of the session to keep, or ""). A user's own
+// change needs that session still: one that ended meanwhile (an
+// administrator set a new password) must not undo what ended it.
 func (s *Store) SetPassword(ctx context.Context, userID int64, password string, mustChange bool, keepSession string) error {
 	if err := auth.CheckPasswordPolicy(password); err != nil {
 		return err
@@ -251,6 +285,11 @@ func (s *Store) SetPassword(ctx context.Context, userID int64, password string, 
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
+	}
+	if keepSession != "" {
+		if err := liveSession(ctx, tx, userID, keepSession); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, keepSession); err != nil {
 		return err
@@ -362,6 +401,10 @@ func (s *Store) BumpKnownEpoch(ctx context.Context, userID int64) error {
 // (a local account cannot be taken over by a directory sign-in).
 var ErrOtherSource = errors.New("the account exists with another sign-in method")
 
+// ErrOtherPerson: the username belongs to an account of somebody else at
+// the identity provider (a name that was changed or given away again).
+var ErrOtherPerson = errors.New("the account belongs to another person at the identity provider")
+
 // DirectoryUser is an account as a directory describes it at sign-in.
 type DirectoryUser struct {
 	Source       string // ldap or sso
@@ -371,6 +414,77 @@ type DirectoryUser struct {
 	Role         string
 	AllCustomers bool
 	CustomerIDs  []int64
+	// Issuer and Subject name the person for good (single sign-on; empty
+	// when the provider sends nothing lasting).
+	Issuer, Subject string
+}
+
+// directoryAccount finds and locks the account of a directory sign-in: that
+// of the person (Subject), else the one with the username when it belongs to
+// nobody else. ErrNotFound: there is none yet.
+func directoryAccount(ctx context.Context, tx pgx.Tx, d *DirectoryUser) (id int64, role string, err error) {
+	if d.Subject != "" {
+		err = tx.QueryRow(ctx, `SELECT id, role FROM users WHERE source=$1 AND sso_issuer=$2 AND sso_subject=$3 FOR UPDATE`, d.Source, d.Issuer, d.Subject).Scan(&id, &role)
+		if err == nil || !errors.Is(err, pgx.ErrNoRows) {
+			return id, role, err
+		}
+	}
+	var source, issuer, subject string
+	err = tx.QueryRow(ctx, `SELECT id, role, source, sso_issuer, sso_subject FROM users WHERE lower(username)=lower($1) FOR UPDATE`, d.Username).
+		Scan(&id, &role, &source, &issuer, &subject)
+	switch {
+	case err != nil:
+		return 0, "", notFound(err)
+	case source != d.Source:
+		return 0, "", ErrOtherSource
+	case subject != "" && issuer == d.Issuer && subject != d.Subject:
+		// Another provider (the administrator changed it) has names of its
+		// own: the account is bound anew.
+		return 0, "", ErrOtherPerson
+	}
+	return id, role, nil
+}
+
+// RefuseDirectoryUser notes that the directory confirmed the person but
+// does not allow them into RMMZit any more, and ends their sessions. The
+// API tokens stay, but do not work until a sign-in is allowed again
+// (Server.signInOff). It returns the account that had access until now
+// (nil: none, or it was refused before).
+func (s *Store) RefuseDirectoryUser(ctx context.Context, d DirectoryUser) (*User, error) {
+	d.Username = strings.TrimSpace(d.Username)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	id, _, err := directoryAccount(ctx, tx, &d)
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOtherSource) || errors.Is(err, ErrOtherPerson) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE users SET refused_at=$2, known_epoch=known_epoch+1 WHERE id=$1 AND refused_at IS NULL`, id, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil || tag.RowsAffected() == 0 {
+		return nil, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+// ForgetSSOSubject lets a single sign-on account be bound anew at the next
+// sign-in with its username (the person has a new account at the provider).
+func (s *Store) ForgetSSOSubject(ctx context.Context, id int64) error {
+	tag, err := s.db.Exec(ctx, `UPDATE users SET sso_issuer='', sso_subject='' WHERE id=$1 AND source='sso'`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // UpsertDirectoryUser creates a directory account at its first sign-in and
@@ -389,21 +503,23 @@ func (s *Store) UpsertDirectoryUser(ctx context.Context, d DirectoryUser) (*User
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	var id int64
-	var source string
-	err = tx.QueryRow(ctx, `SELECT id, source FROM users WHERE lower(username)=lower($1) FOR UPDATE`, d.Username).Scan(&id, &source)
+	id, role, err := directoryAccount(ctx, tx, &d)
 	switch {
-	case err == nil && source != d.Source:
-		return nil, ErrOtherSource
 	case err == nil:
-		_, err = tx.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, all_customers=$5 WHERE id=$1`,
-			id, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers)
-	case errors.Is(err, pgx.ErrNoRows):
+		// A provider that sends nothing lasting this time leaves the binding.
+		_, err = tx.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, all_customers=$5, refused_at=NULL,
+			sso_issuer=CASE WHEN $7='' THEN sso_issuer ELSE $6 END, sso_subject=CASE WHEN $7='' THEN sso_subject ELSE $7 END WHERE id=$1`,
+			id, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers, d.Issuer, d.Subject)
+		if err == nil && d.Source == "sso" && role != d.Role {
+			// Sessions that are open began with other rights.
+			_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id)
+		}
+	case errors.Is(err, ErrNotFound):
 		if err := reservedName(d.Username); err != nil {
 			return nil, err
 		}
-		err = tx.QueryRow(ctx, `INSERT INTO users(username, display_name, email, password_hash, role, all_customers, source)
-			VALUES($1,$2,$3,'',$4,$5,$6) RETURNING id`, d.Username, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers, d.Source).Scan(&id)
+		err = tx.QueryRow(ctx, `INSERT INTO users(username, display_name, email, password_hash, role, all_customers, source, sso_issuer, sso_subject)
+			VALUES($1,$2,$3,'',$4,$5,$6,$7,$8) RETURNING id`, d.Username, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers, d.Source, d.Issuer, d.Subject).Scan(&id)
 	}
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/max-zit/rmmzit/internal/store"
@@ -67,6 +68,34 @@ func cnOf(dn string) string {
 	return dn
 }
 
+// The directory confirmed the person, but no group of theirs lets them in.
+var (
+	errNoRoleGroup     = uiErr("Your directory account is in no group that may use RMMZit.")
+	errNoCustomerGroup = uiErr("Your directory account is in no group of an RMMZit customer.")
+	errNoSuchCustomer  = uiErr("The customers of your directory groups do not exist in RMMZit.")
+)
+
+// refusedByDirectory closes the account of somebody the directory confirmed
+// but does not let in any more: open sessions end, API tokens and FullZit
+// connections stop working until a sign-in is allowed again. Any other
+// error (a database that does not answer) changes nothing.
+func (s *Server) refusedByDirectory(ctx context.Context, why error, d store.DirectoryUser) {
+	if !errors.Is(why, errNoRoleGroup) && !errors.Is(why, errNoCustomerGroup) && !errors.Is(why, errNoSuchCustomer) {
+		return
+	}
+	ctx = context.WithoutCancel(ctx) // also when the browser is gone
+	u, err := s.store.RefuseDirectoryUser(ctx, d)
+	if err != nil {
+		s.log.Error("cannot close an account the directory refuses", "user", d.Username, "err", err)
+		return
+	}
+	if u == nil {
+		return
+	}
+	s.dropConnects(u.ID)
+	_ = s.store.Audit(ctx, "system", "", "user.refused", "user:"+u.Username, "the directory no longer allows this account ("+why.Error()+"): sessions ended, API tokens and FullZit connections do not work until a sign-in is allowed again")
+}
+
 // resolve decides the role and the customers of a user with these groups.
 func (s *Server) resolve(ctx context.Context, m GroupMapping, groups []string) (role string, all bool, ids []int64, err error) {
 	switch {
@@ -79,7 +108,7 @@ func (s *Server) resolve(ctx context.Context, m GroupMapping, groups []string) (
 	case m.DefaultRole != "":
 		role = m.DefaultRole
 	default:
-		return "", false, nil, uiErr("Your directory account is in no group that may use RMMZit.")
+		return "", false, nil, errNoRoleGroup
 	}
 	if role == store.RoleAdmin {
 		return role, true, nil, nil
@@ -95,7 +124,7 @@ func (s *Server) resolve(ctx context.Context, m GroupMapping, groups []string) (
 		if m.AllByDefault {
 			return role, true, nil, nil
 		}
-		return "", false, nil, uiErr("Your directory account is in no group of an RMMZit customer.")
+		return "", false, nil, errNoCustomerGroup
 	}
 	cs, err := s.store.AllCustomers(ctx)
 	if err != nil {
@@ -109,7 +138,7 @@ func (s *Server) resolve(ctx context.Context, m GroupMapping, groups []string) (
 		}
 	}
 	if len(ids) == 0 {
-		return "", false, nil, uiErr("The customers of your directory groups do not exist in RMMZit.")
+		return "", false, nil, errNoSuchCustomer
 	}
 	return role, false, ids, nil
 }
@@ -150,8 +179,12 @@ func (s *Server) customerNames(ctx context.Context, all bool, ids []int64) strin
 // switched off (Settings → Single sign-on, Active Directory / LDAP). Its
 // sessions and API tokens do not work until it is switched on again, so
 // switching it off really closes the console to those accounts. A
-// database error counts as on: it must not sign anybody out.
+// database error counts as on: it must not sign anybody out. An account the
+// directory itself no longer allows is off as well.
 func (s *Server) signInOff(ctx context.Context, u *store.User) bool {
+	if u.RefusedAt != nil && u.Source != "local" {
+		return true
+	}
 	switch u.Source {
 	case "sso":
 		var c SSOSettings

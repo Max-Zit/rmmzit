@@ -371,8 +371,12 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		s.ssoFailed(w, r, err)
 		return
 	}
-	userClaim := orDefault(c.UsernameClaim, "preferred_username")
-	nameKeys := []string{userClaim, "preferred_username", "upn", "email"}
+	nameKeys := []string{"preferred_username", "upn", "email"}
+	if c.UsernameClaim != "" {
+		// The administrator chose it: another claim may hold a name that
+		// belongs to somebody else.
+		nameKeys = []string{c.UsernameClaim}
+	}
 	name := claimString(claims, nameKeys...)
 	if firstClaim(claims, nameKeys...) == "email" && emailUnverified(claims) {
 		// The user name is the email address, and the provider says nobody
@@ -381,7 +385,9 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups := claimStrings(claims[orDefault(c.GroupsClaim, "groups")])
-	s.ssoSignIn(w, r, c, name, claimString(claims, "name"), claimString(claims, "email"), groups, v[4])
+	// The same person has another sub for another client at some providers.
+	who := ssoPerson{issuer: idt.Issuer + " " + c.ClientID, subject: idt.Subject}
+	s.ssoSignIn(w, r, c, who, name, claimString(claims, "name"), claimString(claims, "email"), groups, v[4])
 }
 
 func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
@@ -452,12 +458,19 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
-	name := ""
+	name, who := "", ssoPerson{issuer: a.Issuer.Value + " " + sp.EntityID}
 	if c.UsernameClaim != "" {
 		name = first(c.UsernameClaim)
 	}
-	if name == "" && a.Subject != nil && a.Subject.NameID != nil {
-		name = a.Subject.NameID.Value
+	if a.Subject != nil && a.Subject.NameID != nil {
+		id := a.Subject.NameID
+		if c.UsernameClaim == "" {
+			name = id.Value
+		}
+		// Only this format promises that the value stays with the person.
+		if id.Format == string(saml.PersistentNameIDFormat) {
+			who.subject = id.Value
+		}
 	}
 	groups := attrs[orDefault(c.GroupsClaim, "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups")]
 	if len(groups) == 0 {
@@ -465,7 +478,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 	}
 	display := first("http://schemas.microsoft.com/identity/claims/displayname", "displayName", "name", "cn")
 	email := first("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress", "email", "mail")
-	s.ssoSignIn(w, r, c, name, display, email, groups, v[3])
+	s.ssoSignIn(w, r, c, who, name, display, email, groups, v[3])
 }
 
 // handleSAMLMetadata is the console's SAML metadata for the identity
@@ -490,21 +503,37 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
+// ssoPerson is who signed in as the identity provider knows them for good
+// (no subject: it sends nothing lasting, only the user name counts).
+type ssoPerson struct{ issuer, subject string }
+
 // ssoSignIn creates or updates the user and starts the session.
-func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings, name, display, email string, groups []string, next string) {
+func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings, who ssoPerson, name, display, email string, groups []string, next string) {
 	ctx := r.Context()
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 64 {
 		s.ssoFailed(w, r, uiErr("The identity provider sent no usable user name (check the user name claim)."))
 		return
 	}
+	if len(who.subject) > 500 || len(who.issuer) > 1000 {
+		s.ssoFailed(w, r, errors.New("the identity provider names the person with a text that is too long"))
+		return
+	}
+	person := store.DirectoryUser{Source: "sso", Username: name, DisplayName: display, Email: email, Issuer: who.issuer, Subject: who.subject}
 	role, all, ids, err := s.resolve(ctx, c.Groups, groups)
 	if err != nil {
+		s.refusedByDirectory(ctx, err, person)
 		s.auditAs(r, clipText(name, 64), "login.failed", "user:"+clipText(name, 64), "single sign-on refused for groups %s: %v", clipText(strings.Join(groups, ", "), 300), err)
 		s.ssoFailed(w, r, err)
 		return
 	}
-	u, err := s.store.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "sso", Username: name, DisplayName: display, Email: email, Role: role, AllCustomers: all, CustomerIDs: ids})
+	person.Role, person.AllCustomers, person.CustomerIDs = role, all, ids
+	u, err := s.store.UpsertDirectoryUser(ctx, person)
+	if errors.Is(err, store.ErrOtherPerson) {
+		s.auditAs(r, name, "login.failed", "user:"+name, "single sign-on refused: the account belongs to another person at the identity provider")
+		s.ssoFailed(w, r, uiErrf("The user %s in RMMZit belongs to another person at the identity provider. An administrator can release the account under Users.", name))
+		return
+	}
 	if errors.Is(err, store.ErrOtherSource) {
 		s.auditAs(r, name, "login.failed", "user:"+name, "single sign-on for an account of another sign-in method")
 		s.ssoFailed(w, r, uiErrf("The user %s exists in RMMZit with another sign-in method.", name))
@@ -519,7 +548,11 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 		return
 	}
 	setSSOCookie(w, r, "", -1)
-	tok, x, err := s.store.CreateSession(ctx, u.ID, store.StageMFA, store.MFATimeout, clientIP(r), r.UserAgent())
+	tok, x, err := s.store.CreateSessionFor(ctx, u, store.StageMFA, store.MFATimeout, clientIP(r), r.UserAgent())
+	if errors.Is(err, store.ErrSessionEnded) {
+		goOn(w, "/login") // a reset came in between
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -717,6 +750,9 @@ func (s *Server) handleSSOSave(w http.ResponseWriter, r *http.Request) {
 	if c.Protocol == "" && userFrom(r).Source == "sso" {
 		// Switched off, the accounts of single sign-on are signed out.
 		s.redirectErr(w, r, "/settings/sso", uiErr("You signed in with single sign-on: switching it off would sign you out. Switch it off with a local administrator account."))
+		return
+	}
+	if !s.confirmed(w, r, "single sign-on settings", func(err error) { s.redirectErr(w, r, "/settings/sso", err) }) {
 		return
 	}
 	if c.Protocol == "saml" && c.SPKey == "" {

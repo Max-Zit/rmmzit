@@ -238,6 +238,14 @@ func (s *Server) checkOwnFactor(r *http.Request, u *store.User, answer string) (
 	return stepSignInAgain, nil
 }
 
+// confirmed asks for the password or a code of the signed-in user (the
+// field "confirm") before a change that decides who may sign in: an open
+// browser must not be enough to make a way in that stays.
+func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, what string, fail func(error)) bool {
+	return s.stepUp(w, r, what, errWrongConfirm,
+		func() (stepResult, error) { return s.checkConfirm(r, userFrom(r), r.FormValue("confirm")) }, fail)
+}
+
 // checkConfirm verifies the answer to "your password or a code": a code
 // for accounts with RMMZit's second factor, the password for local
 // accounts. A directory account with a second factor answers with its
