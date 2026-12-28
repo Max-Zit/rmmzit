@@ -99,6 +99,8 @@ type Page struct {
 	// DevNo2FAIgnored and TwoFAMode: notes for administrators (twofactor.go).
 	DevNo2FAIgnored bool
 	TwoFAMode       string
+	// Held: the console was restored from a backup and waits (restored.go).
+	Held bool
 }
 
 // T translates a text for the page language.
@@ -305,6 +307,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 			p.Approvals += n
 		}
 	}
+	p.Held = p.User != nil && s.held(r.Context())
 	p.Asset = assetVersion
 	p.Path = r.URL.RequestURI()
 	p.Update = s.updateNoticeFor(r, p.User)

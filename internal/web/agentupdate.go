@@ -77,6 +77,43 @@ type packageCache struct {
 	// the newest connection goes on, so reconnects during a wait do not
 	// queue several updates.
 	gen map[int64]uint64
+	// downloads counts the open downloads per device, loading limits them
+	// for all.
+	downloads map[int64]int
+}
+
+const (
+	// packageTime is how long an agent has for the installer; it is also the
+	// agent's own limit.
+	packageTime = 10 * time.Minute
+	// packageWait is how long a download waits for its turn.
+	packageWait = 6 * time.Minute
+)
+
+// packageSlots are the downloads of the installer at once: after an update of
+// the console every agent wants it, and all together would take longer than
+// each may.
+var packageSlots = make(chan struct{}, 24)
+
+// download registers a download of a device (false: it has two already) and
+// returns the function that ends it.
+func (p *packageCache) download(id int64) (func(), bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.downloads[id] >= 2 { // a broken one may still be open
+		return nil, false
+	}
+	if p.downloads == nil {
+		p.downloads = map[int64]int{}
+	}
+	p.downloads[id]++
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.downloads[id]--; p.downloads[id] <= 0 {
+			delete(p.downloads, id)
+		}
+	}, true
 }
 
 // packageFor returns the installer of a platform with its version and hash,
@@ -184,7 +221,8 @@ func (s *Server) handlePackage(w http.ResponseWriter, r *http.Request) {
 		agentError(w, http.StatusUnauthorized, "an ed25519 client certificate is required")
 		return
 	}
-	if _, err := s.store.DeviceByKey(r.Context(), pub); err != nil {
+	d, err := s.store.DeviceByKey(r.Context(), pub)
+	if err != nil {
 		agentError(w, http.StatusUnauthorized, "unknown agent")
 		return
 	}
@@ -195,6 +233,26 @@ func (s *Server) handlePackage(w http.ResponseWriter, r *http.Request) {
 	pkg := s.packageFor(platform)
 	if pkg == nil {
 		agentError(w, http.StatusNotFound, "no agent installer for "+platform+" on the server")
+		return
+	}
+	end, ok := s.pkg.download(d.ID)
+	if !ok {
+		agentError(w, http.StatusTooManyRequests, "this device already downloads the installer")
+		return
+	}
+	defer end()
+	// The server's own write limit (two minutes) is too short when many
+	// agents download at once.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(packageTime))
+	turn := time.NewTimer(packageWait)
+	defer turn.Stop()
+	select {
+	case packageSlots <- struct{}{}:
+		defer func() { <-packageSlots }()
+	case <-r.Context().Done():
+		return
+	case <-turn.C:
+		agentError(w, http.StatusServiceUnavailable, "too many agents download the installer; try again later")
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -233,12 +291,39 @@ func (s *Server) updateDevice(ctx context.Context, d *store.Device, issuer strin
 	return err
 }
 
-// autoUpdate offers the package to a device that just connected with an
-// older agent (at most once per autoRetry, and a package that did not stay
-// not again and again, see updatefail.go).
+// RunAgentUpdates offers the update again to connected devices that still
+// run an older agent (monitor loop): one whose download failed would
+// otherwise wait for its next connection, which may be weeks away.
+func (s *Server) RunAgentUpdates(ctx context.Context) {
+	if !s.AgentUpdate(ctx).Auto {
+		return
+	}
+	list, err := s.store.AgentVersions(ctx, s.hub.connectedIDs())
+	if err != nil {
+		s.log.Warn("agent updates: cannot read the devices", "err", err)
+		return
+	}
+	pkgs, now := s.packages(), s.now()
+	for i := range list {
+		d := &list[i]
+		s.pkg.mu.Lock()
+		t, ok := s.pkg.last[d.ID]
+		s.pkg.mu.Unlock()
+		if !pkgs.Offers(d) || ok && now.Sub(t) < autoRetry {
+			continue
+		}
+		if x, err := s.store.Device(ctx, d.ID); err == nil {
+			go s.autoUpdate(x, x.AgentVersion) // #nosec G118 -- outlives this round; own timeouts inside
+		}
+	}
+}
+
+// autoUpdate offers the package to a connected device with an older agent
+// (at most once per autoRetry, and a package that did not stay not again
+// and again, see updatefail.go).
 func (s *Server) autoUpdate(d *store.Device, version string) {
 	pkg := s.packages().For(d)
-	if !pkg.Outdated(version) {
+	if !pkg.Outdated(version) || s.held(context.Background()) {
 		return
 	}
 	s.pkg.mu.Lock()
@@ -252,14 +337,15 @@ func (s *Server) autoUpdate(d *store.Device, version string) {
 	// still run on the device: it waits until they are done. The agent
 	// reports installations of system updates shortly after it connected.
 	time.Sleep(settleAfter)
-	if !s.waitIdle(d.ID) {
-		return
+	// A later connection offers it itself: this one stops waiting, or a
+	// device that connects again and again would collect waiters.
+	newest := func() bool {
+		s.pkg.mu.Lock()
+		defer s.pkg.mu.Unlock()
+		return s.pkg.gen[d.ID] == mine
 	}
-	s.pkg.mu.Lock()
-	newest := s.pkg.gen[d.ID] == mine
-	s.pkg.mu.Unlock()
-	if !newest {
-		return // a later connection offers it
+	if !newest() || !s.waitIdle(d.ID, newest) || !newest() {
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
@@ -302,13 +388,19 @@ func (s *Server) installingUpdates(id int64) bool {
 }
 
 // waitIdle waits, up to five hours (an installation of system updates may
-// take four), until no call waits for a result of the device (false: the device went offline or the time is up; the next
-// connection tries again).
-func (s *Server) waitIdle(id int64) bool {
+// take four), until no call waits for a result of the device (false: the
+// device went offline, the time is up or still is false; the next connection
+// tries again).
+func (s *Server) waitIdle(id int64, still ...func() bool) bool {
 	calls := s.hub.callsOf(id)
 	for end := time.Now().Add(5 * time.Hour); calls.busy() || s.installingUpdates(id); {
 		if !s.Connected(id) || time.Now().After(end) {
 			return false
+		}
+		for _, f := range still {
+			if !f() {
+				return false
+			}
 		}
 		time.Sleep(idleEvery)
 	}

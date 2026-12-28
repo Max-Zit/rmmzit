@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/legacy"
+	"github.com/max-zit/rmmzit/internal/store"
 	"github.com/max-zit/rmmzit/internal/update"
 )
 
@@ -273,6 +274,13 @@ func (h *Helper) restoreDB(ctx context.Context, dbURL, path string) error {
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("pg_restore: %v: %s", err, lastLines(string(out), 3))
+	}
+	// What waited in the dump may have run while the update was tried. The
+	// database is back either way, so an error here is only logged.
+	after := exec.CommandContext(ctx, "psql", "-v", "ON_ERROR_STOP=1", "-q", "-d", db, "-c", store.AfterRollbackSQL) // #nosec G204 -- fixed program and statement
+	after.Env = env
+	if out, err := after.CombinedOutput(); err != nil {
+		h.logf("rollback: cancelling the work that waited: %v: %s", err, lastLines(string(out), 3))
 	}
 	return nil
 }

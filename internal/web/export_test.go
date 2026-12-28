@@ -293,3 +293,11 @@ func (s *Server) RingPicksForTest(ctx context.Context, deviceID int64, r *proto.
 	p := PatchPolicy{DelayDays: delayDays}
 	return len(p.pick(r, s.windowsUpdatesSeen(ctx, deviceID, r), s.now()))
 }
+
+// ForgetRestoredForTest lets the server read again whether it was restored,
+// as at its start.
+func ForgetRestoredForTest(s *Server) {
+	s.restored.mu.Lock()
+	s.restored.loaded = false
+	s.restored.mu.Unlock()
+}

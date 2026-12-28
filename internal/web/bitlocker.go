@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -24,6 +25,7 @@ const (
 	sealBitLocker = "bitlocker"
 	keysEvery     = 24 * time.Hour
 	enableRetry   = 6 * time.Hour
+	keysAtOnce    = 8
 )
 
 // BitLockerPolicy is the BitLocker part of a policy.
@@ -169,6 +171,11 @@ func (s *Server) RunBitLocker(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	// A few devices at a time, and not for long: devices that do not answer
+	// must not hold up all others.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	slots := make(chan struct{}, keysAtOnce)
 	for id, sc := range pr.scopes {
 		if !s.Connected(id) || (sc.OS != "" && !strings.Contains(sc.OS, "Windows")) {
 			continue
@@ -179,12 +186,16 @@ func (s *Server) RunBitLocker(ctx context.Context) {
 		}
 		if bitlockerOn(d.Inventory) {
 			if t, err := s.store.Marked(ctx, "bitlocker-keys:"+strconv.FormatInt(id, 10)); err == nil && s.now().Sub(t) >= keysEvery {
-				cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-				if _, _, err := s.collectKeys(cctx, d, "system", proto.BitLockerKeys); err != nil {
-					s.log.Warn("bitlocker: cannot collect the recovery keys", "device", id, "err", err)
-					_ = s.store.Mark(ctx, "bitlocker-keys:"+strconv.FormatInt(id, 10)) // try again tomorrow
-				}
-				cancel()
+				wg.Go(func() {
+					slots <- struct{}{}
+					defer func() { <-slots }()
+					cctx, cancel := context.WithTimeout(ctx, keysWait)
+					defer cancel()
+					if _, _, err := s.collectKeys(cctx, d, "system", proto.BitLockerKeys); err != nil {
+						s.log.Warn("bitlocker: cannot collect the recovery keys", "device", id, "err", err)
+						_ = s.store.Mark(ctx, "bitlocker-keys:"+strconv.FormatInt(id, 10)) // try again tomorrow
+					}
+				})
 			}
 		}
 		bp, l := pr.bitlocker(id)
@@ -295,3 +306,7 @@ func (s *Server) handleBitLockerReveal(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "bitlocker.reveal", deviceTarget(d), "showed the BitLocker recovery key of %s on %q (protector %s)", k.Volume, d.Hostname, k.ProtectorID)
 	s.showBitLocker(w, r, d, map[int64]string{k.ID: key})
 }
+
+// keysWait is how long the daily collection waits for one device (a variable
+// for tests).
+var keysWait = 90 * time.Second

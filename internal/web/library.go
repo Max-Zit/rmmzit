@@ -42,6 +42,8 @@ func (h *hub) connectedIDs() []int64 {
 type jobRunner struct {
 	mu      sync.Mutex // one claim at a time, so the count stays right
 	running int        // job runs started and not finished
+	// live are these runs: job and device.
+	live map[[2]int64]bool
 }
 
 // DispatchJobs starts the pending job runs of connected devices. It is
@@ -50,6 +52,7 @@ func (s *Server) DispatchJobs(ctx context.Context) {
 	if err := s.store.ExpireJobs(ctx, false); err != nil {
 		s.log.Warn("jobs: cannot expire", "err", err)
 	}
+	s.closeLostRuns(ctx)
 	s.dispatchJobs(ctx, s.hub.connectedIDs())
 }
 
@@ -72,14 +75,46 @@ func (s *Server) dispatchJobs(ctx context.Context, ids []int64) {
 		return
 	}
 	s.jobs.running += len(runs)
+	if s.jobs.live == nil {
+		s.jobs.live = map[[2]int64]bool{}
+	}
 	for _, jr := range runs {
+		k := [2]int64{jr.JobID, jr.DeviceID}
+		s.jobs.live[k] = true
 		go func() { // #nosec G118 -- a job run outlives the request that started it; own timeout
 			s.runJob(jr)
 			s.jobs.mu.Lock()
 			s.jobs.running--
+			delete(s.jobs.live, k)
 			s.jobs.mu.Unlock()
 			s.DispatchJobs(context.Background()) // a slot is free: the next waiting run
 		}()
+	}
+}
+
+// closeLostRuns ends job runs that count as running although nothing runs
+// them: their result could not be stored.
+func (s *Server) closeLostRuns(ctx context.Context) {
+	s.jobs.mu.Lock()
+	defer s.jobs.mu.Unlock()
+	jobs, devs := make([]int64, 0, len(s.jobs.live)), make([]int64, 0, len(s.jobs.live))
+	for k := range s.jobs.live {
+		jobs, devs = append(jobs, k[0]), append(devs, k[1])
+	}
+	if n, err := s.store.CloseLostJobRuns(ctx, jobs, devs, s.now().Add(-lostAfter)); err != nil {
+		s.log.Warn("jobs: cannot close lost runs", "err", err)
+	} else if n > 0 {
+		s.log.Warn("jobs: closed runs whose result could not be stored", "runs", n)
+	}
+}
+
+// finishRun stores the outcome of a job run; a short failure of the database
+// must not lose it.
+func (s *Server) finishRun(jr store.JobRun, status string, runID *int64) {
+	if err := again(func() error {
+		return s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, runID)
+	}); err != nil {
+		s.log.Warn("jobs: cannot store a result", "job", jr.JobID, "device", jr.DeviceID, "err", err)
 	}
 }
 
@@ -90,7 +125,7 @@ func (s *Server) runJob(jr store.JobRun) {
 	defer cancel()
 	d, err := s.store.Device(ctx, jr.DeviceID)
 	if err != nil {
-		_ = s.store.FinishJobRun(ctx, jr.JobID, jr.DeviceID, "failed", nil)
+		s.finishRun(jr, "failed", nil)
 		return
 	}
 	jobID := jr.JobID
@@ -135,9 +170,9 @@ func (s *Server) runJob(jr store.JobRun) {
 		if err == nil && errors.Is(gone, errTokenGone) {
 			_ = s.store.Audit(context.Background(), jr.CreatedBy, "", "task.refused", deviceTarget(d), fmt.Sprintf("job #%d (%s) on %q not run: the API token was deleted", jobID, jr.Name, d.Hostname))
 		}
-		_ = s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, nil)
+		s.finishRun(jr, status, nil)
 		if task != nil {
-			_ = s.store.FinishTask(context.Background(), task.ID, status, result, nil, "")
+			s.finishTask(task.ID, status, result, nil, "")
 		}
 		return
 	}
@@ -190,15 +225,13 @@ func (s *Server) runJob(jr store.JobRun) {
 	if task != nil && runID != nil {
 		s.linkRun(ctx, task.ID, *runID)
 	}
-	if err := s.store.FinishJobRun(context.Background(), jr.JobID, jr.DeviceID, status, runID); err != nil {
-		s.log.Warn("jobs: cannot store a result", "job", jr.JobID, "device", jr.DeviceID, "err", err)
-	}
+	s.finishRun(jr, status, runID)
 	if task != nil {
 		taskStatus := status
 		if taskStatus != "done" && taskStatus != "cancelled" {
 			taskStatus = "failed"
 		}
-		_ = s.store.FinishTask(context.Background(), task.ID, taskStatus, out.Result, out.Args, out.Link)
+		s.finishTask(task.ID, taskStatus, out.Result, out.Args, out.Link)
 	}
 }
 
@@ -221,7 +254,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	jobs, err := s.store.Jobs(r.Context(), jobOwner(u), 0, 30)
+	jobs, err := s.store.Jobs(r.Context(), u, jobOwner(u), 0, 30)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -291,7 +324,7 @@ func (s *Server) handleLibScript(w http.ResponseWriter, r *http.Request) {
 	}
 	d := &libScriptData{S: x, Days: weekdays}
 	var err error
-	if d.Jobs, err = s.store.Jobs(r.Context(), jobOwner(u), x.ID, 20); err != nil {
+	if d.Jobs, err = s.store.Jobs(r.Context(), u, jobOwner(u), x.ID, 20); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -466,6 +499,25 @@ func (s *Server) jobDevicesOf(r *http.Request, id int64) ([]store.JobDevice, err
 	return slices.DeleteFunc(devs, func(d store.JobDevice) bool { return !u.SeesCustomer(d.CustomerID) }), err
 }
 
+// countJob sets the counts of a job to those of the devices shown.
+func countJob(j *store.ScriptJob, devs []store.JobDevice) {
+	j.Total, j.Pending, j.Running, j.Done, j.Failed, j.Expired = len(devs), 0, 0, 0, 0, 0
+	for _, d := range devs {
+		switch d.Status {
+		case "pending":
+			j.Pending++
+		case "running":
+			j.Running++
+		case "done":
+			j.Done++
+		case "failed":
+			j.Failed++
+		case "expired":
+			j.Expired++
+		}
+	}
+}
+
 func (s *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 	j := s.jobFor(w, r)
 	if j == nil {
@@ -476,6 +528,7 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	countJob(j, devs)
 	sort.SliceStable(devs, func(a, b int) bool { return statusOrder(devs[a].Status) < statusOrder(devs[b].Status) })
 	if r.URL.Query().Get("format") == "csv" {
 		s.jobCSV(w, r, j, devs)
@@ -561,29 +614,41 @@ func (s *Server) RunSchedules(ctx context.Context) {
 		return
 	}
 	now := s.now().Local()
+	var pr *policyResolver // for the systems of the devices
 	for _, sc := range list {
 		due, ok := slotDue(sc.Minute, now)
-		if !sc.Enabled || !ok || !containsInt(sc.Days, int(now.Weekday())) {
+		if !sc.Enabled || !ok || !containsInt(sc.Days, int(now.Weekday())) || s.slotGone(ctx, due) {
 			continue
 		}
 		if sc.LastFired != nil && !sc.LastFired.Before(due) {
 			continue
 		}
-		if ok, err := s.store.MarkScheduleFired(ctx, sc.ID, due); err != nil || !ok {
-			continue
+		if pr == nil {
+			if pr, err = s.cachedPolicies(ctx); err != nil {
+				s.log.Warn("schedules: cannot load the devices", "err", err)
+				return
+			}
 		}
 		x, err := s.store.LibScript(ctx, sc.ScriptID)
 		if err != nil {
 			continue
 		}
 		ids, err := s.store.ResolveTarget(ctx, nil, sc.Target)
-		if err != nil || len(ids) == 0 {
+		if err != nil {
+			s.log.Warn("schedules: cannot find the devices", "schedule", sc.ID, "err", err)
+			continue
+		}
+		// A target may hold Windows and Linux devices: only those that have
+		// the script's shell.
+		if ids = slices.DeleteFunc(ids, func(id int64) bool { return !scriptFits(x.Shell, pr.scopes[id].OS) }); len(ids) == 0 {
 			continue
 		}
 		sid, schedID := x.ID, sc.ID
 		j := &store.ScriptJob{ScriptID: &sid, ScheduleID: &schedID, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: x.Timeout,
 			CreatedBy: sc.CreatedBy, ExpiresAt: s.now().Add(jobLifetime)}
-		if err := s.store.CreateJob(ctx, j, ids); err != nil {
+		if err := s.store.CreateJob(ctx, j, ids, store.OnceFired(sc.ID, due)); errors.Is(err, store.ErrAlready) {
+			continue
+		} else if err != nil {
 			s.log.Warn("schedules: cannot create a job", "schedule", sc.ID, "err", err)
 			continue
 		}

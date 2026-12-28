@@ -24,16 +24,27 @@ func (p *Page) AlertTitle(kind string) string {
 type alertsData struct {
 	Alerts []store.Alert
 	All    bool
+	Total  int // also those not shown (more than maxAlertRows)
 }
+
+// maxAlertRows is how many alerts the Alerts page shows.
+const maxAlertRows = 1000
 
 func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	all := r.FormValue("all") == "1"
-	list, err := s.store.Alerts(r.Context(), userFrom(r), store.AlertFilter{Open: !all})
+	list, err := s.store.Alerts(r.Context(), userFrom(r), store.AlertFilter{Open: !all, Limit: maxAlertRows})
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "alerts", &Page{Title: "Alerts", Nav: "alerts", Data: &alertsData{Alerts: list, All: all}})
+	d := &alertsData{Alerts: list, All: all, Total: len(list)}
+	if len(list) == maxAlertRows {
+		if _, d.Total, err = s.store.CountAlerts(r.Context(), userFrom(r), store.AlertFilter{Open: !all}); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, "alerts", &Page{Title: "Alerts", Nav: "alerts", Data: d})
 }
 
 func (s *Server) handleAlertAck(w http.ResponseWriter, r *http.Request) {

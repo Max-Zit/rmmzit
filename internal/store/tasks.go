@@ -76,8 +76,9 @@ func (s *Store) tasks(ctx context.Context, q string, args ...any) ([]DeviceTask,
 }
 
 // AddTask queues a task; with Status StatusPending it waits for an
-// administrator first.
-func (s *Store) AddTask(ctx context.Context, t *DeviceTask) error {
+// administrator first. With conditions it is added only when all are met
+// (ErrAlready), together with them.
+func (s *Store) AddTask(ctx context.Context, t *DeviceTask, once ...Once) error {
 	if t.Status != StatusPending {
 		t.Status = "queued"
 	}
@@ -85,8 +86,19 @@ func (s *Store) AddTask(ctx context.Context, t *DeviceTask) error {
 	if len(t.Args) == 0 {
 		t.Args = json.RawMessage("{}")
 	}
-	return s.db.QueryRow(ctx, `INSERT INTO device_tasks(device_id, kind, title, title_args, args, status, created_by, created_at, expires_at, token_id, note, policy_id)
-		VALUES($1,$2,$3,$9,$4,$5,$6,$7,$8,$10,$11,$12) RETURNING id`, t.DeviceID, t.Kind, t.Title, t.Args, t.Status, t.CreatedBy, t.CreatedAt, t.ExpiresAt, nonNil(t.TitleArgs), t.TokenID, t.Note, t.PolicyID).Scan(&t.ID)
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := checkOnce(ctx, tx, once); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO device_tasks(device_id, kind, title, title_args, args, status, created_by, created_at, expires_at, token_id, note, policy_id)
+		VALUES($1,$2,$3,$9,$4,$5,$6,$7,$8,$10,$11,$12) RETURNING id`, t.DeviceID, t.Kind, t.Title, t.Args, t.Status, t.CreatedBy, t.CreatedAt, t.ExpiresAt, nonNil(t.TitleArgs), t.TokenID, t.Note, t.PolicyID).Scan(&t.ID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // AddRunningTask records a task that starts at once (a job run).
@@ -175,20 +187,53 @@ func (s *Store) CancelQueuedTask(ctx context.Context, id int64, by string) (bool
 	return tag.RowsAffected() == 1, err
 }
 
+// ReleaseTask gives a running task back unrun: it expires in the next round,
+// and with it the marks of a policy's restart, so that is decided again.
+func (s *Store) ReleaseTask(ctx context.Context, id int64, result string) error {
+	_, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='queued', started_at=NULL, result=$2, result_args='{}', expires_at=$3 WHERE id=$1 AND status='running'`, id, result, s.now())
+	return err
+}
+
+// CloseLostTasks fails the running tasks that started before the given time
+// and that no runner works on (live): their result could not be stored, and
+// as long as they count as running the device gets no more work.
+func (s *Store) CloseLostTasks(ctx context.Context, live []int64, before time.Time, result string) (int64, error) {
+	if live == nil {
+		live = []int64{}
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE device_tasks SET status='failed', result=$3, result_args='{}', finished_at=$4
+		WHERE status='running' AND started_at < $2 AND id <> ALL($1)`, live, before, result, s.now())
+	return tag.RowsAffected(), err
+}
+
+// PolicyRestart reports whether a restart a policy ordered for the device
+// still waits or runs, or was given to it after since without the device
+// having started again.
+func (s *Store) PolicyRestart(ctx context.Context, deviceID int64, since time.Time) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM device_tasks t JOIN devices d ON d.id=t.device_id
+		WHERE t.device_id=$1 AND t.kind='power' AND (t.policy_id IS NOT NULL OR t.created_by LIKE 'policy %')
+		  AND (t.status='running' OR t.status='queued' AND t.expires_at > $3
+			OR t.status='done' AND t.finished_at > $2 AND (d.boot_time IS NULL OR d.boot_time < t.finished_at)))`, deviceID, since, s.now()).Scan(&ok)
+	return ok, err
+}
+
 // ExpireTasks ends queued tasks whose device did not come online in time;
 // failRunning (server start) also ends tasks that were in flight.
 func (s *Store) ExpireTasks(ctx context.Context, failRunning bool) error {
 	now := s.now()
 	// A forced restart of a policy that never ran must not count as one: its
 	// newest mark goes (the marks of a request are restart1, restart2), and
-	// the mark of its day.
+	// the mark of its day; so does the mark of a restart that made up for a
+	// missed window.
 	if _, err := s.db.Exec(ctx, `WITH e AS (
 		UPDATE device_tasks SET status='expired', finished_at=$1 WHERE status IN ('queued', 'pending_approval') AND expires_at <= $1
 		RETURNING device_id, kind, created_by), r AS (SELECT DISTINCT device_id FROM e WHERE kind='power' AND created_by LIKE 'policy %')
 		DELETE FROM policy_marks m USING (
 			(SELECT DISTINCT ON (r.device_id) p.key FROM r JOIN policy_marks p ON p.key IN ('restart1:' || r.device_id, 'restart2:' || r.device_id)
 			ORDER BY r.device_id, p.marked_at DESC, p.key DESC)
-			UNION ALL SELECT 'restart:' || r.device_id FROM r) x WHERE m.key=x.key`, now); err != nil {
+			UNION ALL SELECT 'restart:' || r.device_id FROM r
+			UNION ALL SELECT 'restartlate:' || r.device_id FROM r) x WHERE m.key=x.key`, now); err != nil {
 		return err
 	}
 	// Nobody has to decide about requests of a token that is gone.

@@ -277,7 +277,7 @@ func (s *Server) showPolicy(w http.ResponseWriter, r *http.Request, p *store.Pol
 // policyForm reads the parts of a policy from the form.
 func policyForm(r *http.Request) (PolicySettings, string) {
 	var ps PolicySettings
-	dayErr := "" // an error found while reading; the form is read to its end
+	formErr := "" // an error found while reading; the form is read to its end
 	if r.FormValue("updates_set") == "1" {
 		u := PatchPolicy{Mode: r.FormValue("mode"), RestartMode: r.FormValue("restart_mode"), InWindow: r.FormValue("when") == "window",
 			DelayDays: formInt(r, "delay_days"), DeadlineDays: formInt(r, "deadline_days")}
@@ -285,7 +285,7 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 		u.Hour, _ = strconv.Atoi(r.FormValue("hour"))
 		u.Days = formDays(r, "day")
 		if u.Mode != PatchAutoOff && !u.InWindow && len(u.Days) == 0 {
-			dayErr = "Choose at least one day."
+			formErr = "Choose at least one day."
 		}
 		ps.Updates = &u
 	}
@@ -369,7 +369,7 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 			}
 			t, err := time.Parse("15:04", starts[i])
 			if err != nil {
-				continue
+				formErr = "Enter the start time of each maintenance window."
 			}
 			w := MaintWindow{Days: days[k], Start: t.Hour()*60 + t.Minute()}
 			w.Hours, _ = strconv.Atoi(hours[i])
@@ -423,11 +423,11 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 				a.Days = days[keys[i]]
 			}
 			times := r.Form["auto_time"]
-			if i < len(times) {
-				if t, err := time.Parse("15:04", times[i]); err == nil {
-					a.Minute = t.Hour()*60 + t.Minute()
-				}
+			t, err := time.Parse("15:04", formAt(times, i))
+			if err != nil {
+				formErr = "Enter the time of each automation."
 			}
+			a.Minute = t.Hour()*60 + t.Minute()
 			sort.Ints(a.Days)
 			au.Runs = append(au.Runs, a)
 		}
@@ -439,8 +439,8 @@ func policyForm(r *http.Request) (PolicySettings, string) {
 	if r.FormValue("remote_set") == "1" {
 		ps.Remote = &RemotePolicy{Consent: r.FormValue("remote_consent") == "1"}
 	}
-	if dayErr != "" {
-		return ps, dayErr
+	if formErr != "" {
+		return ps, formErr
 	}
 	if err := ps.Validate(); err != nil {
 		return ps, err.Error()
@@ -518,7 +518,29 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "policy.save", "policy:"+strconv.FormatInt(p.ID, 10), "saved policy %q: %s", p.Name, clip(string(raw), 4000))
 	s.policiesChanged()
-	s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), "Saved.")
+	msg = "Saved."
+	if ps.needsWindow() {
+		msg = "Saved. This policy installs in the maintenance window but has none itself: nothing is installed on devices that get no maintenance window from another policy."
+	}
+	s.redirect(w, r, "/policies/"+strconv.FormatInt(p.ID, 10), msg)
+}
+
+// needsWindow reports whether the policy installs in the maintenance window
+// and sets none (another policy of the device may).
+func (ps PolicySettings) needsWindow() bool {
+	if ps.Maintenance != nil && len(ps.Maintenance.Windows) > 0 {
+		return false
+	}
+	return ps.Updates != nil && ps.Updates.InWindow && ps.Updates.Mode != PatchAutoOff ||
+		ps.AppUpdates != nil && ps.AppUpdates.InWindow && (ps.AppUpdates.Winget || ps.AppUpdates.Choco)
+}
+
+// formAt is the i-th value of a form field ("" when there is none).
+func formAt(list []string, i int) string {
+	if i < len(list) {
+		return list[i]
+	}
+	return ""
 }
 
 // newChoco reports Chocolatey parts in ps that old does not have.

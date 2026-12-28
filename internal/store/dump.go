@@ -229,7 +229,9 @@ func (c *copySource) Read(p []byte) (int, error) {
 // tables are dropped, the schema of the dump's version is created, the rows
 // are copied back and the sequences set, all in one transaction (nothing
 // changes when it fails). The server migrates to its own version when it
-// starts next.
+// starts next. What waited to run in the backup is cancelled (it may have
+// run since), the sessions end, and the console holds its automatic work
+// until an administrator confirms (SettingRestored).
 func RestoreDump(ctx context.Context, url string, r io.Reader) error {
 	br := bufio.NewReaderSize(r, 1<<20)
 	magic := make([]byte, len(dumpMagic))
@@ -308,6 +310,13 @@ func RestoreDump(ctx context.Context, url string, r io.Reader) error {
 				}
 			}
 		case frameDone:
+			if _, err := tx.Exec(ctx, afterRestoreSQL("restored from a backup")); err != nil {
+				return fmt.Errorf("cancelling the work that waited: %w", err)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO settings(key, value) VALUES($1, jsonb_build_object('held_since', now()))
+				ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, SettingRestored); err != nil {
+				return err
+			}
 			return tx.Commit(ctx)
 		default:
 			return fmt.Errorf("database dump: unexpected frame %q", typ)

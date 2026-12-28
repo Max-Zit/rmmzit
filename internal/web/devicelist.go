@@ -189,10 +189,8 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if open, err := s.store.Alerts(ctx, u, store.AlertFilter{Open: true}); err == nil {
-		for _, a := range open {
-			d.Alerts[a.DeviceID]++
-		}
+	if open, _, err := s.store.CountAlerts(ctx, u, store.AlertFilter{Open: true}); err == nil {
+		d.Alerts = open
 	}
 	severe := []string{"critical", "high"}
 	if d.F.Vuln == "critical" {

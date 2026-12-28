@@ -215,7 +215,7 @@ func (s *Server) runBackup(ctx context.Context, by string) {
 func (s *Server) mailAdmins(ctx context.Context, subject, body string) {
 	m := s.Monitoring(ctx)
 	e := s.Email(ctx)
-	if len(m.Recipients) == 0 || !e.Configured() {
+	if len(m.Recipients) == 0 || !e.Configured() || s.held(ctx) {
 		return
 	}
 	mctx, cancel := context.WithTimeout(ctx, 90*time.Second)

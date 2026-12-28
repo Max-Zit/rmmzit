@@ -17,7 +17,7 @@ import (
 // The message budget of an agent channel: a burst passes, a flood is cut
 // to the refill rate, large messages cost more.
 func TestAgentMessageBudget(t *testing.T) {
-	c := &agentConn{}
+	c := &agentConn{msgBudget: &msgBudget{}}
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	n := 0
 	for range 1000 {
@@ -46,7 +46,7 @@ func TestAgentMessageBudget(t *testing.T) {
 // few KB on the wire) is cut to the refill rate before decoding; results
 // the server waits for (1 MB file chunks) all pass, however many.
 func TestAgentResultFlood(t *testing.T) {
-	c := &agentConn{calls: newCallSet()}
+	c := &agentConn{calls: newCallSet(), msgBudget: &msgBudget{}}
 	srv := &Server{now: time.Now}
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
@@ -107,7 +107,7 @@ func TestAgentResultFlood(t *testing.T) {
 // Only the first hello of a connection is handled: later ones touch
 // nothing (no store, no welcome, no update check, no dispatch).
 func TestAgentHelloOnce(t *testing.T) {
-	c := &agentConn{helloed: true}
+	c := &agentConn{helloed: true, msgBudget: &msgBudget{}}
 	srv := &Server{now: time.Now} // no store: handling the hello would panic
 	data, _ := json.Marshal(proto.Hello{AgentVersion: "0.21.0", Hostname: "again"})
 	if err := srv.agentMessage(context.Background(), c, nil, "", proto.Envelope{Type: proto.TypeHello, Data: data}); err != nil {
@@ -222,7 +222,7 @@ func TestZipEntryName(t *testing.T) {
 // A message whose start names a pending result but which decodes as
 // something else (JSON takes the last of duplicate keys) gets no free pass.
 func TestAwaitedNeedsRealResult(t *testing.T) {
-	c := &agentConn{calls: newCallSet()}
+	c := &agentConn{calls: newCallSet(), msgBudget: &msgBudget{}}
 	c.calls.add("abc", make(chan proto.Result, 1))
 	for _, tc := range []struct {
 		raw  string

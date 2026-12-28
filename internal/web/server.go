@@ -31,6 +31,8 @@ import (
 type Server struct {
 	store    *store.Store
 	pkg      packageCache
+	restored restoredState
+	changes  sync.Mutex // see restartFree
 	jobs     jobRunner
 	tasks    taskRunner
 	alerts   sync.Mutex     // one alert check at a time
@@ -582,6 +584,7 @@ func (s *Server) Handler() http.Handler {
 	admin("POST /settings/certificate/renew", s.handleCertRenew)
 	admin("POST /settings/timezone", s.handleTimeZone)
 	admin("POST /settings/restart", s.handleRestart)
+	admin("POST /settings/restored", s.handleRestored)
 	admin("POST /settings/server-network", s.handleServerNetwork)
 	admin("GET /settings/version", s.handleVersion)
 	admin("POST /settings/version/check", s.handleVersionCheck)

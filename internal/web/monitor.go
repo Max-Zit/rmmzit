@@ -27,25 +27,28 @@ func (s *Server) RunMonitor(ctx context.Context) {
 		s.log.Warn("script checks: cannot reset the interrupted ones", "err", err)
 	}
 	s.every(ctx, "alerts", time.Minute, s.CheckAlerts)
-	s.every(ctx, "patch schedule", time.Minute, s.RunPatchSchedule)
-	s.every(ctx, "script schedules", time.Minute, s.RunSchedules)
-	s.every(ctx, "policy automations", time.Minute, s.RunPolicyAutomations)
-	s.every(ctx, "program updates", time.Minute, s.RunAppUpdates)
-	s.every(ctx, "restarts", time.Minute, s.RunRestarts)
+	// What a restored console does by itself waits (restored.go).
+	s.every(ctx, "patch schedule", time.Minute, s.automatic(s.RunPatchSchedule))
+	s.every(ctx, "script schedules", time.Minute, s.automatic(s.RunSchedules))
+	s.every(ctx, "policy automations", time.Minute, s.automatic(s.RunPolicyAutomations))
+	s.every(ctx, "program updates", time.Minute, s.automatic(s.RunAppUpdates))
+	s.every(ctx, "restarts", time.Minute, s.automatic(s.RunRestarts))
+	s.every(ctx, "jobs", time.Minute, s.DispatchJobs)
+	s.every(ctx, "agent updates", 10*time.Minute, s.automatic(s.RunAgentUpdates))
 	s.every(ctx, "network checks", time.Minute, s.RunNetChecks)
 	s.every(ctx, "disk health", time.Minute, s.RunDiskHealth)
 	s.every(ctx, "monitors", time.Minute, s.RunMonitorChecks)
-	s.every(ctx, "script checks", time.Minute, s.RunScriptChecks)
+	s.every(ctx, "script checks", time.Minute, s.automatic(s.RunScriptChecks))
 	s.every(ctx, "vulnerability scan", time.Minute, s.RunVulnScan)
-	s.every(ctx, "required software", requiredEvery, func(ctx context.Context) {
-		s.RunRequiredSoftware(ctx)
-		s.RunBitLocker(ctx)
-	})
+	s.every(ctx, "required software", requiredEvery, s.automatic(s.RunRequiredSoftware))
+	s.every(ctx, "bitlocker", requiredEvery, s.automatic(s.RunBitLocker))
 	s.every(ctx, "tasks", time.Minute, s.DispatchTasks)
 	s.every(ctx, "network passages", 30*time.Second, s.RunPassages)
-	s.every(ctx, "reports", time.Minute, s.RunReports)
+	s.every(ctx, "reports", time.Minute, s.automatic(s.RunReports))
 	s.every(ctx, "metric history", 10*time.Minute, s.RunMetricHistory)
-	s.every(ctx, "console backup", time.Minute, s.RunBackups)
+	// Also the backup: a copy of the console would prune the backups the
+	// live one keeps in the same SFTP folder.
+	s.every(ctx, "console backup", time.Minute, s.automatic(s.RunBackups))
 	<-ctx.Done()
 }
 
@@ -100,6 +103,12 @@ func (s *Server) CheckAlerts(ctx context.Context) {
 		s.noteUnsaved(ctx, m, skipped.Devices, names)
 	} else {
 		s.noteUnsaved(ctx, m, nil, names)
+	}
+	if s.held(ctx) {
+		// The alerts show in the console; nothing is sent, also not later
+		// all at once.
+		s.skipAlertMail(ctx, opened)
+		return
 	}
 	s.retryAlertMail(ctx, m, names)
 	if len(opened) == 0 && len(resolved) == 0 {
@@ -464,7 +473,7 @@ func (s *Server) noteUnsaved(ctx context.Context, m MonitoringSettings, failed m
 		_ = s.store.Audit(ctx, "-", "server", "alert.store.failed", target, text+": "+clipText(err.Error(), 500))
 		lines = append(lines, text)
 	}
-	if len(lines) == 0 || !m.EmailOnOpen || len(m.Recipients) == 0 {
+	if len(lines) == 0 || !m.EmailOnOpen || len(m.Recipients) == 0 || s.held(ctx) {
 		return
 	}
 	e := s.Email(ctx)
