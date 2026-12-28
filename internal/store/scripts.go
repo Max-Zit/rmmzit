@@ -52,10 +52,11 @@ func (s *Store) ScriptRun(ctx context.Context, deviceID, id int64) (*ScriptRun, 
 	return scanScriptRun(s.db.QueryRow(ctx, `SELECT `+scriptCols+` FROM script_runs WHERE device_id=$1 AND id=$2`, deviceID, id))
 }
 
-// ScriptRuns lists the latest runs of a device (without the output).
-func (s *Store) ScriptRuns(ctx context.Context, deviceID int64, limit int) ([]ScriptRun, error) {
+// ScriptRuns lists the latest runs of a device (without the output), those
+// since a time if since is not nil.
+func (s *Store) ScriptRuns(ctx context.Context, deviceID int64, since *time.Time, limit int) ([]ScriptRun, error) {
 	rows, err := s.db.Query(ctx, `SELECT id, device_id, username, shell, left(script, 200), started_at, duration_ms, exit_code, timed_out, truncated, '', error, run_as, run_as_account
-		FROM script_runs WHERE device_id=$1 ORDER BY id DESC LIMIT $2`, deviceID, limit)
+		FROM script_runs WHERE device_id=$1 AND ($3::timestamptz IS NULL OR started_at >= $3) ORDER BY id DESC LIMIT $2`, deviceID, limit, since)
 	if err != nil {
 		return nil, err
 	}

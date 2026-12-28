@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -20,6 +21,23 @@ import (
 
 //go:embed ad.ps1
 var adScript string
+
+// adCommand is the script as it goes into the command line: Windows takes at
+// most 32767 characters there, so comments and indentation stay behind.
+var adCommand = encodeCommand(compactScript(adScript))
+
+// compactScript leaves out comment lines, empty lines and indentation (the
+// script has no texts over several lines).
+func compactScript(s string) string {
+	var b strings.Builder
+	for l := range strings.Lines(s) {
+		if l = strings.TrimSpace(l); l != "" && l[0] != '#' {
+			b.WriteString(l)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
 
 // domainController reports whether this computer is a domain controller
 // (nil: Windows did not say).
@@ -59,7 +77,7 @@ func adRun(ctx context.Context, q proto.ADRequest) (*proto.ADResult, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodeCommand(adScript)) // #nosec G204 -- fixed system binary and embedded script
+	cmd := exec.CommandContext(ctx, powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", adCommand) // #nosec G204 -- fixed system binary and embedded script
 	cmd.SysProcAttr = hiddenProc
 	cmd.Env = env
 	killTree(cmd)
@@ -101,5 +119,6 @@ var adErrors = map[string]string{
 	"samename":   "the organizational unit has an account with this name already",
 	"nogroup":    "a group was not found",
 	"admingroup": "an administrative group cannot be given to a new user",
+	"copyadmin":  "the groups of an administrative, built-in or service account are not given to a new user",
 	"ou":         "the organizational unit was not found or cannot be used",
 }

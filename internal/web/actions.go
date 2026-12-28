@@ -204,7 +204,7 @@ func (s *Server) handleScripts(w http.ResponseWriter, r *http.Request) {
 	}
 	if rid, ok := pathID(r, "rid"); ok {
 		run, err := s.store.ScriptRun(r.Context(), d.ID, rid)
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, store.ErrNotFound) || err == nil && d.HiddenFrom(userFrom(r), run.StartedAt) {
 			s.notFound(w, r)
 			return
 		}
@@ -216,7 +216,7 @@ func (s *Server) handleScripts(w http.ResponseWriter, r *http.Request) {
 	}
 	// "Edit and run again" fills the editor with an earlier run.
 	if from, err := strconv.ParseInt(r.FormValue("from"), 10, 64); err == nil && from > 0 {
-		if run, err := s.store.ScriptRun(r.Context(), d.ID, from); err == nil && run.Shell != "package" {
+		if run, err := s.store.ScriptRun(r.Context(), d.ID, from); err == nil && run.Shell != "package" && !d.HiddenFrom(userFrom(r), run.StartedAt) {
 			sd.Shell, sd.Script = run.Shell, run.Script
 		}
 	}
@@ -231,7 +231,11 @@ func (s *Server) handleScripts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sd.Library = lib
-	runs, err := s.store.ScriptRuns(r.Context(), d.ID, 20)
+	since := d.CustomerSince // what ran for another customer is for administrators
+	if userFrom(r).IsAdmin() {
+		since = nil
+	}
+	runs, err := s.store.ScriptRuns(r.Context(), d.ID, since, 20)
 	if err != nil {
 		s.serverError(w, r, err)
 		return

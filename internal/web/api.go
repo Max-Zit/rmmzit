@@ -261,7 +261,7 @@ const apiVersion = 1
 
 // apiFeatures are the optional parts of the API this version has; other
 // products (FullZit) use only what is listed here.
-var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.security_state", "lan.passage", "devices.seen_from", "devices.stopped_services", "connect.v1", "ad.users", "tasks.approval", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
+var apiFeatures = []string{"devices.isolate", "devices.recent_users", "devices.security_state", "lan.passage", "devices.seen_from", "devices.stopped_services", "connect.v1", "ad.users", "ad.users.create", "tasks.approval", "patches.read", "scripts.output", "scripts.run_as_user", "services.control", "software.read", "tasks.idempotency", "vulns.read"}
 
 // apiZitInfo answers GET /api/v1/zit/info: without a token the product,
 // version and features; with a valid token also the instance ID and the
@@ -445,6 +445,11 @@ type apiTaskJSON struct {
 // taskJSON is a task for user u. What a task found out (names of domain
 // accounts) is for those who may start such tasks, not for read-only tokens.
 func taskJSON(t *store.DeviceTask, u *store.User) apiTaskJSON {
+	if !u.CanWrite() {
+		c := *t
+		neutralTask(&c)
+		t = &c
+	}
 	j := apiTaskJSON{ID: t.ID, DeviceID: t.DeviceID, Kind: t.Kind, Title: taskText("en", t.Title, t.TitleArgs), Status: t.Status,
 		Result: taskText("en", t.Result, t.ResultArgs), CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, JobID: t.JobID, RunID: t.RunID,
 		Note: t.Note, ApprovedBy: t.ApprovedBy, ApprovedAt: t.ApprovedAt}
@@ -457,7 +462,10 @@ func taskJSON(t *store.DeviceTask, u *store.User) apiTaskJSON {
 	if isServiceList(t) {
 		j.Services = []proto.Service{} // always present for a list task, also before it ends
 		if list := taskServices(t); list != nil {
-			j.Services, j.Result = list, translate("en", "%d services listed", len(list))
+			j.Result = translate("en", "%d services listed", len(list))
+			if u.CanWrite() { // as on the page of the services
+				j.Services = list
+			}
 		}
 	}
 	return j
@@ -609,6 +617,7 @@ func (s *Server) apiDeviceTasks(r *http.Request, u *store.User) (int, any, error
 		return 0, nil, err
 	}
 	out := []apiTaskJSON{}
+	list = tasksFor(list, d, u)
 	for i := range list {
 		out = append(out, taskJSON(&list[i], u))
 	}
@@ -641,6 +650,9 @@ type apiTaskRequest struct {
 	Mail      string   `json:"mail,omitempty"`
 	Groups    []string `json:"groups,omitempty"`
 	OU        string   `json:"ou,omitempty"` // create, move_ou: distinguished name
+	// GroupsFrom (create): the GUID of an account whose ordinary groups the
+	// new one gets too.
+	GroupsFrom string `json:"groups_from,omitempty"`
 }
 
 func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error) {
@@ -652,13 +664,15 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 	if err := apiBody(r, &q); err != nil {
 		return 0, nil, err
 	}
-	if t := apiTokenFrom(r.Context()); t != nil && t.ConnectionKind == store.ConnAction && !connectKinds[q.Kind] && (!t.ManageAD || !connectADKinds[q.Kind]) {
+	if t := apiTokenFrom(r.Context()); t != nil && t.ConnectionKind == store.ConnAction && !connectKinds[q.Kind] && (!t.ManageAD || !connectADKinds[q.Kind]) && (!t.CreateAD || q.Kind != "ad.user.create") {
 		return 0, nil, apiErr(http.StatusForbidden, "the action token of a FullZit connection cannot queue this kind of task")
 	}
 	var kind, title string
 	var titleArgs []string
 	var args any
-	if adKinds[q.Kind] != "" {
+	if q.GroupsFrom != "" && q.Kind != "ad.user.create" {
+		err = apiErr(http.StatusBadRequest, "groups_from belongs to the kind ad.user.create")
+	} else if adKinds[q.Kind] != "" {
 		kind = q.Kind
 		title, titleArgs, args, err = s.apiADTask(r.Context(), d, u.Username, q)
 	} else if q.GUID != "" || q.SAM != "" || q.UPN != "" || q.OU != "" || len(q.Groups) > 0 {
@@ -694,12 +708,31 @@ func (s *Server) apiTaskCreate(r *http.Request, u *store.User) (int, any, error)
 			return 0, nil, err
 		}
 	}
+	if a, ok := args.(adTask); ok && kind == "ad.user.create" {
+		mu, _ := s.adLimit.LoadOrStore(adCreateKey(d, a.Domain), &sync.Mutex{}) // as above, for all tokens together
+		mu.(*sync.Mutex).Lock()
+		defer mu.(*sync.Mutex).Unlock()
+		if err := s.adCreateOverLimit(r.Context(), d, a.Domain, u.Username); err != nil {
+			return 0, nil, err
+		}
+	}
 	t, err := s.queueTaskWith(r.Context(), d, u.Username, kind, title, titleArgs, args, note, wait, time.Time{})
 	if err != nil {
 		return 0, nil, err
 	}
 	if wait {
-		s.audit(r, "approval.ask", deviceTarget(d), "%s on %q (task #%d, API) waits for an administrator; note: %s", taskText("en", title, titleArgs), d.Hostname, t.ID, orDefault(note, "-"))
+		detail := ""
+		if a, ok := args.(adTask); ok && kind == "ad.user.create" {
+			detail = " (" + a.text() + ")"
+			// What the caller must know before somebody approves it.
+			if t.Data, err = json.Marshal(a.groupData()); err == nil {
+				err = s.store.SetTaskData(r.Context(), t.ID, t.Data)
+			}
+			if err != nil {
+				s.log.Warn("tasks: cannot keep the data", "task", t.ID, "err", err)
+			}
+		}
+		s.audit(r, "approval.ask", deviceTarget(d), "%s on %q (task #%d, API)%s waits for an administrator; note: %s", taskText("en", title, titleArgs), d.Hostname, t.ID, detail, orDefault(note, "-"))
 		return http.StatusAccepted, taskJSON(t, u), nil
 	}
 	if q.Kind == "script" && q.RunAs == proto.RunAsUser {
@@ -837,7 +870,7 @@ func (s *Server) apiTaskFor(r *http.Request, u *store.User) (*store.DeviceTask, 
 		return nil, nil, err
 	}
 	d, err := s.store.Device(r.Context(), t.DeviceID)
-	if err != nil || !u.SeesCustomer(d.CustomerID) {
+	if err != nil || !u.SeesCustomer(d.CustomerID) || !t.Active() && !ownToken(r.Context(), t.TokenID) && d.HiddenFrom(u, t.CreatedAt) {
 		return nil, nil, store.ErrNotFound
 	}
 	return t, d, nil
@@ -902,7 +935,7 @@ func (s *Server) apiScriptRun(r *http.Request, u *store.User) (int, any, error) 
 		return 0, nil, err
 	}
 	d, err := s.store.Device(r.Context(), run.DeviceID)
-	if err != nil || !u.SeesCustomer(d.CustomerID) {
+	if err != nil || !u.SeesCustomer(d.CustomerID) || !ownToken(r.Context(), by) && d.HiddenFrom(u, run.StartedAt) {
 		return 0, nil, store.ErrNotFound
 	}
 	out, cut := capOutput(run.Output, apiMaxOutput)
@@ -995,7 +1028,7 @@ func (s *Server) apiJob(r *http.Request, u *store.User) (int, any, error) {
 	}
 	out := []map[string]any{}
 	for _, d := range devs {
-		if !u.SeesCustomer(d.CustomerID) {
+		if !u.SeesCustomer(d.CustomerID) || d.Before && !u.IsAdmin() && !ownToken(r.Context(), j.TokenID) {
 			continue
 		}
 		out = append(out, map[string]any{"device_id": d.DeviceID, "hostname": d.Hostname, "status": d.Status, "exit_code": d.ExitCode, "error": d.Error})

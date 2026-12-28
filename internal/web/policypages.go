@@ -509,14 +509,27 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Settings, p.UpdatedBy = raw, s.issuer(r)
-	if err := s.store.SavePolicy(r.Context(), p); errors.Is(err, store.ErrConflict) {
+	// The parts of administrators come from the row as it is now, not as it
+	// was when the form began to arrive.
+	var merge func(json.RawMessage) (json.RawMessage, error)
+	if !u.IsAdmin() {
+		merge = func(now json.RawMessage) (json.RawMessage, error) {
+			var cur PolicySettings
+			if err := json.Unmarshal(now, &cur); err != nil {
+				return nil, err
+			}
+			ps.BitLocker, ps.Remote = cur.BitLocker, cur.Remote
+			return json.Marshal(ps)
+		}
+	}
+	if err := s.store.SavePolicyWith(r.Context(), p, merge); errors.Is(err, store.ErrConflict) {
 		s.showPolicy(w, r, p, http.StatusBadRequest, "A policy with this name already exists.")
 		return
 	} else if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.audit(r, "policy.save", "policy:"+strconv.FormatInt(p.ID, 10), "saved policy %q: %s", p.Name, clip(string(raw), 4000))
+	s.audit(r, "policy.save", "policy:"+strconv.FormatInt(p.ID, 10), "saved policy %q: %s", p.Name, clip(string(p.Settings), 4000))
 	s.policiesChanged()
 	msg = "Saved."
 	if ps.needsWindow() {

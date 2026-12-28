@@ -97,7 +97,7 @@ func TestScriptRunAs(t *testing.T) {
 	if got, _ := s.ScriptRun(ctx, d.ID, plain.ID); got.RunAs != "" || got.RunAsAccount != "" {
 		t.Fatalf("plain: %+v", got)
 	}
-	list, _ := s.ScriptRuns(ctx, d.ID, 10)
+	list, _ := s.ScriptRuns(ctx, d.ID, nil, 10)
 	if len(list) != 2 || list[0].RunAs != "user" || list[0].RunAsAccount != `CORP\ana` || list[1].RunAs != "" {
 		t.Fatalf("list: %+v", list)
 	}

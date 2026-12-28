@@ -36,6 +36,7 @@ type Connection struct {
 	Actions   bool // it has an action token
 	RunAsUser bool // ... that may run scripts as the signed-in user
 	ManageAD  bool // ... that may manage domain accounts
+	CreateAD  bool // ... that may ask for new domain accounts
 	// LanPassage: ... that may open network passages (passages.go).
 	LanPassage bool
 	// AddressSet: an administrator entered Address.
@@ -51,6 +52,7 @@ type ConnectionGrant struct {
 	Actions    bool
 	RunAsUser  bool
 	ManageAD   bool
+	CreateAD   bool
 	Address    string
 	LanPassage bool
 	AddressSet bool
@@ -61,7 +63,7 @@ var ErrNotAllowed = fmt.Errorf("the approver is not an active %s", RoleAdmin)
 
 const connCols = `c.id, c.origin, c.name, c.user_id, u.username, c.created_at, c.renewed_at, c.expires_at, c.address,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.connection_id=c.id),
-	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false), COALESCE(a.lan_passage, false), c.address_set`
+	a.id IS NOT NULL, COALESCE(a.run_as_user, false), COALESCE(a.manage_ad, false), COALESCE(a.create_ad, false), COALESCE(a.lan_passage, false), c.address_set`
 
 const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 	LEFT JOIN api_tokens a ON a.connection_id=c.id AND a.connection_kind='action'`
@@ -69,7 +71,7 @@ const connFrom = ` FROM fullzit_connections c JOIN users u ON u.id=c.user_id
 func scanConn(row interface{ Scan(...any) error }) (*Connection, error) {
 	var c Connection
 	if err := row.Scan(&c.ID, &c.Origin, &c.Name, &c.UserID, &c.Approver, &c.CreatedAt, &c.RenewedAt, &c.ExpiresAt, &c.Address,
-		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD, &c.LanPassage, &c.AddressSet); err != nil {
+		&c.LastUsed, &c.Actions, &c.RunAsUser, &c.ManageAD, &c.CreateAD, &c.LanPassage, &c.AddressSet); err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil
@@ -141,21 +143,21 @@ func (s *Store) Connect(ctx context.Context, g ConnectionGrant) (c *Connection, 
 	if err != nil {
 		return fail(err)
 	}
-	put := func(kind, tokRole string, runAsUser, manageAD, lan bool) (string, error) {
+	put := func(kind, tokRole string, runAsUser, manageAD, createAD, lan bool) (string, error) {
 		secret := TokenPrefix + auth.RandomToken(32)
-		_, err := tx.Exec(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, manage_ad, connection_id, connection_kind, source_address, lan_passage)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		_, err := tx.Exec(ctx, `INSERT INTO api_tokens(user_id, name, role, token_hash, created_at, expires_at, run_as_user, manage_ad, connection_id, connection_kind, source_address, lan_passage, create_ad)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 			ON CONFLICT (connection_id, connection_kind) WHERE connection_id IS NOT NULL
 			DO UPDATE SET user_id=EXCLUDED.user_id, name=EXCLUDED.name, role=EXCLUDED.role, token_hash=EXCLUDED.token_hash, created_at=EXCLUDED.created_at,
-				expires_at=EXCLUDED.expires_at, run_as_user=EXCLUDED.run_as_user, manage_ad=EXCLUDED.manage_ad, source_address=EXCLUDED.source_address, lan_passage=EXCLUDED.lan_passage`,
-			g.Approver, g.TokenName, tokRole, auth.HashToken("api", secret), now, expires, runAsUser, manageAD, id, kind, g.Address, lan)
+				expires_at=EXCLUDED.expires_at, run_as_user=EXCLUDED.run_as_user, manage_ad=EXCLUDED.manage_ad, source_address=EXCLUDED.source_address, lan_passage=EXCLUDED.lan_passage, create_ad=EXCLUDED.create_ad`,
+			g.Approver, g.TokenName, tokRole, auth.HashToken("api", secret), now, expires, runAsUser, manageAD, id, kind, g.Address, lan, createAD)
 		return secret, err
 	}
-	if readSecret, err = put(ConnRead, RoleReadOnly, false, false, false); err != nil {
+	if readSecret, err = put(ConnRead, RoleReadOnly, false, false, false, false); err != nil {
 		return fail(err)
 	}
 	if g.Actions {
-		if actionSecret, err = put(ConnAction, RoleTechnician, g.RunAsUser, g.ManageAD, g.LanPassage); err != nil {
+		if actionSecret, err = put(ConnAction, RoleTechnician, g.RunAsUser, g.ManageAD, g.CreateAD, g.LanPassage); err != nil {
 			return fail(err)
 		}
 	} else if _, err = tx.Exec(ctx, `DELETE FROM api_tokens WHERE connection_id=$1 AND connection_kind='action'`, id); err != nil {

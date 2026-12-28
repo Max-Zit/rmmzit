@@ -19,6 +19,8 @@
       {{if not $d.AsUserOn}}<p class="small muted">{{.T "Works only while scripts as the signed-in user are allowed in Settings → Sign-in and security."}}</p>{{end}}
       <label class="check"><input type="checkbox" name="manage_ad" value="1" {{if $d.ManageAD}}checked{{end}}>{{.T "Also manage domain accounts: find users, disable (waits for your approval), remove from groups, unlock"}}{{if and $d.Known $d.Known.ManageAD}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
       <p class="small muted">{{.T "Only on domain controllers where an administrator switched it on; never for administrative accounts."}}</p>
+      <label class="check"><input type="checkbox" name="create_ad" value="1" {{if $d.CreateAD}}checked{{end}}>{{.T "Also ask for new ordinary domain accounts, for example for a new employee"}}{{if and $d.Known $d.Known.CreateAD}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
+      <p class="small muted">{{.T "Every new account waits for your approval. Its first password is shown only in RMMZit; FullZit never gets it."}}</p>
       <label class="check"><input type="checkbox" name="lan" value="1" {{if $d.Lan}}checked{{end}}>{{.T "Also reach devices in the customers' networks (network passages), for example a router to replace"}}{{if and $d.Known $d.Known.LanPassage}} <small>{{.T "(the connection has this now)"}}</small>{{end}}</label>
       <p class="small muted">{{.T "Only where an administrator switched it on for the site; addresses other than the router wait for your approval."}}{{if not $d.LanOn}} {{.T "It is switched off now: Settings → Network passages."}}{{end}}</p>{{end}}
     </fieldset>

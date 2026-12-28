@@ -54,6 +54,13 @@ func (s *Store) Policy(ctx context.Context, id int64) (*Policy, error) {
 
 // SavePolicy adds (ID 0) or changes a policy.
 func (s *Store) SavePolicy(ctx context.Context, p *Policy) error {
+	return s.SavePolicyWith(ctx, p, nil)
+}
+
+// SavePolicyWith is SavePolicy; merge makes the settings to store from the
+// ones the row has at that moment (nil: p.Settings as they are). Nobody else
+// changes the row in between.
+func (s *Store) SavePolicyWith(ctx context.Context, p *Policy, merge func(now json.RawMessage) (json.RawMessage, error)) error {
 	defer s.scopesChanged()
 	p.UpdatedAt = s.now()
 	if len(p.Settings) == 0 {
@@ -64,11 +71,22 @@ func (s *Store) SavePolicy(ctx context.Context, p *Policy) error {
 		err = s.db.QueryRow(ctx, `INSERT INTO policies(name, description, settings, updated_by, updated_at, customer_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
 			p.Name, p.Description, p.Settings, p.UpdatedBy, p.UpdatedAt, p.CustomerID).Scan(&p.ID)
 	} else {
-		tag, e := s.db.Exec(ctx, `UPDATE policies SET name=$2, description=$3, settings=$4, updated_by=$5, updated_at=$6 WHERE id=$1`,
-			p.ID, p.Name, p.Description, p.Settings, p.UpdatedBy, p.UpdatedAt)
-		if err = e; err == nil && tag.RowsAffected() == 0 {
-			err = ErrNotFound
-		}
+		err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			var now json.RawMessage
+			if err := tx.QueryRow(ctx, `SELECT settings FROM policies WHERE id=$1 FOR UPDATE`, p.ID).Scan(&now); err != nil {
+				return notFound(err)
+			}
+			if merge != nil {
+				m, err := merge(now)
+				if err != nil {
+					return err
+				}
+				p.Settings = m
+			}
+			_, err := tx.Exec(ctx, `UPDATE policies SET name=$2, description=$3, settings=$4, updated_by=$5, updated_at=$6 WHERE id=$1`,
+				p.ID, p.Name, p.Description, p.Settings, p.UpdatedBy, p.UpdatedAt)
+			return err
+		})
 	}
 	if isUnique(err) {
 		return ErrConflict

@@ -15,6 +15,10 @@ const KindAD = "ad.run"
 // ADVersion is the first agent with KindAD.
 const ADVersion = "0.28.0"
 
+// ADCheckVersion is the first agent with ADCheck and more than
+// MaxADGroupsOld groups of a new user.
+const ADCheckVersion = "0.32.0"
+
 // The actions of an ADRequest.
 const (
 	ADFind         = "find"
@@ -27,13 +31,17 @@ const (
 	ADReset        = "reset_password"
 	ADRemoveGroups = "remove_groups"
 	ADMove         = "move_ou"
+	// ADCheck looks whether ADCreate would work and changes nothing. GUID may
+	// name an account whose groups the new one gets too.
+	ADCheck = "check_create"
 )
 
 // Limits of what the agent answers.
 const (
-	MaxADUsers  = 50
-	MaxADOUs    = 1000
-	MaxADGroups = 10 // of a new user
+	MaxADUsers     = 50
+	MaxADOUs       = 1000
+	MaxADGroups    = 50 // of a new user
+	MaxADGroupsOld = 10 // agents before ADCheckVersion
 )
 
 // ADRequest is one action on Active Directory. Accounts are addressed by
@@ -69,6 +77,12 @@ type ADUser struct {
 	Why         string     `json:"why,omitempty"`
 }
 
+// ADGroup is a group of the account ADCheck was asked about.
+type ADGroup struct {
+	Name string `json:"name"`          // SAM name
+	Why  string `json:"why,omitempty"` // why a new user cannot get it
+}
+
 // ADOU is an organizational unit.
 type ADOU struct {
 	Name string `json:"name"`
@@ -86,6 +100,8 @@ type ADResult struct {
 	Removed  []string `json:"removed,omitempty"` // remove_groups
 	Failed   []string `json:"failed,omitempty"`  // groups that could not be removed or added
 	Password string   `json:"password,omitempty"`
+	// Groups are those of the account ADCheck was asked about.
+	Groups []ADGroup `json:"groups,omitempty"`
 }
 
 var (
@@ -109,6 +125,9 @@ func ValidSAM(s string) bool {
 	return s != "" && len(s) <= 20 && adText(s, 20) && !strings.ContainsAny(s, `"/\[]:;|=,+*?<>@ `) && !strings.HasSuffix(s, ".")
 }
 
+// ValidADGroup: a group name a request can carry.
+func ValidADGroup(s string) bool { return s != "" && adText(s, 256) }
+
 // Valid checks a request (server and agent).
 func (q *ADRequest) Valid() error {
 	switch q.Action {
@@ -119,7 +138,7 @@ func (q *ADRequest) Valid() error {
 		return nil
 	case ADOUs:
 		return nil
-	case ADCreate:
+	case ADCreate, ADCheck:
 		switch {
 		case !ValidSAM(q.SAM):
 			return errors.New("the user name has 1–20 characters, no spaces and none of \" / \\ [ ] : ; | = , + * ? < > @")
@@ -132,12 +151,15 @@ func (q *ADRequest) Valid() error {
 		case q.Mail != "" && !upnRE.MatchString(q.Mail):
 			return errors.New("the email address is not valid")
 		case len(q.Groups) > MaxADGroups:
-			return errors.New("at most 10 groups")
+			return errors.New("at most 50 groups")
 		}
 		for _, g := range q.Groups {
-			if g == "" || !adText(g, 256) {
+			if !ValidADGroup(g) {
 				return errors.New("a group name is not valid")
 			}
+		}
+		if q.Action == ADCheck && q.GUID != "" && !ValidGUID(q.GUID) {
+			break
 		}
 		return validOU(q.OU)
 	case ADMove:

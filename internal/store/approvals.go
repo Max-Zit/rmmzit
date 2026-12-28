@@ -78,6 +78,15 @@ func (s *Store) TasksSince(ctx context.Context, tokenID int64, kinds []string, s
 	return n, err
 }
 
+// ADCreatesSince counts the new accounts of a domain that API tokens asked
+// for since a time. Two customers may use the same domain name.
+func (s *Store) ADCreatesSince(ctx context.Context, customerID int64, domain string, since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM device_tasks t JOIN devices d ON d.id=t.device_id JOIN sites x ON x.id=d.site_id
+		WHERE t.kind='ad.user.create' AND t.token_id IS NOT NULL AND t.created_at > $1 AND x.customer_id=$2 AND lower(t.args->>'domain')=lower($3)`, since, customerID, domain).Scan(&n)
+	return n, err
+}
+
 // SetADEnabled switches the Active Directory actions of a domain controller.
 func (s *Store) SetADEnabled(ctx context.Context, id int64, on bool) error {
 	tag, err := s.db.Exec(ctx, `UPDATE devices SET ad_enabled=$2 WHERE id=$1`, id, on)

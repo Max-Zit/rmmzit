@@ -346,7 +346,7 @@ func TestScriptAsUser(t *testing.T) {
 		t.Fatalf("agent got %+v", a)
 	}
 	// The run records how it ran; the API answer shows it.
-	runs, _ := e.st.ScriptRuns(ctx, d.ID, 1)
+	runs, _ := e.st.ScriptRuns(ctx, d.ID, nil, 1)
 	if len(runs) != 1 || runs[0].RunAs != "user" || runs[0].RunAsAccount != `CORP\ana` {
 		t.Fatalf("stored run: %+v", runs)
 	}
@@ -376,7 +376,7 @@ func TestScriptAsUser(t *testing.T) {
 	if a := last(); a.RunAs != "" || a.User != "" {
 		t.Fatalf("plain script carried %+v", a)
 	}
-	runs, _ = e.st.ScriptRuns(ctx, d.ID, 1)
+	runs, _ = e.st.ScriptRuns(ctx, d.ID, nil, 1)
 	if c, out := apiCall(e, optIn, "GET", "/api/v1/script-runs/"+itoa(runs[0].ID), ""); c != http.StatusOK || !strings.Contains(out, `"run_as": "system"`) || strings.Contains(out, "run_as_account") {
 		t.Fatalf("plain script run answer: %d %s", c, out)
 	}
