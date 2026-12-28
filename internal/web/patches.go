@@ -334,14 +334,15 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		if l != nil { // it runs only while this policy still asks for it
 			qctx = withPolicy(ctx, l.Policy)
 		}
-		s.changes.Lock()
-		if !s.restartOrdered(ctx, dp.ID) { // else tried again after it
+		s.changing(func() {
+			if s.restartOrdered(ctx, dp.ID) {
+				return // tried again after it
+			}
 			if _, err := s.queueTaskUntil(qctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until,
 				store.AlsoAutoInstall(dp.ID, day)); err != nil {
 				s.log.Warn("patch schedule", "device", dp.ID, "err", err)
 			}
-		}
-		s.changes.Unlock()
+		})
 	}
 }
 

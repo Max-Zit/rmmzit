@@ -496,7 +496,7 @@ func (s *Server) jobFor(w http.ResponseWriter, r *http.Request) *store.ScriptJob
 func (s *Server) jobDevicesOf(r *http.Request, id int64) ([]store.JobDevice, error) {
 	devs, err := s.store.JobDevices(r.Context(), id)
 	u := userFrom(r)
-	return slices.DeleteFunc(devs, func(d store.JobDevice) bool { return !u.SeesCustomer(d.CustomerID) }), err
+	return slices.DeleteFunc(devs, func(d store.JobDevice) bool { return !u.SeesCustomer(d.CustomerID) || d.Before && !u.IsAdmin() }), err
 }
 
 // countJob sets the counts of a job to those of the devices shown.

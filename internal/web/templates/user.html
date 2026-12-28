@@ -8,7 +8,7 @@
     <label>{{.T "Full name"}}<input name="display_name" value="{{.Data.U.DisplayName}}"></label>
     {{template "rolefields" roleForm $ .Data.U.Role .Data.U.AllCustomers .Data.U.CustomerIDs .Data.Customers}}
     {{if not .Data.Self}}<label class="check"><input type="checkbox" name="disabled" value="1" {{if .Data.U.Disabled}}checked{{end}}>{{.T "Disabled (cannot sign in; open sessions end)"}}</label>{{else}}<input type="hidden" name="disabled" value="">{{end}}
-    {{if or .Data.U.Disabled (not .Data.U.IsAdmin)}}<div>{{template "confirmown" .}}<small class="muted">{{.T "Only needed to make this user an administrator."}}</small></div>{{end}}
+    {{if or .Data.U.Disabled (not .Data.U.IsAdmin)}}<div>{{template "confirmmaybe" .}}<small class="muted">{{.T "Only needed to make this user an administrator."}}</small></div>{{end}}
     <div><button class="primary">{{.T "Save"}}</button></div>
   </form>
 </section>
@@ -36,7 +36,7 @@
   {{if .Data.U.SSOSubject}}
   <form method="post" action="/users/{{.Data.U.ID}}/release" class="stack mt" data-confirm="{{.T "Release this account?"}}">
     {{template "confirmown" .}}
-    <div><button class="secondary">{{.T "Release the account"}}</button> <small class="muted">{{.T "Only when this person has a new account at the identity provider: whoever signs in with this username next gets the account."}}</small></div>
+    <div><button class="secondary">{{.T "Release the account"}}</button> <small class="muted">{{.T "Only when this person has a new account at the identity provider: whoever signs in with this username next gets the account."}} {{.T "Sessions, API tokens and second factors of the account end."}}</small></div>
   </form>
   {{end}}
   {{else}}<p class="muted mt">{{.T "Change your own password on"}} <a href="/account">{{.T "My account"}}</a>.</p>{{end}}

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
+
 	"github.com/max-zit/rmmzit/internal/store"
 )
 
@@ -90,6 +92,11 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, reason string, w
 	res, err := check()
 	if err != nil {
 		s.guard.stepRelease(x.Hash)
+		if errors.As(err, new(*ldapServiceError)) || errors.As(err, new(*ldap.Error)) {
+			s.log.Warn("directory confirmation failed", "user", u.Username, "err", err)
+			fail(uiErr("The directory (Active Directory / LDAP) cannot be reached. Try again or ask your administrator."))
+			return false
+		}
 		s.serverError(w, r, err)
 		return false
 	}
@@ -242,6 +249,10 @@ func (s *Server) checkOwnFactor(r *http.Request, u *store.User, answer string) (
 // field "confirm") before a change that decides who may sign in: an open
 // browser must not be enough to make a way in that stays.
 func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, what string, fail func(error)) bool {
+	if u := userFrom(r); r.FormValue("confirm") == "" && (u.TOTPEnabled || u.Source != "sso") {
+		fail(errWrongConfirm) // left empty: no guess, not counted
+		return false
+	}
 	return s.stepUp(w, r, what, errWrongConfirm,
 		func() (stepResult, error) { return s.checkConfirm(r, userFrom(r), r.FormValue("confirm")) }, fail)
 }

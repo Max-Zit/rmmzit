@@ -424,27 +424,26 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 		if err != nil || d.Inventory == nil {
 			continue
 		}
-		s.changes.Lock()
-		if s.restartOrdered(ctx, id) { // tried again after it
-			s.changes.Unlock()
-			continue
-		}
-		s.removeBlocked(withPolicy(ctx, l.Policy), d, sw, l.Policy.Name)
-		for _, a := range sw.Required {
-			if appInstalled(d.Inventory, a.Match) || (a.Source == "choco" && !choco) {
-				continue // Chocolatey is off: nothing is installed with it
+		s.changing(func() {
+			if s.restartOrdered(ctx, id) {
+				return // tried again after it
 			}
-			key := requiredKey(id, a)
-			if t, err := s.store.Marked(ctx, key); err != nil || s.now().Sub(t) < requiredRetry {
-				continue
+			s.removeBlocked(withPolicy(ctx, l.Policy), d, sw, l.Policy.Name)
+			for _, a := range sw.Required {
+				if appInstalled(d.Inventory, a.Match) || (a.Source == "choco" && !choco) {
+					continue // Chocolatey is off: nothing is installed with it
+				}
+				key := requiredKey(id, a)
+				if t, err := s.store.Marked(ctx, key); err != nil || s.now().Sub(t) < requiredRetry {
+					continue
+				}
+				if err := s.installRequired(withPolicy(ctx, l.Policy), d, a, l.Policy.Name); err != nil {
+					s.log.Warn("policies: cannot install a required program", "device", id, "app", a.Key(), "err", err)
+					continue
+				}
+				_ = s.store.Mark(ctx, key)
 			}
-			if err := s.installRequired(withPolicy(ctx, l.Policy), d, a, l.Policy.Name); err != nil {
-				s.log.Warn("policies: cannot install a required program", "device", id, "app", a.Key(), "err", err)
-				continue
-			}
-			_ = s.store.Mark(ctx, key)
-		}
-		s.changes.Unlock()
+		})
 	}
 }
 

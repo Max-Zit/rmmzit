@@ -90,6 +90,8 @@ func (s *Server) ldapPassword(c LDAPSettings) string {
 type ldapAccount struct {
 	DN, Username, DisplayName, Email string
 	Groups                           []string
+	// GroupsUnsure: a search for the groups failed, some may be missing.
+	GroupsUnsure bool
 }
 
 // ldapServiceError: the directory refused the service account (its password
@@ -180,9 +182,11 @@ func ldapAuthenticate(c LDAPSettings, bindPassword, username, password string) (
 	if len(a.Groups) == 0 {
 		// Directories without memberOf (plain OpenLDAP): the groups that
 		// list the user. Back to the service account, which may read them.
+		a.GroupsUnsure = true
 		if err := conn.Bind(c.BindDN, bindPassword); err == nil {
 			f := "(|(member=" + ldap.EscapeFilter(e.DN) + ")(uniqueMember=" + ldap.EscapeFilter(e.DN) + ")(memberUid=" + ldap.EscapeFilter(a.Username) + "))"
 			if res, err := conn.Search(ldap.NewSearchRequest(c.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 500, 15, false, f, []string{"dn"}, nil)); err == nil {
+				a.GroupsUnsure = false
 				for _, g := range res.Entries {
 					a.Groups = append(a.Groups, g.DN)
 				}
@@ -193,10 +197,12 @@ func ldapAuthenticate(c LDAPSettings, bindPassword, username, password string) (
 		// Active Directory: every group the user is in, directly or through
 		// other groups (LDAP_MATCHING_RULE_IN_CHAIN). Back to the service
 		// account, which may read groups.
+		unsure := true
 		if err := conn.Bind(c.BindDN, bindPassword); err == nil {
 			res, err := conn.Search(ldap.NewSearchRequest(c.BaseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 500, 15, false,
 				"(member:1.2.840.113556.1.4.1941:="+ldap.EscapeFilter(e.DN)+")", []string{"dn"}, nil))
 			if err == nil {
+				unsure = false
 				seen := map[string]bool{}
 				for _, g := range a.Groups {
 					seen[strings.ToLower(g)] = true
@@ -208,6 +214,7 @@ func ldapAuthenticate(c LDAPSettings, bindPassword, username, password string) (
 				}
 			}
 		}
+		a.GroupsUnsure = a.GroupsUnsure || unsure
 	}
 	return a, nil
 }
@@ -241,7 +248,9 @@ func (s *Server) ldapSignIn(ctx context.Context, username, password string) (u *
 	}
 	role, all, ids, err := s.resolve(ctx, c.Groups, a.Groups)
 	if err != nil {
-		s.refusedByDirectory(ctx, err, store.DirectoryUser{Source: "ldap", Username: a.Username})
+		if !a.GroupsUnsure {
+			s.refusedByDirectory(ctx, err, store.DirectoryUser{Source: "ldap", Username: a.Username})
+		}
 		return nil, true, err
 	}
 	u, err = s.store.UpsertDirectoryUser(ctx, store.DirectoryUser{Source: "ldap", Username: a.Username, DisplayName: a.DisplayName, Email: a.Email,

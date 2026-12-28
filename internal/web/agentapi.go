@@ -1221,6 +1221,8 @@ func (b *msgBudget) take(now time.Time, cost float64) bool {
 		b.tokens = agentBurst
 	} else if d := now.Sub(b.refilled).Seconds(); d > 0 {
 		b.tokens = min(agentBurst, b.tokens+d*agentRefill)
+	} else if d > -300 {
+		now = b.refilled // a late message of the connection before: these seconds are counted
 	}
 	b.refilled = now
 	if b.tokens < cost {

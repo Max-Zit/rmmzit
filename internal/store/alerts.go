@@ -488,7 +488,8 @@ func (s *Store) OpenAlertCount(ctx context.Context, u *User) (int, error) {
 	var n int
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM alerts a JOIN devices d ON d.id=a.device_id JOIN sites x ON x.id=d.site_id
 		WHERE a.resolved_at IS NULL AND a.acked_at IS NULL
-		  AND ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))`, u.IsAdmin() || u.AllCustomers, u.ID).Scan(&n)
+		  AND ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
+		  AND ($3 OR a.kind <> 'script' OR d.customer_since IS NULL OR a.opened_at >= d.customer_since)`, u.IsAdmin() || u.AllCustomers, u.ID, u.IsAdmin()).Scan(&n)
 	return n, err
 }
 

@@ -12,6 +12,13 @@ const SettingRestored = "restored"
 // would work again. It runs on the schema of any version.
 func afterRestoreSQL(why string) string {
 	return strings.ReplaceAll(`DO $do$ BEGIN
+	IF to_regclass('public.device_tasks') IS NOT NULL AND to_regclass('public.policy_marks') IS NOT NULL THEN
+		-- The work of policies that did not run is decided again (ExpireTasks).
+		DELETE FROM policy_marks m USING device_tasks t WHERE t.status='queued' AND t.created_by LIKE 'policy %' AND (
+			t.kind='apps.update' AND m.key='apps:' || t.device_id
+			OR t.kind='power' AND (m.key IN ('restart:' || t.device_id, 'restartlate:' || t.device_id)
+				OR m.key=(SELECT p.key FROM policy_marks p WHERE p.key IN ('restart1:' || t.device_id, 'restart2:' || t.device_id) ORDER BY p.marked_at DESC, p.key DESC LIMIT 1)));
+	END IF;
 	IF to_regclass('public.device_tasks') IS NOT NULL THEN
 		UPDATE device_tasks SET status='cancelled', result='cancelled: the console was WHY', result_args='{}', finished_at=now()
 			WHERE status IN ('queued', 'pending_approval');

@@ -386,7 +386,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	groups := claimStrings(claims[orDefault(c.GroupsClaim, "groups")])
 	// The same person has another sub for another client at some providers.
-	who := ssoPerson{issuer: idt.Issuer + " " + c.ClientID, subject: idt.Subject}
+	who := ssoPerson{issuer: idt.Issuer + " " + c.ClientID, subject: idt.Subject, groupsCut: groupsCut(claims)}
 	s.ssoSignIn(w, r, c, who, name, claimString(claims, "name"), claimString(claims, "email"), groups, v[4])
 }
 
@@ -458,7 +458,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
-	name, who := "", ssoPerson{issuer: a.Issuer.Value + " " + sp.EntityID}
+	name, who := "", ssoPerson{issuer: a.Issuer.Value + " " + sp.EntityID, groupsCut: len(attrs["http://schemas.microsoft.com/claims/groups.link"]) > 0}
 	if c.UsernameClaim != "" {
 		name = first(c.UsernameClaim)
 	}
@@ -505,7 +505,17 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 
 // ssoPerson is who signed in as the identity provider knows them for good
 // (no subject: it sends nothing lasting, only the user name counts).
-type ssoPerson struct{ issuer, subject string }
+type ssoPerson struct {
+	issuer, subject string
+	groupsCut       bool // the provider says that it left the groups out
+}
+
+// groupsCut: Microsoft Entra ID leaves the groups out of the token of
+// somebody with very many and names a place to ask for them instead.
+func groupsCut(claims map[string]any) bool {
+	n, _ := claims["_claim_names"].(map[string]any)
+	return n["groups"] != nil || claims["hasgroups"] != nil
+}
 
 // ssoSignIn creates or updates the user and starts the session.
 func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings, who ssoPerson, name, display, email string, groups []string, next string) {
@@ -522,7 +532,9 @@ func (s *Server) ssoSignIn(w http.ResponseWriter, r *http.Request, c SSOSettings
 	person := store.DirectoryUser{Source: "sso", Username: name, DisplayName: display, Email: email, Issuer: who.issuer, Subject: who.subject}
 	role, all, ids, err := s.resolve(ctx, c.Groups, groups)
 	if err != nil {
-		s.refusedByDirectory(ctx, err, person)
+		if !who.groupsCut {
+			s.refusedByDirectory(ctx, err, person)
+		}
 		s.auditAs(r, clipText(name, 64), "login.failed", "user:"+clipText(name, 64), "single sign-on refused for groups %s: %v", clipText(strings.Join(groups, ", "), 300), err)
 		s.ssoFailed(w, r, err)
 		return

@@ -304,6 +304,16 @@ func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := resetAccess(ctx, tx, userID, s.now()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// resetAccess ends everything somebody could still come in with who has the
+// account now: second factors, sessions, API tokens, FullZit connections,
+// and the work that waits.
+func resetAccess(ctx context.Context, tx pgx.Tx, userID int64, now time.Time) error {
 	tag, err := tx.Exec(ctx, `UPDATE users SET totp_enabled=false, recovery_codes='{}', known_epoch=known_epoch+1 WHERE id=$1`, userID)
 	if err != nil {
 		return err
@@ -319,8 +329,5 @@ func (s *Store) ResetTwoFactor(ctx context.Context, userID int64) error {
 	if err := deleteTokensOf(ctx, tx, userID); err != nil {
 		return err
 	}
-	if err := cancelWorkOf(ctx, tx, userID, s.now()); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return cancelWorkOf(ctx, tx, userID, now)
 }

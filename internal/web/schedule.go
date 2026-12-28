@@ -284,16 +284,27 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 		}
 		d := &store.Device{ID: id, Hostname: sc.Hostname}
 		args := appsUpdateTask{Winget: a.Winget, Choco: a.Choco, Exclude: a.Exclude, DelayDays: a.DelayDays, Until: until}
-		s.changes.Lock()
-		if !s.restartOrdered(ctx, id) { // else tried again after it
+		s.changing(func() {
+			// Else tried again after it; a device that is off gets the task now
+			// (its hour may be over by then), and the task waits (afterRestart).
+			if s.Connected(id) && s.restartOrdered(ctx, id) {
+				return
+			}
 			_, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until,
 				store.OnceMark("apps:"+strconv.FormatInt(id, 10), day))
 			if err != nil && !errors.Is(err, store.ErrAlready) {
 				s.log.Warn("program updates", "device", id, "err", err)
 			}
-		}
-		s.changes.Unlock()
+		})
 	}
+}
+
+// changing runs fn while no other loop starts an installation or a restart
+// (see restartFree).
+func (s *Server) changing(fn func()) {
+	s.changes.Lock()
+	defer s.changes.Unlock()
+	fn()
 }
 
 // restartWait is how long after a restart was ordered nothing new is
@@ -336,17 +347,19 @@ func (s *Server) restartFree(ctx context.Context, pr *policyResolver, dp *store.
 	return true
 }
 
-// afterRestart waits until a device that restarts after an installation is
-// back (its notice runs for some minutes): what starts meanwhile would be cut
+// afterRestart waits until a device that restarts after an installation, or
+// because a policy ordered it, is back (its notice runs for some minutes): what starts meanwhile would be cut
 // off. It gives up after restartWait.
 func (s *Server) afterRestart(ctx context.Context, d *store.Device) error {
 	for end := time.Now().Add(restartWait); time.Now().Before(end); {
-		rep, _, err := s.store.PatchReport(ctx, d.ID)
-		if err != nil || rep == nil || rep.Install == nil || !rep.Install.Rebooting || s.now().Sub(rep.Install.Finished) >= restartWait {
-			return err
-		}
-		if x, err := s.store.Device(ctx, d.ID); err != nil || x.BootTime != nil && x.BootTime.After(rep.Install.Finished) {
-			return err
+		if !s.restartOrdered(ctx, d.ID) {
+			rep, _, err := s.store.PatchReport(ctx, d.ID)
+			if err != nil || rep == nil || rep.Install == nil || !rep.Install.Rebooting || s.now().Sub(rep.Install.Finished) >= restartWait {
+				return err
+			}
+			if x, err := s.store.Device(ctx, d.ID); err != nil || x.BootTime != nil && x.BootTime.After(rep.Install.Finished) {
+				return err
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -615,11 +628,11 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				continue
 			}
 		}
-		s.changes.Lock()
-		if n >= maxForcedRestarts || s.restartFree(ctx, pr, &dp, u, now.Local()) {
-			s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
-		}
-		s.changes.Unlock()
+		s.changing(func() {
+			if n >= maxForcedRestarts || s.restartFree(ctx, pr, &dp, u, now.Local()) {
+				s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
+			}
+		})
 	}
 }
 

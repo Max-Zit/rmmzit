@@ -102,6 +102,10 @@ func (s *Server) apiToken(w http.ResponseWriter, r *http.Request) (*store.User, 
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing, invalid or expired API token"})
 		return nil, nil, false
 	}
+	if u.RefusedAt != nil && u.Source != "local" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the directory no longer allows the token's account"})
+		return nil, nil, false
+	}
 	if s.signInOff(r.Context(), u) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "the sign-in method of the token's account is switched off"})
 		return nil, nil, false

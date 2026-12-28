@@ -244,6 +244,23 @@ func (s *Server) handlePackage(w http.ResponseWriter, r *http.Request) {
 	// The server's own write limit (two minutes) is too short when many
 	// agents download at once.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(packageTime))
+	file, err := os.Open(pkg.path)
+	if err != nil {
+		agentError(w, http.StatusNotFound, "no agent installer for "+platform+" on the server")
+		return
+	}
+	defer file.Close()
+	st, err := file.Stat()
+	if err != nil {
+		agentError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	// The answer begins before the wait: agents give up when they hear
+	// nothing for half a minute.
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	w.WriteHeader(http.StatusOK)
+	_ = http.NewResponseController(w).Flush()
 	turn := time.NewTimer(packageWait)
 	defer turn.Stop()
 	select {
@@ -252,11 +269,10 @@ func (s *Server) handlePackage(w http.ResponseWriter, r *http.Request) {
 	case <-r.Context().Done():
 		return
 	case <-turn.C:
-		agentError(w, http.StatusServiceUnavailable, "too many agents download the installer; try again later")
-		return
+		s.log.Warn("too many agents download the installer; one waited too long", "device", d.ID)
+		panic(http.ErrAbortHandler) // the agent sees a broken download, not an empty installer
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	http.ServeFile(w, r, pkg.path)
+	_, _ = io.Copy(w, file)
 }
 
 // updateDevice sends agent.update to a connected device.

@@ -8,6 +8,8 @@ FROM (SELECT target, max(at) AS at
             FROM audit_log WHERE action = 'device.move') x
       WHERE c[1] <> c[2] GROUP BY target) m
 WHERE m.target = 'device:' || d.id;
+-- As at a move: an alert about failed scripts begins anew.
+DELETE FROM script_streaks WHERE device_id IN (SELECT id FROM devices WHERE customer_since IS NOT NULL);
 
 -- A FullZit connection that may ask for new domain accounts.
 ALTER TABLE api_tokens ADD COLUMN create_ad boolean NOT NULL DEFAULT false;

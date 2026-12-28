@@ -211,11 +211,13 @@ func (s *Server) handleUserRelease(w http.ResponseWriter, r *http.Request) {
 	if !s.confirmed(w, r, "single sign-on account", func(err error) { s.showUser(w, r, http.StatusBadRequest, u, err.Error()) }) {
 		return
 	}
+	s.dropConnects(u.ID)
 	if err := s.store.ForgetSSOSubject(r.Context(), u.ID); err != nil {
 		s.showUser(w, r, http.StatusBadRequest, u, storeErr(err))
 		return
 	}
-	s.audit(r, "user.release", "user:"+u.Username, "released from the person at the identity provider; the next one who signs in with this username gets the account")
+	s.dropConnects(u.ID)
+	s.audit(r, "user.release", "user:"+u.Username, "released from the person at the identity provider; sessions, API tokens and second factors ended, waiting work was cancelled; the next one who signs in with this username gets the account")
 	s.redirect(w, r, "/users/"+strconv.FormatInt(u.ID, 10), "Released. The account belongs to the next person who signs in with this username.")
 }
 

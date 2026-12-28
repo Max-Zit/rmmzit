@@ -24,7 +24,7 @@ func TestSSOPerson(t *testing.T) {
 		e.srv.ssoSignIn(w, r, c, who, name, "", "", groups, "/")
 		return w.Code, w.Body.String()
 	}
-	ana, eve := ssoPerson{"https://idp rmm", "1"}, ssoPerson{"https://idp rmm", "2"}
+	ana, eve := ssoPerson{issuer: "https://idp rmm", subject: "1"}, ssoPerson{issuer: "https://idp rmm", subject: "2"}
 	// An account from before the binding belongs to whoever has the name now.
 	if _, err := e.st.UpsertDirectoryUser(e.ctx, store.DirectoryUser{Source: "sso", Username: "ana", Role: store.RoleAdmin, AllCustomers: true}); err != nil {
 		t.Fatal(err)
@@ -63,14 +63,14 @@ func TestSSOPerson(t *testing.T) {
 		t.Fatal("a session outlived the change of the role", err)
 	}
 	// Another provider has names of its own.
-	if code, _ := in(ssoPerson{"https://other rmm", "9"}, "ana", "techs"); code != http.StatusOK {
+	if code, _ := in(ssoPerson{issuer: "https://other rmm", subject: "9"}, "ana", "techs"); code != http.StatusOK {
 		t.Fatalf("new provider: %d", code)
 	}
 	// Released, the next one with the name gets it.
 	if err := e.st.ForgetSSOSubject(e.ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := in(ssoPerson{"https://other rmm", "10"}, "ana", "techs"); code != http.StatusOK {
+	if code, _ := in(ssoPerson{issuer: "https://other rmm", subject: "10"}, "ana", "techs"); code != http.StatusOK {
 		t.Fatalf("released: %d", code)
 	}
 }
@@ -90,7 +90,7 @@ func TestDirectoryRefusal(t *testing.T) {
 	}
 	in := func(groups ...string) int {
 		w := httptest.NewRecorder()
-		e.srv.ssoSignIn(w, httptest.NewRequest(http.MethodGet, "https://rmm.test/", nil), c, ssoPerson{"i", "1"}, "ana", "", "", groups, "/")
+		e.srv.ssoSignIn(w, httptest.NewRequest(http.MethodGet, "https://rmm.test/", nil), c, ssoPerson{issuer: "i", subject: "1"}, "ana", "", "", groups, "/")
 		return w.Code
 	}
 	if in("techs") != http.StatusOK {
@@ -216,5 +216,65 @@ func TestFactorOutsideUnreadable(t *testing.T) {
 	cancel()
 	if !e.srv.noFactorOutside(r.WithContext(ctx), u) {
 		t.Fatal("allowed without the settings")
+	}
+}
+
+// Released to the next person: nothing of the one before works any more.
+func TestReleaseEndsAccess(t *testing.T) {
+	e := newRestartEnv(t)
+	u, err := e.st.UpsertDirectoryUser(e.ctx, store.DirectoryUser{Source: "sso", Username: "ana", Role: store.RoleAdmin, AllCustomers: true, Issuer: "i", Subject: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.CreateAPIToken(e.ctx, u, "t", store.RoleAdmin, 30); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.CreateSession(e.ctx, u.ID, store.StageFull, time.Hour, "192.0.2.1", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.ForgetSSOSubject(e.ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	toks, _ := e.st.APITokens(e.ctx, u.ID)
+	ses, _ := e.st.UserSessions(e.ctx, u.ID)
+	if len(toks)+len(ses) != 0 {
+		t.Fatalf("%d tokens, %d sessions stay", len(toks), len(ses))
+	}
+}
+
+// Groups that could not be read are no reason to close an account.
+func TestUnsureGroupsCloseNothing(t *testing.T) {
+	e := newRestartEnv(t)
+	if err := e.st.SetSetting(e.ctx, settingLDAP, LDAPSettings{Enabled: true, Groups: GroupMapping{TechnicianGroup: "techs", AllByDefault: true}}); err != nil {
+		t.Fatal(err)
+	}
+	a := &ldapAccount{Username: "ana", Groups: []string{"techs"}}
+	e.srv.ldapAuth = func(LDAPSettings, string, string, string) (*ldapAccount, error) { return a, nil }
+	u, _, err := e.srv.ldapSignIn(e.ctx, "ana", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func() bool {
+		x, err := e.st.UserByID(e.ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.RefusedAt != nil
+	}
+	a.Groups, a.GroupsUnsure = nil, true
+	if _, _, err := e.srv.ldapSignIn(e.ctx, "ana", "x"); err == nil || refused() {
+		t.Fatal("a failed search:", err, refused())
+	}
+	a.GroupsUnsure = false
+	if _, _, err := e.srv.ldapSignIn(e.ctx, "ana", "x"); err == nil || !refused() {
+		t.Fatal("in no group:", err, refused())
+	}
+	for _, c := range []map[string]any{{"_claim_names": map[string]any{"groups": "src1"}}, {"hasgroups": "true"}} {
+		if !groupsCut(c) {
+			t.Error("not seen as cut:", c)
+		}
+	}
+	if groupsCut(map[string]any{"sub": "1"}) {
+		t.Error("no groups at all is not cut")
 	}
 }

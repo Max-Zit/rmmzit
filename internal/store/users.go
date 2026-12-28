@@ -478,13 +478,26 @@ func (s *Store) RefuseDirectoryUser(ctx context.Context, d DirectoryUser) (*User
 }
 
 // ForgetSSOSubject lets a single sign-on account be bound anew at the next
-// sign-in with its username (the person has a new account at the provider).
+// sign-in with its username. That may be somebody else, so everything the
+// person of until now could still come in with ends: sessions, second
+// factors, API tokens, FullZit connections and work that waits.
 func (s *Store) ForgetSSOSubject(ctx context.Context, id int64) error {
-	tag, err := s.db.Exec(ctx, `UPDATE users SET sso_issuer='', sso_subject='' WHERE id=$1 AND source='sso'`, id)
-	if err == nil && tag.RowsAffected() == 0 {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE users SET sso_issuer='', sso_subject='' WHERE id=$1 AND source='sso'`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return err
+	if err := resetAccess(ctx, tx, id, s.now()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // UpsertDirectoryUser creates a directory account at its first sign-in and
@@ -506,7 +519,8 @@ func (s *Store) UpsertDirectoryUser(ctx context.Context, d DirectoryUser) (*User
 	id, role, err := directoryAccount(ctx, tx, &d)
 	switch {
 	case err == nil:
-		// A provider that sends nothing lasting this time leaves the binding.
+		// Without a subject (another provider that sends nothing lasting) the
+		// binding to the old one stays.
 		_, err = tx.Exec(ctx, `UPDATE users SET display_name=$2, email=$3, role=$4, all_customers=$5, refused_at=NULL,
 			sso_issuer=CASE WHEN $7='' THEN sso_issuer ELSE $6 END, sso_subject=CASE WHEN $7='' THEN sso_subject ELSE $7 END WHERE id=$1`,
 			id, strings.TrimSpace(d.DisplayName), strings.TrimSpace(d.Email), d.Role, d.AllCustomers, d.Issuer, d.Subject)
