@@ -240,9 +240,14 @@ func (s *Server) fsDone(w http.ResponseWriter, r *http.Request, d *store.Device,
 // device (signed out, disabled, another role or customer): a large transfer
 // may take hours.
 func (s *Server) watched(r *http.Request, deviceID int64) (*http.Request, func()) {
+	return s.watchedFor(r, deviceID, (*store.User).CanWrite)
+}
+
+// watchedFor is watched for users that must be allowed (device 0: none).
+func (s *Server) watchedFor(r *http.Request, deviceID int64, allowed func(*store.User) bool) (*http.Request, func()) {
 	ctx, cancel := context.WithCancel(r.Context())
 	r = r.WithContext(ctx)
-	go s.watchAccess(ctx, cancel, r, deviceID, (*store.User).CanWrite)
+	go s.watchAccess(ctx, cancel, r, deviceID, allowed)
 	return r, cancel
 }
 

@@ -238,7 +238,7 @@ func (s *Server) windowsUpdatesSeen(ctx context.Context, deviceID int64, r *prot
 	items := make([]store.Seen, 0, len(r.Updates))
 	for _, u := range r.Updates {
 		if proto.ValidUpdateID(u.ID) {
-			items = append(items, store.Seen{ID: u.ID})
+			items = append(items, store.Seen{ID: u.ID, Version: ringVersion(&u)})
 		}
 	}
 	seen, err := s.store.FirstSeen(ctx, "wu", deviceID, items)
@@ -247,6 +247,9 @@ func (s *Server) windowsUpdatesSeen(ctx context.Context, deviceID int64, r *prot
 	}
 	return seen
 }
+
+// ringVersion is the version of an update as the update rings record it.
+func ringVersion(u *proto.PatchUpdate) string { return trimText(u.SeenVersion(), maxSeenVersion) }
 
 // ---- program updates
 

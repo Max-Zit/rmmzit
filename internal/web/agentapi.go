@@ -910,7 +910,55 @@ const (
 	maxAgentDisks    = 64
 	maxStoppedAuto   = 500
 	maxAgentSoftware = 5000
+	maxFirewalls     = 16 // Windows has three profiles
+	maxArrays        = 64
+	maxAgentName     = 200 // bytes of a name (profile, disk, array)
 )
+
+// cleanFirewall keeps up to maxFirewalls profiles with names of a sane
+// length: the name becomes the key of an alert.
+func cleanFirewall(in []proto.Firewall) []proto.Firewall {
+	if len(in) > maxFirewalls {
+		in = in[:maxFirewalls]
+	}
+	for i := range in {
+		in[i].Profile = store.CleanAlertText(in[i].Profile, maxAgentName)
+	}
+	return in
+}
+
+// cleanDiskHealth applies the limits to a disk health report.
+func cleanDiskHealth(h *proto.DiskHealth) {
+	c := func(s *string) { *s = store.CleanAlertText(*s, maxAgentName) }
+	if len(h.Disks) > maxAgentDisks {
+		h.Disks = h.Disks[:maxAgentDisks]
+	}
+	for i := range h.Disks {
+		d := &h.Disks[i]
+		c(&d.Model)
+		c(&d.Serial)
+		c(&d.Media)
+		c(&d.Bus)
+		c(&d.Health)
+		c(&d.Status)
+	}
+	if len(h.Arrays) > maxArrays {
+		h.Arrays = h.Arrays[:maxArrays]
+	}
+	for i := range h.Arrays {
+		a := &h.Arrays[i]
+		c(&a.Name)
+		c(&a.Level)
+		c(&a.Health)
+		c(&a.State)
+	}
+	if len(h.Errors) > maxAgentDisks {
+		h.Errors = h.Errors[:maxAgentDisks]
+	}
+	for i := range h.Errors {
+		h.Errors[i] = store.CleanAlertText(h.Errors[i], 1000)
+	}
+}
 
 // decodeAgentMessage decodes the data of an agent message and applies the
 // limits; it touches nothing (fuzzed in FuzzDecodeAgentMessage).
@@ -933,6 +981,9 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 			if len(mt.StoppedServices) > proto.MaxInventoryStopped {
 				mt.StoppedServices = mt.StoppedServices[:proto.MaxInventoryStopped]
 			}
+			if mt.Security != nil {
+				mt.Security.Firewall = cleanFirewall(mt.Security.Firewall)
+			}
 		}
 	case proto.TypeResult:
 		m.Result = new(proto.Result)
@@ -944,6 +995,7 @@ func decodeAgentMessage(env proto.Envelope) (agentMsg, error) {
 		m.Inventory = new(proto.Inventory)
 		if err = json.Unmarshal(env.Data, m.Inventory); err == nil {
 			inv := m.Inventory
+			inv.Firewall = cleanFirewall(inv.Firewall)
 			if len(inv.Software) > maxAgentSoftware {
 				inv.Software = inv.Software[:maxAgentSoftware]
 			}

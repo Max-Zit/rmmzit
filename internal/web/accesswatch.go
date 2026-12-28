@@ -41,7 +41,8 @@ func (s *Server) watchAccess(ctx context.Context, cancel context.CancelFunc, r *
 }
 
 // accessStill reports whether the session and its user may still use the
-// device; a passing database error keeps the connection.
+// device (0: only the role counts); a passing database error keeps the
+// connection.
 func (s *Server) accessStill(ctx context.Context, hash string, deviceID int64, allowed func(*store.User) bool) bool {
 	x, err := s.store.SessionByHash(ctx, hash)
 	if errors.Is(err, store.ErrNotFound) {
@@ -63,12 +64,14 @@ func (s *Server) accessStill(ctx context.Context, hash string, deviceID int64, a
 	if u.Disabled || !allowed(u) || s.signInOff(ctx, u) {
 		return false
 	}
-	d, err := s.store.Device(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) {
-		return false
-	}
-	if err == nil && !u.SeesCustomer(d.CustomerID) {
-		return false
+	if deviceID != 0 {
+		d, err := s.store.Device(ctx, deviceID)
+		if errors.Is(err, store.ErrNotFound) {
+			return false
+		}
+		if err == nil && !u.SeesCustomer(d.CustomerID) {
+			return false
+		}
 	}
 	_ = s.store.TouchSession(ctx, x)
 	return true

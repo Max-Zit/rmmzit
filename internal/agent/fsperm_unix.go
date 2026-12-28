@@ -17,7 +17,7 @@ import (
 )
 
 // fillPerms adds mode, owner, group and a link's target to an entry.
-func fillPerms(e *proto.FSEntry, full string, fi os.FileInfo, c *nameCache) {
+func fillPerms(e *proto.FSEntry, _ *os.File, full string, fi os.FileInfo, c *nameCache) {
 	e.Mode = modeString(fi.Mode())
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		uid := strconv.FormatUint(uint64(st.Uid), 10)

@@ -280,9 +280,7 @@ func (s *Server) collectDiskHealth(ctx context.Context, id int64) bool {
 		s.log.Debug("disk health", "device", id, "err", err)
 		return false
 	}
-	if len(h.Disks) > 64 {
-		h.Disks = h.Disks[:64]
-	}
+	cleanDiskHealth(&h)
 	if err := s.store.SaveDiskHealth(ctx, id, &h); err != nil {
 		s.log.Warn("disk health: cannot store", "device", id, "err", err)
 		return false

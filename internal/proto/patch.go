@@ -3,6 +3,7 @@ package proto
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -34,6 +35,25 @@ type PatchUpdate struct {
 	Reboot     bool      `json:"reboot,omitempty"` // may need a restart
 	Published  time.Time `json:"published,omitempty"`
 	Downloaded bool      `json:"downloaded,omitempty"`
+	// Version is what a Linux package is updated to (agents 0.32+): its ID is
+	// only the name. Empty for Windows updates, whose ID names one version.
+	Version string `json:"version,omitempty"`
+}
+
+// SeenVersion is the version an update ring counts from: the ID of a Linux
+// package stays the same over all its versions. Agents before 0.32 have it
+// only at the end of the title ("name 1.0 → 1.1"). Empty for Windows updates.
+func (u *PatchUpdate) SeenVersion() string {
+	if guidRE.MatchString(u.ID) {
+		return ""
+	}
+	if u.Version != "" {
+		return u.Version
+	}
+	if i := strings.LastIndex(u.Title, " → "); i >= 0 {
+		return strings.TrimSpace(u.Title[i+len(" → "):])
+	}
+	return ""
 }
 
 // Security reports whether the update fixes security issues (security and

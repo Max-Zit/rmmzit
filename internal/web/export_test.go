@@ -38,6 +38,28 @@ func DocLinkPaths() map[string]bool {
 	return paths
 }
 
+// VulnFindingsForTest is how many of the findings a scan would keep.
+func VulnFindingsForTest(list []store.DeviceVuln) (n int, first string) {
+	var f vulnFindings
+	for _, v := range list {
+		f.add(v)
+	}
+	return len(f.list), f.list[0].Version
+}
+
+// DecodeFirewallForTest decodes a heartbeat: the number of firewall
+// profiles kept and the length of the longest name.
+func DecodeFirewallForTest(heartbeat []byte) (n, longest int, err error) {
+	m, err := decodeAgentMessage(proto.Envelope{Type: proto.TypeHeartbeat, Data: heartbeat})
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, f := range m.Heartbeat.Metrics.Security.Firewall {
+		n, longest = n+1, max(longest, len(f.Profile))
+	}
+	return n, longest, nil
+}
+
 // SetLatestForTest sets the result of the last release check (tests).
 func (s *Server) SetLatestForTest(version string) {
 	s.upd.mu.Lock()
@@ -255,4 +277,19 @@ func (s *Server) PackageSumForTest(d *store.Device) string { return s.packages()
 // TriedAlreadyForTest: the package is not offered by itself after this try.
 func (s *Server) TriedAlreadyForTest(d *store.Device, t *store.UpdateTry) bool {
 	return s.packages().triedAlready(d, t, s.now())
+}
+
+// SetAccessRecheckForTest shortens how often open transfers and streams
+// check their user, until the returned function is called.
+func SetAccessRecheckForTest(d time.Duration) func() {
+	old := accessRecheck
+	accessRecheck = d
+	return func() { accessRecheck = old }
+}
+
+// RingPicksForTest is how many updates of a report a policy with an update
+// ring would install now.
+func (s *Server) RingPicksForTest(ctx context.Context, deviceID int64, r *proto.PatchReport, delayDays int) int {
+	p := PatchPolicy{DelayDays: delayDays}
+	return len(p.pick(r, s.windowsUpdatesSeen(ctx, deviceID, r), s.now()))
 }

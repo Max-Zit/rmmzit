@@ -167,13 +167,18 @@ func FileItems(paths []string) []proto.RDFileItem {
 		}
 		it := proto.RDFileItem{Path: p}
 		if t := driveType(p[:3]); t == windows.DRIVE_FIXED || t == windows.DRIVE_REMOVABLE {
-			st, err := os.Lstat(p) // a link could point to a network path
+			st, err := LstatLocal(p) // a link could point to a network path
 			it.Dir = err == nil && st.IsDir()
 		}
 		out = append(out, it)
 	}
 	return out
 }
+
+// LstatLocal is os.Lstat for a path that must not lead away from the local
+// drives through a junction or link in the middle. Package agent, which has
+// the rules for such paths, sets it; without it no path is looked at.
+var LstatLocal = func(string) (os.FileInfo, error) { return nil, errors.New("not set") }
 
 // driveType is GetDriveType (tests replace it).
 var driveType = func(root string) uint32 {

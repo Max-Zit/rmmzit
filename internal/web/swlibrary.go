@@ -264,6 +264,11 @@ func (s *Server) handleSwUpload(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{}) // large installers take a while
 	_ = rc.SetWriteDeadline(time.Time{})
+	// The upload may take hours: it ends when the user is no longer signed in
+	// as an administrator.
+	r, done := s.watchedFor(r, 0, (*store.User).IsAdmin)
+	defer done()
+	defer context.AfterFunc(r.Context(), func() { _ = rc.SetReadDeadline(time.Now()) })()
 	r.Body = http.MaxBytesReader(w, r.Body, proto.MaxLibraryPackage+1<<20)
 	dir, err := s.libraryDir()
 	if err != nil {
@@ -321,6 +326,10 @@ func (s *Server) handleSwUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Kind == "exe" && p.Args == "" {
 		s.redirect(w, r, back, "An EXE installer needs the arguments for a silent installation (for example /S or /quiet).")
+		return
+	}
+	if x := sessionFrom(r); x == nil || !s.accessStill(r.Context(), x.Hash, 0, (*store.User).IsAdmin) {
+		s.forbidden(w, r) // access may have ended since the last look
 		return
 	}
 	if err := os.Rename(tmp, filepath.Join(dir, p.SHA256)); err != nil {

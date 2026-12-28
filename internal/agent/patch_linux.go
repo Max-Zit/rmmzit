@@ -187,7 +187,7 @@ func aptScan(ctx context.Context) (*PatchScanResult, error) {
 		}
 		name, suites, _ := strings.Cut(f[0], "/")
 		old := strings.TrimSuffix(l[strings.LastIndex(l, "from: ")+6:], "]")
-		u := proto.PatchUpdate{ID: name, Title: name + " " + strings.TrimSpace(old) + " → " + f[1], Categories: []string{"Updates"}}
+		u := proto.PatchUpdate{ID: name, Title: name + " " + strings.TrimSpace(old) + " → " + f[1], Version: f[1], Categories: []string{"Updates"}}
 		if strings.Contains(suites, "-security") {
 			u.Categories = []string{"Security Updates"}
 		}
@@ -273,7 +273,7 @@ func dnfScan(ctx context.Context) (*PatchScanResult, error) {
 	at := map[string]int{} // the package name is the ID: one entry for all arches
 	for _, p := range parseDnfCheckUpdate(out) {
 		name := p.Name
-		u := proto.PatchUpdate{ID: name, Title: name + " → " + p.Version, Categories: []string{"Updates"}}
+		u := proto.PatchUpdate{ID: name, Title: name + " → " + p.Version, Version: p.Version, Categories: []string{"Updates"}}
 		if sec[name+"-"+p.Version+"."+p.Arch] {
 			u.Categories = []string{"Security Updates"}
 		}

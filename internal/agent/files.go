@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -97,10 +98,16 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	des, err := os.ReadDir(p)
+	dir, real, err := openWhere(p)
+	if err != nil {
+		return nil, friendly(err)
+	}
+	defer dir.Close()
+	des, err := dir.ReadDir(-1)
 	if err != nil && len(des) == 0 {
 		return nil, friendly(err)
 	}
+	slices.SortFunc(des, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	out := proto.FSListing{Path: p}
 	names := newNameCache()
 	size := 0 // about the bytes of the answer so far
@@ -117,7 +124,7 @@ func fsList(ctx context.Context, raw json.RawMessage) (any, error) {
 			}
 			e.Hidden = hidden(info)
 			e.Link = de.Type()&os.ModeSymlink != 0 || isLink(info)
-			fillPerms(&e, filepath.Join(p, de.Name()), info, names)
+			fillPerms(&e, dir, filepath.Join(real, de.Name()), info, names)
 		}
 		// Names may hold characters JSON escapes in six bytes.
 		size += 6*(len(e.Name)+len(e.Target)) + len(e.Owner) + len(e.Group) + 120
@@ -154,7 +161,7 @@ func fsRead(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, friendly(err)
 	}
-	if agentFile(p) {
+	if isAgentFile(st) { // the open file itself, whatever its name points to by now
 		return nil, errAgentFile
 	}
 	if st.IsDir() {
@@ -206,7 +213,7 @@ func fsWrite(ctx context.Context, raw json.RawMessage) (any, error) {
 		}
 	}
 	if a.Offset == 0 {
-		if st, err := os.Stat(p); err == nil {
+		if st, err := statLocal(p); err == nil {
 			if st.IsDir() {
 				return nil, errors.New("a folder with this name exists")
 			}
@@ -286,7 +293,7 @@ func fsRename(ctx context.Context, raw json.RawMessage) (any, error) {
 	if agentFile(from) || agentFile(to) {
 		return nil, errAgentFile
 	}
-	if _, err := os.Lstat(to); err == nil && !strings.EqualFold(from, to) {
+	if _, err := lstatLocal(to); err == nil && !strings.EqualFold(from, to) {
 		return nil, errors.New("the target already exists")
 	}
 	return nil, friendly(renamePath(from, to))
@@ -336,8 +343,12 @@ func agentFile(p string) bool {
 	if helperDir == "" {
 		return false
 	}
-	fi, err := os.Stat(p) // #nosec G703 -- only compared, never opened
-	if err != nil {
+	fi, err := statLocal(p)
+	return err == nil && isAgentFile(fi)
+}
+
+func isAgentFile(fi os.FileInfo) bool {
+	if helperDir == "" {
 		return false
 	}
 	for _, q := range []string{helperDir, filepath.Join(helperDir, configFile), filepath.Join(helperDir, keyFile), filepath.Join(helperDir, pendingFile)} {

@@ -4,6 +4,7 @@ package agent
 
 import (
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -14,7 +15,7 @@ import (
 // fillPerms adds the attributes (R, H, S) and the owner (DOMAIN\name) to
 // an entry. Links are not opened: their target may be a network share
 // that does not answer.
-func fillPerms(e *proto.FSEntry, full string, fi os.FileInfo, c *nameCache) {
+func fillPerms(e *proto.FSEntry, dir *os.File, full string, fi os.FileInfo, c *nameCache) {
 	a, ok := fi.Sys().(*syscall.Win32FileAttributeData)
 	if !ok {
 		return
@@ -30,11 +31,7 @@ func fillPerms(e *proto.FSEntry, full string, fi os.FileInfo, c *nameCache) {
 	if a.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 		return
 	}
-	sd, err := windows.GetNamedSecurityInfo(full, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	if err != nil {
-		return
-	}
-	owner, _, err := sd.Owner()
+	owner, err := ownerOf(dir, filepath.Base(full))
 	if err != nil || owner == nil || !owner.IsValid() {
 		return
 	}

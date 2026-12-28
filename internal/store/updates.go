@@ -11,11 +11,18 @@ type Seen struct {
 	Version string
 }
 
+// confirmAge is how long a device must be enrolled to confirm what another
+// device of the same customer reported.
+const confirmAge = 7 * 24 * time.Hour
+
 // FirstSeen records the items a device reports for a source and returns
 // when each was first seen, for that device's update ring (key: ID + "\x00"
 // + Version): the device that reported an item first gets its own time,
 // every other device the time a second device reported it. So one agent
-// reporting a version early cannot shorten the ring of the others.
+// reporting a version early cannot shorten the ring of the others. The
+// second device must belong to another customer than the first or be
+// enrolled for some time (confirmAge): with one enrollment code somebody
+// can make two devices at once.
 func (s *Store) FirstSeen(ctx context.Context, source string, deviceID int64, items []Seen) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
 	if len(items) == 0 {
@@ -26,13 +33,16 @@ func (s *Store) FirstSeen(ctx context.Context, source string, deviceID int64, it
 		ids[i], versions[i] = x.ID, x.Version
 	}
 	now := s.now()
+	const confirms = `f.reporter IS DISTINCT FROM excluded.reporter AND EXISTS (SELECT 1 FROM devices me JOIN sites mx ON mx.id=me.site_id
+		WHERE me.id=excluded.reporter AND (me.enrolled_at <= $6::timestamptz OR NOT EXISTS (
+			SELECT 1 FROM devices r JOIN sites rx ON rx.id=r.site_id WHERE r.id=f.reporter AND rx.customer_id=mx.customer_id)))`
 	// last_seen is written at most hourly per item.
 	if _, err := s.db.Exec(ctx, `INSERT INTO update_first_seen AS f (source, id, version, first_seen, reporter, last_seen)
 		SELECT DISTINCT $1, i, v, $4::timestamptz, $5::bigint, $4::timestamptz FROM unnest($2::text[], $3::text[]) AS t(i, v)
 		ON CONFLICT (source, id, version) DO UPDATE SET last_seen = excluded.last_seen,
-			confirmed_at = COALESCE(f.confirmed_at, CASE WHEN f.reporter IS DISTINCT FROM excluded.reporter THEN excluded.last_seen END)
-		WHERE f.last_seen < excluded.last_seen - interval '1 hour' OR (f.confirmed_at IS NULL AND f.reporter IS DISTINCT FROM excluded.reporter)`,
-		source, ids, versions, now, deviceID); err != nil {
+			confirmed_at = COALESCE(f.confirmed_at, CASE WHEN `+confirms+` THEN excluded.last_seen END)
+		WHERE f.last_seen < excluded.last_seen - interval '1 hour' OR (f.confirmed_at IS NULL AND `+confirms+`)`,
+		source, ids, versions, now, deviceID, now.Add(-confirmAge)); err != nil {
 		return nil, err
 	}
 	rows, err := s.db.Query(ctx, `SELECT f.id, f.version, CASE WHEN f.reporter=$4 THEN f.first_seen ELSE COALESCE(f.confirmed_at, $5) END FROM update_first_seen f

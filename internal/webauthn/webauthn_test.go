@@ -168,6 +168,35 @@ func TestRegisterAndSignIn(t *testing.T) {
 	}
 }
 
+// RSA keys: 2048 to 4096 bits without a leading zero, an odd exponent of 3
+// or more.
+func TestRSAKeyLimits(t *testing.T) {
+	mod := func(n int, first byte) []byte {
+		b := make([]byte, n)
+		b[0], b[n-1] = first, 1
+		return b
+	}
+	for _, x := range []struct {
+		name string
+		n, e []byte
+		ok   bool
+	}{
+		{"2048 bits", mod(256, 0x80), []byte{1, 0, 1}, true},
+		{"4096 bits", mod(512, 0x80), []byte{3}, true},
+		{"above 4096 bits", mod(513, 0x80), []byte{1, 0, 1}, false},
+		{"leading zero", mod(257, 0), []byte{1, 0, 1}, false},
+		{"below 2048 bits", mod(256, 1), []byte{1, 0, 1}, false},
+		{"exponent 1", mod(256, 0x80), []byte{1}, false},
+		{"even exponent", mod(256, 0x80), []byte{1, 0, 0}, false},
+		{"exponent 0", mod(256, 0x80), []byte{0}, false},
+	} {
+		key := encMap(kv{encInt(1), encInt(3)}, kv{encInt(3), encInt(AlgRS256)}, kv{encInt(-1), encBytes(x.n)}, kv{encInt(-2), encBytes(x.e)})
+		if _, _, err := parseCOSEKey(key); (err == nil) != x.ok {
+			t.Errorf("%s: %v", x.name, err)
+		}
+	}
+}
+
 func TestCBORLimits(t *testing.T) {
 	for _, b := range [][]byte{{0x5f}, {0x9f}, {0xbf}, {0x5a, 0xff, 0xff, 0xff, 0xff}, {0xf9, 0, 0}, {0xc1, 0}, {}} {
 		if _, _, err := decodeCBOR(b); err == nil {
