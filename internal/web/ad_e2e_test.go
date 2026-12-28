@@ -194,6 +194,7 @@ func TestActiveDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin = e.directoryClient(t, bu, "192.168.1.13")
+	admin.pass = "boss password 1"
 	code := func() string { return "boss password 1" }
 	admin.post(page+"/switch", "on", "1", "confirm", code())
 	if x, _ := e.st.Device(ctx, d.ID); !x.ADEnabled {
