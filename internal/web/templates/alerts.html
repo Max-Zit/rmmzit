@@ -6,6 +6,7 @@
   <a href="/alerts?all=1" class="{{if .Data.All}}on{{end}}">{{.T "All, including resolved"}}</a>
 </nav>
 <section class="panel">
+  {{if gt .Data.Total (len .Data.Alerts)}}<p class="small muted">{{.T "The first %d of %d alerts are shown; critical ones come first. The page of a device shows all of its open alerts." (len .Data.Alerts) .Data.Total}}</p>{{end}}
   {{if .Data.Alerts}}{{template "alerttable" .}}
   {{else}}<div class="empty">{{template "icon" "check"}}<p>{{.T "No open alerts. All monitored devices are fine."}}</p></div>{{end}}
 </section>

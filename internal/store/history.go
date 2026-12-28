@@ -121,13 +121,16 @@ type DiskTrend struct {
 	Points       int
 }
 
-// DiskTrends fits a line through the used space of each drive since from.
+// DiskTrends fits a line through the used space of each drive since from. A
+// drive the device has not shown in its last day of reports (a USB disk that
+// was taken away) has no forecast.
 func (s *Store) DiskTrends(ctx context.Context, from time.Time) ([]DiskTrend, error) {
 	rows, err := s.db.Query(ctx, `SELECT device_id, drive,
 		(array_agg(size ORDER BY hour DESC))[1], (array_agg(free ORDER BY hour DESC))[1],
 		COALESCE(regr_slope((size - free)::float8, extract(epoch FROM hour)), 0) * 86400,
 		extract(epoch FROM max(hour) - min(hour)), count(*)
-		FROM device_disk_hourly WHERE hour >= $1 GROUP BY device_id, drive`, from)
+		FROM (SELECT *, max(hour) OVER (PARTITION BY device_id) AS last FROM device_disk_hourly WHERE hour >= $1) h
+		GROUP BY device_id, drive HAVING max(hour) > max(last) - interval '24 hours'`, from)
 	if err != nil {
 		return nil, err
 	}

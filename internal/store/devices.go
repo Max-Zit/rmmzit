@@ -470,3 +470,21 @@ func (s *Store) DeleteDeviceAnyway(ctx context.Context, id int64, by string) (ke
 	}
 	return n, err
 }
+
+// AgentVersions are the ID, system and agent version of devices.
+func (s *Store) AgentVersions(ctx context.Context, ids []int64) ([]Device, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, os, agent_version FROM devices WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Device
+	for rows.Next() {
+		var d Device
+		if err := rows.Scan(&d.ID, &d.OS, &d.AgentVersion); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

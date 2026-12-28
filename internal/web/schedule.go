@@ -279,16 +279,83 @@ func (s *Server) RunAppUpdates(ctx context.Context) {
 			}
 			_, until, _ = mw.windowSpan(now)
 		}
-		if ok, err := s.store.MarkOnce(ctx, "apps:"+strconv.FormatInt(id, 10), day); err != nil || !ok {
-			continue
-		}
 		d := &store.Device{ID: id, Hostname: sc.Hostname}
 		args := appsUpdateTask{Winget: a.Winget, Choco: a.Choco, Exclude: a.Exclude, DelayDays: a.DelayDays, Until: until}
-		if _, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until); err != nil {
-			s.log.Warn("program updates", "device", id, "err", err)
+		s.changes.Lock()
+		if !s.restartOrdered(ctx, id) { // else tried again after it
+			_, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "apps.update", "Update programs (automatic)", nil, args, until,
+				store.OnceMark("apps:"+strconv.FormatInt(id, 10), day))
+			if err != nil && !errors.Is(err, store.ErrAlready) {
+				s.log.Warn("program updates", "device", id, "err", err)
+			}
 		}
+		s.changes.Unlock()
 	}
 }
+
+// restartWait is how long after a restart was ordered nothing new is
+// installed: the notice of the user, and some time to shut down.
+const restartWait = restartNotice + 5*time.Minute
+
+// restartOrdered reports whether a policy ordered a restart of the device
+// that has not happened yet: an installation started now would be cut off.
+func (s *Server) restartOrdered(ctx context.Context, id int64) bool {
+	ok, err := s.store.PolicyRestart(ctx, id, s.now().Add(-restartWait))
+	return err != nil || ok
+}
+
+// restartFree reports whether a policy may restart the device now: nothing
+// runs on it or waits for it, it installs no system updates, and no
+// automatic installation is about to start. The loops that install and the
+// one that restarts hold s.changes while they look and queue, so they do not
+// pass each other.
+func (s *Server) restartFree(ctx context.Context, pr *policyResolver, dp *store.DevicePatches, u PatchPolicy, now time.Time) bool {
+	if n, err := s.store.ActiveTasks(ctx, dp.ID); err != nil || n > 0 || s.installingUpdates(dp.ID) {
+		return false
+	}
+	if !s.Connected(dp.ID) {
+		return true // nothing is installed on it now
+	}
+	mw, _ := pr.maintenance(dp.ID)
+	if u.Mode != PatchAutoOff {
+		if day, due := scheduleDay(u.Days, u.Hour, u.InWindow, mw, now); due && !autoInstallDone(dp.AutoInstallOn, day) {
+			return false
+		}
+	}
+	if a, _ := pr.appUpdates(dp.ID); a != nil && isWindowsOS(dp.OS) && (a.Winget || a.Choco && s.softwareSettings(ctx).Chocolatey) {
+		if day, due := scheduleDay(a.Days, a.Hour, a.InWindow, mw, now); due {
+			at, err := s.store.Marked(ctx, "apps:"+strconv.FormatInt(dp.ID, 10))
+			if err != nil || at.Before(day) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// afterRestart waits until a device that restarts after an installation is
+// back (its notice runs for some minutes): what starts meanwhile would be cut
+// off. It gives up after restartWait.
+func (s *Server) afterRestart(ctx context.Context, d *store.Device) error {
+	for end := time.Now().Add(restartWait); time.Now().Before(end); {
+		rep, _, err := s.store.PatchReport(ctx, d.ID)
+		if err != nil || rep == nil || rep.Install == nil || !rep.Install.Rebooting || s.now().Sub(rep.Install.Finished) >= restartWait {
+			return err
+		}
+		if x, err := s.store.Device(ctx, d.ID); err != nil || x.BootTime != nil && x.BootTime.After(rep.Install.Finished) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(restartPoll):
+		}
+	}
+	return nil
+}
+
+// restartPoll is how often afterRestart looks (a variable for tests).
+var restartPoll = 5 * time.Second
 
 // maxSeenVersion is the longest program version an update ring records.
 const maxSeenVersion = 100
@@ -317,6 +384,9 @@ func excluded(list []string, p proto.WingetPackage) bool {
 func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.DeviceTask) (taskOutcome, error) {
 	var a appsUpdateTask
 	if err := taskArgs(t, &a); err != nil {
+		return taskOutcome{}, err
+	}
+	if err := s.afterRestart(ctx, d); err != nil {
 		return taskOutcome{}, err
 	}
 	var updated, failed, skipped, waiting int
@@ -489,8 +559,7 @@ func (s *Server) RunRestarts(ctx context.Context) {
 		u, l := pr.updates(dp.ID, defaultPatchPolicy())
 		req, has := reqs[dp.ID]
 		if u.InWindow && u.restartMode() == RestartAuto {
-			mw, _ := pr.maintenance(dp.ID)
-			s.lateRestart(ctx, &dp, l, mw, now)
+			s.lateRestart(ctx, pr, &dp, u, l, now)
 		}
 		if dp.Report == nil || !dp.Report.RebootRequired || u.restartMode() != RestartDeadline {
 			if has {
@@ -543,15 +612,20 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				continue
 			}
 		}
-		s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
+		s.changes.Lock()
+		if n >= maxForcedRestarts || s.restartFree(ctx, pr, &dp, u, now.Local()) {
+			s.forceRestart(withPolicy(ctx, l.Policy), d, l.Policy.Name, req, n, key, until)
+		}
+		s.changes.Unlock()
 	}
 }
 
 // lateRestart makes up, in a later maintenance window, the automatic restart
 // of an installation that ended after its own window: once per
 // installation.
-func (s *Server) lateRestart(ctx context.Context, dp *store.DevicePatches, l *policyLevel, mw *MaintenancePolicy, now time.Time) {
+func (s *Server) lateRestart(ctx context.Context, pr *policyResolver, dp *store.DevicePatches, u PatchPolicy, l *policyLevel, now time.Time) {
 	r := dp.Report
+	mw, _ := pr.maintenance(dp.ID)
 	if l == nil || r == nil || !r.RebootRequired || r.State != proto.PatchIdle || r.Install == nil || !s.Connected(dp.ID) {
 		return
 	}
@@ -563,12 +637,15 @@ func (s *Server) lateRestart(ctx context.Context, dp *store.DevicePatches, l *po
 	if until = until.Add(-restartNotice); !ok || !start.After(in.Finished) || !now.Before(until) || s.policyRestartWaits(ctx, dp.ID) {
 		return
 	}
-	if ok, err := s.store.MarkOnce(ctx, "restartlate:"+strconv.FormatInt(dp.ID, 10), in.Finished); err != nil || !ok {
-		return
+	s.changes.Lock()
+	defer s.changes.Unlock()
+	if !s.restartFree(ctx, pr, dp, u, now.Local()) {
+		return // the next round, or the restart of that installation
 	}
 	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: restartMessage}
 	d := &store.Device{ID: dp.ID, Hostname: dp.Hostname}
-	if _, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "power", "Restart in %s seconds", []string{"600"}, p, until); err != nil {
+	if _, err := s.queueTaskUntil(withPolicy(ctx, l.Policy), d, "policy "+l.Policy.Name, "power", "Restart in %s seconds", []string{"600"}, p, until,
+		store.OnceMark("restartlate:"+strconv.FormatInt(dp.ID, 10), in.Finished)); err != nil && !errors.Is(err, store.ErrAlready) {
 		s.log.Warn("restart after updates", "device", dp.ID, "err", err)
 	}
 }
@@ -638,14 +715,9 @@ func (s *Server) forceRestart(ctx context.Context, d *store.Device, policy strin
 	if s.policyRestartWaits(ctx, d.ID) {
 		return // not marked: the day is tried again when that task is gone
 	}
-	if ok, err := s.store.MarkOnce(ctx, "restart:"+id, key); err != nil || !ok {
-		return
-	}
-	if _, err := s.store.MarkOnce(ctx, "restart"+strconv.Itoa(n+1)+":"+id, req.RequestedAt); err != nil {
-		return
-	}
 	p := proto.Power{Action: "restart", Delay: int(restartNotice / time.Second), Message: restartMessage}
-	if _, err := s.queueTaskUntil(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p, until); err != nil {
+	if _, err := s.queueTaskUntil(ctx, d, "policy "+policy, "power", "Restart in %s seconds", []string{"600"}, p, until,
+		store.OnceMark("restart:"+id, key), store.AlsoMark("restart"+strconv.Itoa(n+1)+":"+id, req.RequestedAt)); err != nil && !errors.Is(err, store.ErrAlready) {
 		s.log.Warn("restart deadline", "device", d.ID, "err", err)
 	}
 }

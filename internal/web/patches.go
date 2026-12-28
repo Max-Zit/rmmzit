@@ -315,11 +315,10 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 			continue
 		}
 		ids := p.pick(rep, s.windowsUpdatesSeen(ctx, dp.ID, rep), s.now())
-		if err := s.store.MarkAutoInstall(ctx, dp.ID, day); err != nil {
-			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
-			continue
-		}
 		if len(ids) == 0 {
+			if err := s.store.MarkAutoInstall(ctx, dp.ID, day); err != nil {
+				s.log.Warn("patch schedule", "device", dp.ID, "err", err)
+			}
 			continue
 		}
 		var until time.Time
@@ -335,9 +334,14 @@ func (s *Server) RunPatchSchedule(ctx context.Context) {
 		if l != nil { // it runs only while this policy still asks for it
 			qctx = withPolicy(ctx, l.Policy)
 		}
-		if _, err := s.queueTaskUntil(qctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until); err != nil {
-			s.log.Warn("patch schedule", "device", dp.ID, "err", err)
+		s.changes.Lock()
+		if !s.restartOrdered(ctx, dp.ID) { // else tried again after it
+			if _, err := s.queueTaskUntil(qctx, d, "system", "patch.install", "Install %s updates (automatic)", []string{strconv.Itoa(len(ids))}, patchInstallTask{PatchInstall: in}, until,
+				store.AlsoAutoInstall(dp.ID, day)); err != nil {
+				s.log.Warn("patch schedule", "device", dp.ID, "err", err)
+			}
 		}
+		s.changes.Unlock()
 	}
 }
 

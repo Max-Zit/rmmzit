@@ -16,3 +16,5 @@ credentials.txt
 # internal working notes
 /NOTES.md
 /packaging/appliance/vmdkstream
+# console backups
+*.rzb

@@ -55,6 +55,11 @@ func (w *world) sql(q string, args ...any) {
 
 func newWorld(t *testing.T) *world {
 	e := newEnv(t)
+	// Backups started in the background may outlive the test: no t.TempDir.
+	dir, err := os.MkdirTemp("", "rmmzit-world")
+	must(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	e.srv.DataDir = dir
 	e.srv.TaskWait = time.Nanosecond // no device is online: nothing to wait for
 	w := &world{env: e, t: t, devA: map[int64]bool{}, devB: map[int64]bool{}, siteB: map[int64]bool{}}
 	ctx := context.Background()

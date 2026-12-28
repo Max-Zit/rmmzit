@@ -54,6 +54,17 @@ func (t *taskRunner) remove(id int64) {
 	delete(t.running, id)
 }
 
+// ids are the tasks that run now.
+func (t *taskRunner) ids() []int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]int64, 0, len(t.running))
+	for id := range t.running {
+		out = append(out, id)
+	}
+	return out
+}
+
 func (t *taskRunner) cancel(id int64) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -92,14 +103,15 @@ func (s *Server) queueTask(ctx context.Context, d *store.Device, by, kind, title
 }
 
 // queueTaskUntil is queueTask for work that must not start after until
-// (zero: the usual time).
-func (s *Server) queueTaskUntil(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, until time.Time) (*store.DeviceTask, error) {
-	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false, until)
+// (zero: the usual time) and is queued only when the conditions are met
+// (store.ErrAlready).
+func (s *Server) queueTaskUntil(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, until time.Time, once ...store.Once) (*store.DeviceTask, error) {
+	return s.queueTaskWith(ctx, d, by, kind, title, titleArgs, args, "", false, until, once...)
 }
 
 // queueTaskWith is queueTask with the note of an API client; wait: the task
 // waits for an administrator first (approvals.go).
-func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, note string, wait bool, until time.Time) (*store.DeviceTask, error) {
+func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, title string, titleArgs []string, args any, note string, wait bool, until time.Time, once ...store.Once) (*store.DeviceTask, error) {
 	if taskKinds[kind] == nil {
 		return nil, fmt.Errorf("unknown task %q", kind)
 	}
@@ -114,7 +126,7 @@ func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, t
 	if wait {
 		t.Status, t.ExpiresAt = store.StatusPending, s.now().Add(approvalLife)
 	}
-	if err := s.store.AddTask(ctx, t); err != nil {
+	if err := s.store.AddTask(ctx, t, once...); err != nil {
 		return nil, err
 	}
 	if wait {
@@ -131,6 +143,13 @@ func (s *Server) queueTaskWith(ctx context.Context, d *store.Device, by, kind, t
 func (s *Server) DispatchTasks(ctx context.Context) {
 	if err := s.store.ExpireTasks(ctx, false); err != nil {
 		s.log.Warn("tasks: cannot expire", "err", err)
+	}
+	// A task that counts as running although nothing runs it (its result
+	// could not be stored) would hold up its device until the next restart.
+	if n, err := s.store.CloseLostTasks(ctx, s.tasks.ids(), s.now().Add(-lostAfter), "the result could not be stored"); err != nil {
+		s.log.Warn("tasks: cannot close lost ones", "err", err)
+	} else if n > 0 {
+		s.log.Warn("tasks: closed tasks whose result could not be stored", "tasks", n)
 	}
 	if err := s.store.PurgeADPasswords(ctx); err != nil {
 		s.log.Warn("cannot delete old first passwords", "err", err)
@@ -154,6 +173,36 @@ func (s *Server) dispatchTasks(ctx context.Context, ids []int64) {
 	}
 }
 
+// lostAfter: a task that was claimed longer ago has its runner, or none.
+const lostAfter = 2 * time.Minute
+
+// againAfter are the pauses between tries to store a result (a variable for
+// tests).
+var againAfter = []time.Duration{time.Second, 5 * time.Second, 15 * time.Second, 40 * time.Second}
+
+// again runs fn until it succeeds or the tries are used up.
+func again(fn func() error) error {
+	err := fn()
+	for _, d := range againAfter {
+		if err == nil {
+			break
+		}
+		time.Sleep(d)
+		err = fn()
+	}
+	return err
+}
+
+// finishTask stores the outcome of a task; a short failure of the database
+// must not lose it.
+func (s *Server) finishTask(id int64, status, result string, args []string, link string) {
+	if err := again(func() error {
+		return s.store.FinishTask(context.Background(), id, status, result, args, link)
+	}); err != nil {
+		s.log.Warn("tasks: cannot store a result", "task", id, "err", err)
+	}
+}
+
 func (s *Server) runTask(t *store.DeviceTask) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
@@ -163,6 +212,13 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	if errors.Is(err, errHold) {
 		if err := s.store.HoldTask(context.Background(), t.ID, approvalLife); err != nil {
 			s.log.Warn("tasks: cannot hold a task", "task", t.ID, "err", err)
+		}
+		s.dispatchTasks(context.Background(), []int64{t.DeviceID})
+		return
+	}
+	if errors.Is(err, errNotNow) {
+		if err := s.store.ReleaseTask(context.Background(), t.ID, errNotNow.Error()); err != nil {
+			s.log.Warn("tasks: cannot give a task back", "task", t.ID, "err", err)
 		}
 		s.dispatchTasks(context.Background(), []int64{t.DeviceID})
 		return
@@ -178,9 +234,7 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	case !out.OK:
 		status = "failed"
 	}
-	if err := s.store.FinishTask(context.Background(), t.ID, status, out.Result, out.Args, out.Link); err != nil {
-		s.log.Warn("tasks: cannot store a result", "task", t.ID, "err", err)
-	}
+	s.finishTask(t.ID, status, out.Result, out.Args, out.Link)
 	s.dispatchTasks(context.Background(), []int64{t.DeviceID}) // the device's next task
 }
 
@@ -211,6 +265,10 @@ func (s *Server) taskBody(ctx context.Context, t *store.DeviceTask) (taskOutcome
 	}
 	return taskKinds[t.Kind](s, ctx, d, t)
 }
+
+// errNotNow gives a policy's restart back: it is decided again when the
+// installation is done.
+var errNotNow = uiErr("Not restarted: the computer was installing updates.")
 
 // errCreatorGone ends queued work whose creator may no longer do it.
 var errCreatorGone = uiErr("Not run: the user who started it can no longer manage this device.")
@@ -903,6 +961,15 @@ func taskPower(s *Server, ctx context.Context, d *store.Device, t *store.DeviceT
 	var a proto.Power
 	if err := taskArgs(t, &a); err != nil {
 		return taskOutcome{}, err
+	}
+	if _, ok := policyName(t.CreatedBy); a.Action == "restart" && (ok || t.PolicyID != nil) {
+		// It may have waited for the device a day or longer.
+		if d.BootTime != nil && d.BootTime.After(t.CreatedAt) {
+			return outcome(true, "", "Not restarted: the computer has started since this restart was ordered."), nil
+		}
+		if s.installingUpdates(d.ID) {
+			return taskOutcome{}, errNotNow
+		}
 	}
 	if err := s.call(ctx, d.ID, t.CreatedBy, proto.KindPower, a, nil, actionTimeout); err != nil {
 		s.taskAudit(ctx, t, d, "power."+a.Action, "%s of %q failed: %v", a.Action, d.Hostname, err)

@@ -137,6 +137,11 @@ func (s *Server) apiRoute(role string, idem bool, h apiFunc) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if s.held(r.Context()) {
+			// Tokens deleted since the backup are back with it.
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "this console was restored from a backup; an administrator must confirm it in the console first"})
+			return
+		}
 		if (role == store.RoleAdmin && !u.IsAdmin()) || (role == store.RoleTechnician && !u.CanWrite()) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the token's role does not allow this"})
 			return

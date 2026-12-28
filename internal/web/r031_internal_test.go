@@ -211,6 +211,8 @@ func TestLateRestart(t *testing.T) {
 		at   time.Time
 		want int
 	}{{"right after it", dec(15, 2, 10), 0}, {"in the afternoon", dec(15, 15, 0), 0}, {"too late in the window", dec(15, 23, 55), 0}, {"the next window", dec(16, 22, 1), 1}, {"a minute later", dec(16, 22, 2), 1}, {"the window after", dec(17, 22, 1), 1}} {
+		e.now = c.at
+		e.srv.RunPatchSchedule(e.ctx) // nothing to install: the restart is free
 		e.at(c.at)
 		if n := e.restarts(d); n != c.want {
 			t.Fatalf("%s: %d restarts, want %d", c.what, n, c.want)
@@ -222,7 +224,9 @@ func TestLateRestart(t *testing.T) {
 		x.Finished = e.now
 		change(&x)
 		report(x)
-		e.at(e.now.Add(24 * time.Hour))
+		e.now = e.now.Add(24 * time.Hour)
+		e.srv.RunPatchSchedule(e.ctx)
+		e.at(e.now)
 		if n := e.restarts(d); n != 1 {
 			t.Fatalf("%+v: %d restarts", x, n)
 		}

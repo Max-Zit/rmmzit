@@ -321,6 +321,30 @@ type AlertFilter struct {
 	Limit    int
 }
 
+// CountAlerts counts the alerts of a filter per device the user may see, with
+// their total: the lists of Alerts are cut.
+func (s *Store) CountAlerts(ctx context.Context, u *User, f AlertFilter) (map[int64]int, int, error) {
+	rows, err := s.db.Query(ctx, `SELECT a.device_id, count(*) FROM alerts a JOIN devices d ON d.id=a.device_id JOIN sites x ON x.id=d.site_id
+		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
+		  AND ($3::bigint = 0 OR a.device_id=$3) AND (NOT $4 OR a.resolved_at IS NULL) GROUP BY a.device_id`,
+		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.Open)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	by, total := map[int64]int{}, 0
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, 0, err
+		}
+		by[id] = n
+		total += n
+	}
+	return by, total, rows.Err()
+}
+
 // Alerts lists alerts the user may see, newest first.
 func (s *Store) Alerts(ctx context.Context, u *User, f AlertFilter) ([]Alert, error) {
 	if f.Limit <= 0 || f.Limit > 1000 {

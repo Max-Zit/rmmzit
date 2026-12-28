@@ -70,7 +70,7 @@ func (s *Server) handleSwLibrary(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	jobs, err := s.store.Jobs(r.Context(), jobOwner(u), 0, 60)
+	jobs, err := s.store.Jobs(r.Context(), u, jobOwner(u), 0, 60)
 	if err != nil {
 		s.serverError(w, r, err)
 		return

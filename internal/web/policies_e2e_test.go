@@ -138,7 +138,7 @@ func TestPolicyAutomations(t *testing.T) {
 	admin.post("/devices/"+itoa(d.ID)+"/policy", "policy", pid)
 	e.srv.RunPolicyAutomations(ctx)
 	e.srv.RunPolicyAutomations(ctx)
-	jobs, err := e.st.Jobs(ctx, "", 0, 10)
+	jobs, err := e.st.Jobs(ctx, nil, "", 0, 10)
 	if err != nil || len(jobs) != 1 || jobs[0].CreatedBy != "policy Auto" || jobs[0].Total != 1 {
 		t.Fatalf("jobs: %+v %v", jobs, err)
 	}

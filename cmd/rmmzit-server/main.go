@@ -398,5 +398,6 @@ func restoreBackup(ctx context.Context, file, passFile, dataDir, dbURL string) e
 	}
 	fmt.Printf("Restored the backup of %s (RMMZit %s, %d files). Start the server now.\n",
 		m.Created.Local().Format("2006-01-02 15:04"), m.ServerVersion, len(m.Files))
+	fmt.Println("Policies, schedules, automatic updates, reports, emails and the API wait until an administrator confirms the restore in the console.")
 	return nil
 }

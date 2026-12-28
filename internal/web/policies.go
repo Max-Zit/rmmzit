@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -423,6 +424,11 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 		if err != nil || d.Inventory == nil {
 			continue
 		}
+		s.changes.Lock()
+		if s.restartOrdered(ctx, id) { // tried again after it
+			s.changes.Unlock()
+			continue
+		}
 		s.removeBlocked(withPolicy(ctx, l.Policy), d, sw, l.Policy.Name)
 		for _, a := range sw.Required {
 			if appInstalled(d.Inventory, a.Match) || (a.Source == "choco" && !choco) {
@@ -438,6 +444,7 @@ func (s *Server) RunRequiredSoftware(ctx context.Context) {
 			}
 			_ = s.store.Mark(ctx, key)
 		}
+		s.changes.Unlock()
 	}
 }
 
@@ -476,6 +483,13 @@ func (s *Server) installRequired(ctx context.Context, d *store.Device, a Require
 
 // ---- automations
 
+// automationKey is the once key of an automation.
+func automationKey(policyID int64, a Automation) string {
+	days := slices.Clone(a.Days)
+	slices.Sort(days)
+	return fmt.Sprintf("automation:%d:%d:%d:%v", policyID, a.ScriptID, a.Minute, days)
+}
+
 // RunPolicyAutomations starts the scheduled scripts of policies that are due
 // (monitor loop, every minute): one job per automation and time slot, for
 // the devices whose automations come from that policy.
@@ -489,38 +503,52 @@ func (s *Server) RunPolicyAutomations(ctx context.Context) {
 		policy  *store.Policy
 		auto    Automation
 		index   int
+		os      map[int64]string // of the devices
 		devices []int64
 	}
 	runs := map[string]*run{}
-	for id := range pr.scopes {
+	for id, sc := range pr.scopes {
 		au, l := pr.automations(id)
 		if au == nil {
 			continue
 		}
 		for i, a := range au.Runs {
-			if _, ok := slotDue(a.Minute, now); !ok || !containsInt(a.Days, int(now.Weekday())) {
+			if due, ok := slotDue(a.Minute, now); !ok || !containsInt(a.Days, int(now.Weekday())) || s.slotGone(ctx, due) {
 				continue
 			}
-			k := strconv.FormatInt(l.Policy.ID, 10) + ":" + strconv.Itoa(i)
+			// The key names what runs and when, not the position in the
+			// list: removing another automation must not run this one again.
+			k := automationKey(l.Policy.ID, a)
 			if runs[k] == nil {
-				runs[k] = &run{policy: l.Policy, auto: a, index: i}
+				runs[k] = &run{policy: l.Policy, auto: a, index: i, os: map[int64]string{}}
 			}
-			runs[k].devices = append(runs[k].devices, id)
+			if _, ok := runs[k].os[id]; !ok { // the same line twice runs once
+				runs[k].os[id] = sc.OS
+				runs[k].devices = append(runs[k].devices, id)
+			}
 		}
 	}
 	for k, r := range runs {
 		due, _ := slotDue(r.auto.Minute, now)
-		if ok, err := s.store.MarkOnce(ctx, "automation:"+k+":"+strconv.FormatInt(r.auto.ScriptID, 10), due); err != nil || !ok {
+		// Before 0.32 the key held the position: a script that ran just
+		// before the update of the console does not run again.
+		old, err := s.store.Marked(ctx, fmt.Sprintf("automation:%d:%d:%d", r.policy.ID, r.index, r.auto.ScriptID))
+		if err != nil || !old.Before(due) {
 			continue
 		}
 		x, err := s.store.LibScript(ctx, r.auto.ScriptID)
 		if err != nil {
 			continue
 		}
+		if r.devices = slices.DeleteFunc(r.devices, func(id int64) bool { return !scriptFits(x.Shell, r.os[id]) }); len(r.devices) == 0 {
+			continue
+		}
 		sid, pid := x.ID, r.policy.ID
 		j := &store.ScriptJob{ScriptID: &sid, PolicyID: &pid, Name: x.Name, Shell: x.Shell, Body: x.Body, Timeout: x.Timeout,
 			CreatedBy: "policy " + r.policy.Name, ExpiresAt: s.now().Add(jobLifetime)}
-		if err := s.store.CreateJob(ctx, j, r.devices); err != nil {
+		if err := s.store.CreateJob(ctx, j, r.devices, store.OnceMark(k, due)); errors.Is(err, store.ErrAlready) {
+			continue
+		} else if err != nil {
 			s.log.Warn("policies: cannot create a job", "policy", r.policy.ID, "err", err)
 			continue
 		}

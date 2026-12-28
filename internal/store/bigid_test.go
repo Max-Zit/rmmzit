@@ -31,7 +31,7 @@ func TestFiltersTakeBigIDs(t *testing.T) {
 		if _, err := s.DiskHealth(ctx, id); err != nil {
 			t.Errorf("DiskHealth: %v", err)
 		}
-		if _, err := s.Jobs(ctx, "", id, 10); err != nil {
+		if _, err := s.Jobs(ctx, nil, "", id, 10); err != nil {
 			t.Errorf("Jobs: %v", err)
 		}
 		if _, err := s.Schedules(ctx, id); err != nil {

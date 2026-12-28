@@ -238,7 +238,6 @@ func (s *Store) Marked(ctx context.Context, key string) (time.Time, error) {
 // MarkOnce marks key with the time at and reports whether it was not
 // already marked at that time or later (a time slot fires once).
 func (s *Store) MarkOnce(ctx context.Context, key string, at time.Time) (bool, error) {
-	tag, err := s.db.Exec(ctx, `INSERT INTO policy_marks(key, marked_at) VALUES($1,$2)
-		ON CONFLICT (key) DO UPDATE SET marked_at=EXCLUDED.marked_at WHERE policy_marks.marked_at < EXCLUDED.marked_at`, key, at)
+	tag, err := s.db.Exec(ctx, markOnceSQL, key, at)
 	return tag.RowsAffected() == 1, err
 }

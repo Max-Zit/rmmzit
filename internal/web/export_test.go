@@ -256,3 +256,11 @@ func (s *Server) PackageSumForTest(d *store.Device) string { return s.packages()
 func (s *Server) TriedAlreadyForTest(d *store.Device, t *store.UpdateTry) bool {
 	return s.packages().triedAlready(d, t, s.now())
 }
+
+// ForgetRestoredForTest lets the server read again whether it was restored,
+// as at its start.
+func ForgetRestoredForTest(s *Server) {
+	s.restored.mu.Lock()
+	s.restored.loaded = false
+	s.restored.mu.Unlock()
+}

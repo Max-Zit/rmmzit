@@ -54,3 +54,32 @@ func TestRollupMetricsOddDisks(t *testing.T) {
 		t.Fatalf("odd device: %v %v", h, err)
 	}
 }
+
+// A drive the device has not shown for a day has no forecast; one of a
+// device that is off keeps it.
+func TestDiskTrendsGoneDrive(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	cid, _ := st.CreateCustomer(ctx, "Trend Ltd", "")
+	sid, _ := st.CreateSite(ctx, cid, "HQ", "", "")
+	tok, _ := st.CreateEnrollToken(ctx, sid, "", "admin", time.Hour, 10)
+	d, err := st.EnrollDevice(ctx, tok, bytes.Repeat([]byte{1}, 32), "PC", "", "Windows 11", "0.31.0", "10.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Truncate(time.Hour)
+	add := func(drive string, last time.Duration) {
+		for h := range 5 {
+			if _, err := st.Pool().Exec(ctx, `INSERT INTO device_disk_hourly(device_id, hour, drive, size, free) VALUES($1,$2,$3,1000,$4)`,
+				d.ID, now.Add(-last-time.Duration(h)*time.Hour), drive, 100+h); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add("C:", 72*time.Hour) // the device is off for three days
+	add("E:", 98*time.Hour)
+	list, err := st.DiskTrends(ctx, now.Add(-30*24*time.Hour))
+	if err != nil || len(list) != 1 || list[0].Drive != "C:" {
+		t.Fatalf("%+v %v", list, err)
+	}
+}

@@ -404,6 +404,9 @@ func (s *Server) noteFailedUpdate(ctx context.Context) {
 // chosen hour when automatic updates are on.
 func (s *Server) autoInstall(ctx context.Context) bool {
 	s.noteFailedUpdate(ctx)
+	if s.held(ctx) {
+		return false
+	}
 	var u UpdateSettings
 	_ = s.store.GetSetting(ctx, settingUpdates, &u)
 	s.upd.mu.Lock()
