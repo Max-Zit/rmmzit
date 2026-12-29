@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -298,7 +299,8 @@ func TestMovedDeviceHistory(t *testing.T) {
 }
 
 // adminMeanwhile changes a policy between the read of it and its save.
-type adminMeanwhile struct{ run func() }
+// Background work of the server makes queries too, so run is atomic.
+type adminMeanwhile struct{ run atomic.Pointer[func()] }
 
 type sqlKey struct{}
 
@@ -308,9 +310,10 @@ func (*adminMeanwhile) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.T
 
 func (a *adminMeanwhile) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	q, _ := ctx.Value(sqlKey{}).(string)
-	if f := a.run; f != nil && strings.Contains(q, "FROM policies") && !strings.Contains(q, "UPDATE") {
-		a.run = nil
-		f()
+	if strings.Contains(q, "FROM policies") && !strings.Contains(q, "UPDATE") {
+		if f := a.run.Swap(nil); f != nil {
+			(*f)()
+		}
 	}
 }
 
@@ -331,9 +334,10 @@ func TestPolicySaveKeepsAdminParts(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	tr.run = func() {
+	run := func() {
 		exec(`UPDATE policies SET settings = settings || '{"bitlocker":{"require":true}}' WHERE name='Mine'`)
 	}
+	tr.run.Store(&run)
 	if r := tech.post(r.loc, "name", "Mine", "description", "changed"); r.code != 303 {
 		t.Fatalf("save: %d", r.code)
 	}
@@ -341,7 +345,7 @@ func TestPolicySaveKeepsAdminParts(t *testing.T) {
 	if err := e.st.Pool().QueryRow(ctx, `SELECT settings::text, description FROM policies WHERE name='Mine'`).Scan(&raw, &desc); err != nil {
 		t.Fatal(err)
 	}
-	if tr.run != nil || desc != "changed" || !strings.Contains(raw, `"require": true`) {
+	if tr.run.Load() != nil || desc != "changed" || !strings.Contains(raw, `"require": true`) {
 		t.Fatalf("lost: %s %s", desc, raw)
 	}
 }
