@@ -1,5 +1,5 @@
 <h1>Installing the server</h1>
-<p class="lead">Choose one of six ways. The ready-made VM image is the fastest; the install script suits an existing Linux server, Docker an existing Docker host.</p>
+<p class="lead">Choose one of seven ways. The ready-made VM image is the fastest; the install script suits an existing Linux server, Docker an existing Docker host, and the MSI installs directly on Windows Server.</p>
 
 <table>
   <tr><th>Way</th><th>Best for</th><th>Needs</th></tr>
@@ -9,6 +9,7 @@
   <tr><td><b>4. Packages by hand</b></td><td>your own PostgreSQL, configuration management, offline servers</td><td>the deb or rpm package of a release</td></tr>
   <tr><td><b>5. Docker</b> (container image)</td><td>an existing Docker host, NAS or home lab</td><td>Docker with the Compose plugin; internet access to pull the image</td></tr>
   <tr><td><b>6. TrueNAS SCALE</b> (app catalog)</td><td>a TrueNAS SCALE system</td><td>TrueNAS SCALE with apps enabled</td></tr>
+  <tr><td><b>7. Windows Server</b> (MSI)</td><td>a native Windows Server installation</td><td>Windows Server 2019 or newer, 64-bit, and PostgreSQL 13 or newer</td></tr>
 </table>
 <p>All files are on the <a href="https://github.com/Max-Zit/rmmzit/releases/latest" target="_blank" rel="noopener">release page</a>. Give the server 2 vCPU, 2–4 GB RAM and a 16 GB or larger disk.</p>
 
@@ -55,6 +56,29 @@ docker compose exec rmmzit rmmzit-server -setup-token</pre>
 <h2 id="truenas">6. TrueNAS SCALE</h2>
 <p>RMMZit is in the TrueNAS community app catalog. In TrueNAS open <b>Apps → Discover Apps</b>, search for <b>RMMZit</b> and install it. Set a <b>database password</b>; the app brings its own PostgreSQL 18 and keeps the data and the database in the app's storage. The console listens on port <b>30634</b> and the agent endpoint on <b>30635</b>; both are published on the host and can be changed under <i>Network</i> of the app.</p>
 <p>Get the setup token in the shell of the <code>rmmzit</code> container (<b>Apps → RMMZit → Shell</b>): <code>rmmzit-server -setup-token</code>. Then open <code>https://&lt;TrueNAS address&gt;:30634</code> (the app's <b>Web UI</b> button). Agents connect to port 30635; the installers of a site already contain that address (behind NAT set the <a href="/settings/network">public agent address</a>). Updates come through TrueNAS (<b>Apps → Update</b>), like with Docker; the console shows the notice but does not install itself.</p>
+
+<h2>7. Windows Server</h2>
+<p>The Windows Server package is a 64-bit MSI that installs RMMZit as the Windows service <code>RMMZitServer</code>. It does not install PostgreSQL. Install PostgreSQL 13 or newer on the server or on a reachable database host, create a database and a login for RMMZit, and allow the RMMZit server host to connect.</p>
+<ol>
+  <li>Download <code>rmmzit-server-&lt;version&gt;-x64.msi</code> from the release page.</li>
+  <li>Open an elevated PowerShell or Command Prompt. Install the package and pass the PostgreSQL connection URL:</li>
+</ol>
+<pre>msiexec /i rmmzit-server-x64.msi /qn RMMZITDB="postgres://rmmzit:PASSWORD@db-host:5432/rmmzit?sslmode=require"</pre>
+<p>Use <code>sslmode=disable</code> only for a PostgreSQL server on a trusted private network that does not use TLS. For a PostgreSQL server on the same Windows host, use its listening address and port instead of <code>localhost</code> in deployment automation if the address is reachable reliably.</p>
+<ol start="3">
+  <li>Allow inbound TCP 8443 for the console and 8444 for agents in Windows Defender Firewall and any network firewall. Keep port 8443 limited to trusted administrator networks.</li>
+  <li>Start or verify the service:</li>
+</ol>
+<pre>Start-Service RMMZitServer
+Get-Service RMMZitServer
+Get-NetTCPConnection -State Listen -LocalPort 8443,8444</pre>
+<p>Service data and certificates are stored under <code>C:\ProgramData\RMMZit</code>. Logs are written to <code>C:\ProgramData\RMMZit\logs\server.log</code> and are also available under <b>Settings → Diagnostics</b> in the console after the server starts successfully.</p>
+<ol start="5">
+  <li>Open <code>https://&lt;Windows Server address&gt;:8443</code>. Read the setup token:</li>
+</ol>
+<pre>&amp; "$env:ProgramFiles\RMMZit Server\rmmzit-server.exe" -setup-token</pre>
+<p>Enter the token in the browser and create the first administrator. The setup token works only until the first administrator is created.</p>
+<p>Stop and restart the service with <code>Stop-Service RMMZitServer</code> and <code>Start-Service RMMZitServer</code>. To remove the server, uninstall <b>RMMZit Server</b> from Programs and Features or run <code>msiexec /x rmmzit-server-x64.msi /qn</code>; the MSI does not remove <code>C:\ProgramData\RMMZit</code> or PostgreSQL.</p>
 
 <h2 id="first-sign-in">First sign-in</h2>
 <ul>

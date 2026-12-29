@@ -37,7 +37,7 @@ import (
 var version = "dev"
 
 func main() {
-	if err := run(); err != nil {
+	if err := runWindowsService(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
@@ -59,6 +59,12 @@ func defaultDataDir() string {
 }
 
 func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runContext(ctx)
+}
+
+func runContext(ctx context.Context) error {
 	dataDir := flag.String("data-dir", env("DATA", defaultDataDir()), "data directory (certificates, secret key)")
 	dbURL := flag.String("db", legacy.Getenv("DB"), "PostgreSQL URL, e.g. postgres://rmmzit:…@localhost/rmmzit")
 	devDB := flag.Bool("dev-embedded-db", false, "start a private PostgreSQL in the data directory (development and evaluation only)")
@@ -97,8 +103,6 @@ func run() error {
 		fmt.Print(string(b))
 		return nil
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	if *runHelper {
 		// Its own log in a directory only root can write (Settings → Diagnostics shows it).
 		out := io.Writer(os.Stdout)

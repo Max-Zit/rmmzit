@@ -17,6 +17,11 @@
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
 <p>The agent runs as the Windows service <i>RMMZit Agent</i>. A small icon next to the clock shows whether it is connected (green) and opens a window with the server and who manages the computer.</p>
 <p>The icon, its window and the restart question speak the display language of the user's Windows (one of the 14 languages of the console, otherwise English).</p>
+<p>On Windows Server, installation is the same, but remote-desktop consent and terminal behavior follow the server policies. Verify the agent after installation:</p>
+<pre>Get-Service RMMZitAgent
+Get-Process rmmzit-agent
+Get-Content "$env:ProgramData\RMMZit Agent\agent.log" -Tail 50</pre>
+<p>If the agent cannot reach the server, verify that <b>TCP 8444</b> is reachable, the server certificate is trusted or pinned by the enrollment code, and the server's public agent address points to this endpoint. Do not copy a console URL into an agent path unless it is the public agent endpoint.</p>
 <p>Without the MSI (PowerShell as administrator):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"
 .\rmmzit-agent.exe install</pre>

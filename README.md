@@ -113,6 +113,7 @@ Then open `https://<address>:8443`, enter the setup token, create the first admi
 | **4. Packages by hand** | your own PostgreSQL, configuration management | the deb or rpm package of the release |
 | **5. Docker** | an existing Docker host, NAS or home lab | Docker with the Compose plugin |
 | **6. TrueNAS SCALE** (app catalog) | a TrueNAS SCALE NAS you already run | TrueNAS SCALE with Apps |
+| **7. Windows Server** | a native Windows Server installation | Windows Server 2019 or newer and PostgreSQL 13+ |
 
 ### Downloads
 
@@ -174,6 +175,27 @@ Ports: 8443 (console), 8444 (agents). Update with `docker compose pull && docker
 
 RMMZit is in the TrueNAS community app catalog: *Apps → Discover Apps*, search for **RMMZit** and install it. Set a database password; the app brings its own PostgreSQL 18 and keeps the data and the database in the app's storage. The console listens on port **30634** and the agent endpoint on **30635** (both published on the host; changeable under *Network* of the app). Get the setup token in the shell of the `rmmzit` container (*Apps → RMMZit → Shell*): `rmmzit-server -setup-token`, then open `https://<TrueNAS address>:30634`. Agents connect to port 30635. Updates come through TrueNAS (*Apps → Update*).
 
+### 7. Windows Server
+
+The native Windows Server package installs RMMZit as `RMMZitServer`, with data
+under `C:\ProgramData\RMMZit`. PostgreSQL must already exist and be reachable
+from the server:
+
+```
+msiexec /i rmmzit-server-x64.msi /qn RMMZITDB="postgres://rmmzit:PASSWORD@db-host:5432/rmmzit?sslmode=require"
+```
+
+Open `https://<address>:8443` and enter the setup token:
+
+```
+& "$env:ProgramFiles\RMMZit Server\rmmzit-server.exe" -setup-token
+```
+
+Use Windows services for start, stop and restart: `Start-Service RMMZitServer`.
+The service runs as `LocalSystem`; keep PostgreSQL credentials out of shell
+history and deployment logs where possible. Windows Server 2019 and newer are
+supported; the server package is 64-bit.
+
 ## Installing agents
 
 In the console, add a customer and a site and create an **enrollment code** on the site. Then:
@@ -189,7 +211,7 @@ The site page offers the downloads and the exact commands. Agents update themsel
 
 | Component | Systems |
 |---|---|
-| Server | Debian 12+, Ubuntu 22.04+, AlmaLinux / Rocky Linux 9+ (x86-64), PostgreSQL 13+; or the ready-made appliance; or Docker |
+| Server | Debian 12+, Ubuntu 22.04+, AlmaLinux / Rocky Linux 9+ (x86-64), Windows Server 2019+ (x64), PostgreSQL 13+; or the ready-made appliance; or Docker |
 | Windows agent | Windows 10, 11, Windows Server 2016 and newer (64-bit); the terminal needs Windows 10 1809 / Server 2019 or later |
 | Linux agent | distributions with systemd, x86-64 or ARM64 (also Raspberry Pi); updates through apt or dnf |
 | Remote desktop | Windows; Linux with an X11 (Xorg) session |

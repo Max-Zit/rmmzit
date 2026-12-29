@@ -12,6 +12,7 @@ cd "$(dirname "$0")/../.."
 export GOTMPDIR=$PWD/.gotmp
 mkdir -p dist
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/build-msi.ps1 -Version "$V" | tail -1
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/build-server-msi.ps1 -Version "$V" | tail -1
 cp bin/msi/rmmzit-agent.exe "dist/rmmzit-agent-$V-windows-amd64.exe"
 for arch in amd64 arm64; do
   GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$V" -o "dist/rmmzit-agent-$V-linux-$arch" ./cmd/rmmzit-agent
@@ -52,6 +53,7 @@ $NFPM package --config packaging/linux/nfpm-server.yaml --packager rpm --target 
 R="dist/release-$V"
 rm -rf "$R" && mkdir -p "$R"
 cp "dist/rmmzit-agent-$V-x64.msi" "dist/rmmzit-agent-$V-x64.json" "dist/rmmzit-agent-$V-windows-amd64.exe" \
+   "dist/rmmzit-server-$V-x64.msi" \
    "dist/rmmzit-agent-$V-linux-amd64" "dist/rmmzit-agent-$V-linux-amd64.json" "dist/rmmzit-agent-$V-linux-arm64" "dist/rmmzit-agent-$V-linux-arm64.json" \
    "dist/rmmzit-server-$V-linux-amd64" "dist/rmmzit-server-$V-windows-amd64.exe" \
    "dist/rmmzit-server_${V}_amd64.deb" "dist/rmmzit-server-${V}-1.x86_64.rpm" \

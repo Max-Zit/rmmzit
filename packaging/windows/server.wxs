@@ -1,0 +1,58 @@
+<!--
+  RMMZit Server MSI for Windows Server.
+  Install silently with:
+    msiexec /i rmmzit-server-x64.msi /qn RMMZITDB="postgres://..."
+  The database must exist and be reachable from the Windows Server host.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="RMMZit Server"
+           Manufacturer="MaxZit"
+           Version="$(var.Version)"
+           UpgradeCode="D8E6B4A2-3C71-4F90-A621-8A7D0C5E2B49"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <SummaryInformation Description="RMMZit Server $(var.Version)" Manufacturer="MaxZit" />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of RMMZit Server is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="RMMZitIcon" SourceFile="$(var.ArtDir)\rmmzit.ico" />
+    <Property Id="ARPPRODUCTICON" Value="RMMZitIcon" />
+    <Property Id="ARPCOMMENTS" Value="RMMZit self-hosted remote monitoring and management server" />
+    <Property Id="ARPCONTACT" Value="MaxZit" />
+    <Property Id="ARPURLINFOABOUT" Value="https://maxzit.com" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="RMMZITDB" Secure="yes" Hidden="yes">
+      <RegistrySearch Id="DatabaseUrlSearch" Root="HKLM" Key="SOFTWARE\MaxZit\RMMZit Server\Install" Name="DatabaseURL" Type="raw" Bitness="always64" />
+    </Property>
+
+    <Launch Condition="VersionNT64" Message="This package requires 64-bit Windows." />
+    <Launch Condition="Privileged" Message="Installing RMMZit Server requires administrator rights." />
+    <Launch Condition="RMMZITDB" Message="RMMZITDB must be set to a PostgreSQL connection URL." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="RMMZit Server">
+        <Component Id="ServerExe" Bitness="always64">
+          <File Id="ServerExeFile" Source="$(var.ServerExe)" Name="rmmzit-server.exe" KeyPath="yes" />
+          <ServiceInstall Id="ServerService"
+                          Name="RMMZitServer"
+                          DisplayName="RMMZit Server"
+                          Description="RMMZit remote monitoring and management server"
+                          Type="ownProcess"
+                          Start="auto"
+                          ErrorControl="normal"
+                          Account="LocalSystem"
+                          Vital="yes"
+                          Arguments="--db &quot;[RMMZITDB]&quot; --data-dir &quot;[CommonAppDataFolder]RMMZit&quot;" />
+          <ServiceControl Id="ServerServiceControl" Name="RMMZitServer" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\MaxZit\RMMZit Server\Install" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\MaxZit\RMMZit Server\Install" Name="DatabaseURL" Value="[RMMZITDB]" Type="string" />
+        </Component>
+        <Component Id="License" Bitness="always64">
+          <File Id="LicenseFile" Source="$(var.RootDir)\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+  </Package>
+</Wix>
