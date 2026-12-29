@@ -488,15 +488,16 @@ func TestBitLockerKeysSilentDevices(t *testing.T) {
 // not make up the time slots before that.
 func TestRestoredConsoleWaits(t *testing.T) {
 	e := newRestartEnv(t)
+	// Set first, as at a restore: the server reads it once.
+	if err := e.st.SetSetting(e.ctx, store.SettingRestored, restoredSetting{HeldSince: e.now}); err != nil {
+		t.Fatal(err)
+	}
 	d := e.device("restored")
 	x := &store.LibScript{Name: "s", Shell: "powershell", Body: "hostname", Timeout: 60}
 	if err := e.st.SaveLibScript(e.ctx, x); err != nil {
 		t.Fatal(err)
 	}
 	e.policy(`{"automations":{"runs":[{"script_id":` + strconv.FormatInt(x.ID, 10) + `,"days":[1],"minute":600}]}}`)
-	if err := e.st.SetSetting(e.ctx, store.SettingRestored, restoredSetting{HeldSince: e.now}); err != nil {
-		t.Fatal(err)
-	}
 	ran := 0
 	auto := e.srv.automatic(func(context.Context) { ran++ })
 	auto(e.ctx)
@@ -518,7 +519,7 @@ func TestRestoredConsoleWaits(t *testing.T) {
 		t.Fatal("a slot from before the confirmation ran")
 	}
 	// Read again at the next start.
-	e.srv.restored = restoredState{}
+	ForgetRestoredForTest(e.srv)
 	if e.srv.held(e.ctx) || !e.srv.slotGone(e.ctx, dec(14, 10, 0)) || e.srv.slotGone(e.ctx, dec(14, 10, 5)) {
 		t.Fatal("the state is not kept")
 	}
