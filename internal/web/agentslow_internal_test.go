@@ -45,8 +45,8 @@ func (l *lockedBuffer) String() string {
 // are stored in order once the database is back, also those read before
 // the agent left.
 func TestSlowDatabaseKeepsChannel(t *testing.T) {
-	oldEvery, oldWait := pingEvery, pingTimeout
-	pingEvery, pingTimeout = 50*time.Millisecond, 300*time.Millisecond
+	oldEvery, oldWait := pingEvery, agentPingReadTimeout
+	pingEvery, agentPingReadTimeout = 50*time.Millisecond, 300*time.Millisecond
 	ctx := context.Background()
 	st, err := store.Open(ctx, testdb.URL(t))
 	if err != nil {
@@ -79,7 +79,7 @@ func TestSlowDatabaseKeepsChannel(t *testing.T) {
 		ts.CloseClientConnections()
 		ended.Wait()
 		ts.Close()
-		pingEvery, pingTimeout = oldEvery, oldWait
+		pingEvery, agentPingReadTimeout = oldEvery, oldWait
 		st.Close()
 	}()
 	asked := make(chan struct{}, 10) // inventory requests

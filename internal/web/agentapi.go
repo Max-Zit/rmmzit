@@ -50,11 +50,16 @@ const (
 )
 
 // The server pings each agent this often; a channel whose pong does not
-// come within pingTimeout is closed, so a lost agent shows offline in under
-// a minute instead of after agentReadTimeout (variables for tests).
+// come within agentPingReadTimeout is closed, so a lost agent shows offline
+// in at most pingEvery + agentPingReadTimeout (~75 s) instead of after
+// agentReadTimeout (variables for tests).
+// The timeout is set to 45s to give at least a 2× margin over the client's
+// 20s ping wait (internal/agent/client.go:299), so one dropped/late ping
+// does not trigger a spurious disconnect on slow or congested networks.
+// See issue #46.
 var (
-	pingEvery   = 30 * time.Second
-	pingTimeout = 15 * time.Second
+	pingEvery            = 30 * time.Second
+	agentPingReadTimeout = 45 * time.Second
 )
 
 // keepAlive pings ws in the background until ctx ends and closes it when a pong is missing
@@ -64,7 +69,7 @@ var (
 // comes after the data of a large message, and an agent before 0.27 cannot
 // answer at all while it sends one.
 func keepAlive(ctx context.Context, ws *websocket.Conn, alive func() bool, onMiss ...func()) {
-	go pingLoop(ctx, ws, pingEvery, pingTimeout, alive, onMiss...)
+	go pingLoop(ctx, ws, pingEvery, agentPingReadTimeout, alive, onMiss...)
 }
 
 func pingLoop(ctx context.Context, ws *websocket.Conn, every, wait time.Duration, alive func() bool, onMiss ...func()) {
@@ -719,7 +724,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("agent connected", "device", d.ID, "hostname", d.Hostname, "ip", ip)
 	var pingMissed atomic.Bool
 	moved := new(wsmsg.Progress)
-	late := pingTimeout
+	late := agentPingReadTimeout
 	alive := func() bool {
 		return moved.Within(late) || moved.InMessage(lateAfterSend) || c.sent.Within(lateAfterSend) || q.full.Load()
 	}
@@ -757,7 +762,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 				// The server closed the channel itself: nothing came back in
 				// time (a network that drops the packets, or a third party
 				// that ended the connection toward the agent only).
-				reason = "no answer to the server's ping within " + pingTimeout.String() + " (" + reason + ")"
+				reason = "no answer to the server's ping within " + agentPingReadTimeout.String() + " (" + reason + ")"
 			}
 			s.log.Info("agent disconnected", "device", d.ID, "hostname", d.Hostname, "reason", reason)
 			return
