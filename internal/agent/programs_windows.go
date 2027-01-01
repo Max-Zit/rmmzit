@@ -266,11 +266,15 @@ func isNSIS(exe string) bool {
 	if !localFixed(exe) {
 		return false
 	}
-	f, err := os.Open(exe) // #nosec G304 -- the registered uninstaller
+	// Not through a link of a user: it could lead to a share or a pipe.
+	f, err := openRead(filepath.Clean(exe))
 	if err != nil {
 		return false
 	}
 	defer f.Close()
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
 	b, _ := io.ReadAll(io.LimitReader(f, 4<<20))
 	return bytes.Contains(b, []byte("Nullsoft"))
 }

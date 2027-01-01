@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -420,6 +421,9 @@ func resolveNames(ctx context.Context, names []string, limit int) []netip.Addr {
 	return mergeAddrs(limit, set.list)
 }
 
+// ntpEvery is how often an isolated computer looks up its time servers again.
+const ntpEvery = 6 * time.Hour
+
 // policyFor is what the isolation allows now: everything of st, plus the
 // server addresses (resolved again when resolve is set), DNS and DHCP
 // servers read now and, when timeServers is set, the time servers.
@@ -657,7 +661,14 @@ func (a *Agent) keepIsolation(ctx context.Context, resolve, force bool) bool {
 	a.iso.Store(st)
 	force = force || a.isoPending.Load()
 	cur := st.policy()
-	p := a.policyFor(ctx, st, resolve, false)
+	// The addresses of time servers change too: with a clock that is wrong
+	// after a restart, and no time server in reach, the computer would refuse
+	// every command, also the one that ends the isolation.
+	times := resolve && time.Since(a.ntpAt).Abs() > ntpEvery
+	p := a.policyFor(ctx, st, resolve, times)
+	if times && !slices.Equal(p.NTP, st.policy().NTP) {
+		a.ntpAt = time.Now()
+	}
 	if !force {
 		if samePolicy(cur, p) {
 			return true

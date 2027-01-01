@@ -212,6 +212,8 @@ func (s *Server) runTask(t *store.DeviceTask) {
 	if errors.Is(err, errHold) {
 		if err := s.store.HoldTask(context.Background(), t.ID, approvalLife); err != nil {
 			s.log.Warn("tasks: cannot hold a task", "task", t.ID, "err", err)
+		} else if d, err := s.store.Device(context.Background(), t.DeviceID); err == nil {
+			s.noteApproval(context.Background(), d, t)
 		}
 		s.dispatchTasks(context.Background(), []int64{t.DeviceID})
 		return

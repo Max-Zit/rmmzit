@@ -41,7 +41,7 @@ func patchFactsOf(dp store.DevicePatches, now time.Time) patchFacts {
 	}
 	f.Reboot = rep.RebootRequired
 	f.Failed = rep.ScanError != ""
-	f.Stale = rep.ScannedAt.IsZero() || now.Sub(rep.ScannedAt) > staleSearch
+	f.Stale = rep.ScannedAt.IsZero() || now.Sub(rep.ScannedAt) > staleSearch || rep.ScannedAt.Sub(now) > staleSearch // the clock of the device was wrong
 	return f
 }
 

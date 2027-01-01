@@ -18,6 +18,14 @@ const packageExt = ""
 
 // startInstaller replaces this program with the verified download and
 // exits; systemd (Restart=always) starts the new version.
+// SyncDir puts the names in a folder on the disk.
+func SyncDir(dir string) {
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- the folder of our own program
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
+
 func startInstaller(bin, _ string) error {
 	if err := os.Chmod(bin, 0o755); err != nil { // #nosec G302 -- a program
 		return err
@@ -52,7 +60,13 @@ func startInstaller(bin, _ string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	if err := dst.Close(); err != nil {
+	// On the disk before it gets the name: after a power cut the name must
+	// not belong to an empty file.
+	err = dst.Sync()
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -60,6 +74,7 @@ func startInstaller(bin, _ string) error {
 		_ = os.Remove(tmp)
 		return errors.New("cannot replace the agent: " + err.Error())
 	}
+	SyncDir(filepath.Dir(exe))
 	// Let the result reach the server, then restart through systemd.
 	time.AfterFunc(3*time.Second, func() { os.Exit(0) })
 	return nil

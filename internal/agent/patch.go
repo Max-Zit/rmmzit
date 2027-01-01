@@ -97,7 +97,7 @@ func (a *Agent) scanDue() bool {
 	defer a.patch.mu.Unlock()
 	r := &a.patch.report
 	restarted := r.RebootRequired && boot.After(r.ScannedAt)
-	return !a.patch.busy && (restarted || time.Since(r.ScannedAt) > patchScanEvery)
+	return !a.patch.busy && (restarted || time.Since(r.ScannedAt) > patchScanEvery || time.Until(r.ScannedAt) > 10*time.Minute) // in the future: the clock was wrong then
 }
 
 // PatchScan and PatchInstall talk to Windows Update (tests replace them).

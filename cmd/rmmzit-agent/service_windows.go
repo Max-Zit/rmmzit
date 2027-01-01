@@ -196,13 +196,13 @@ func uninstallService() error {
 		return fmt.Errorf("service %s is not installed", serviceName)
 	}
 	defer s.Close()
-	removeStartTask()
 	if st, err := s.Control(svc.Stop); err == nil {
 		for i := 0; i < 30 && st.State != svc.Stopped; i++ {
 			time.Sleep(500 * time.Millisecond)
 			st, _ = s.Query()
 		}
 	}
+	removeStartTask() // after the stop: the service registers it
 	if err := s.Delete(); err != nil {
 		return err
 	}

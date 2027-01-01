@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/csv"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -92,17 +94,17 @@ func TestMailRefusedRecipient(t *testing.T) {
 		return "250 ok"
 	})
 	to := []string{"a@example.com", "gone@example.com", "b@example.com"}
-	refused, err := sendMailParts(context.Background(), e, to, "S", "B", "")
+	refused, err := sendMailParts(context.Background(), e, to, time.Now(), "S", "B", "")
 	if err != nil || len(refused) != 1 || refused[0].Addr != "gone@example.com" || refused[0].Temporary {
 		t.Fatalf("refused %+v, %v", refused, err)
 	}
 	if r := <-got; strings.Join(r, " ") != "a@example.com b@example.com" {
 		t.Fatalf("sent to %v", r)
 	}
-	if err := sendMail(context.Background(), e, []string{"gone@example.com"}, "S", "B"); err == nil || !strings.Contains(err.Error(), "no such user") {
+	if err := testServer().mail(e, []string{"gone@example.com"}, "S", "B", ""); err == nil || !strings.Contains(err.Error(), "no such user") {
 		t.Fatalf("nobody got it: %v", err)
 	}
-	if err := sendMail(context.Background(), e, []string{"a@example.com", "bye@example.com"}, "S", "B"); err == nil {
+	if err := testServer().mail(e, []string{"a@example.com", "bye@example.com"}, "S", "B", ""); err == nil {
 		t.Fatal("the server ended the session: nobody got the message")
 	}
 	select {
@@ -118,6 +120,7 @@ func TestMailRefusedForNow(t *testing.T) {
 	old := mailRetryWaits
 	mailRetryWaits = []time.Duration{20 * time.Millisecond, 20 * time.Millisecond}
 	tries := 0
+	env := newRestartEnv(t)
 	e, got := pickySMTP(t, func(a string) string {
 		if a == "grey@example.com" {
 			if tries++; tries < 3 {
@@ -126,7 +129,10 @@ func TestMailRefusedForNow(t *testing.T) {
 		}
 		return "250 ok"
 	})
-	if err := sendMail(context.Background(), e, []string{"a@example.com", "grey@example.com"}, "S", "B"); err != nil {
+	if err := env.srv.SaveEmail(env.ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.srv.mail(e, []string{"a@example.com", "grey@example.com"}, "S", "B", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"a@example.com", "grey@example.com"} {
@@ -141,6 +147,29 @@ func TestMailRefusedForNow(t *testing.T) {
 	}
 	mailRetryWaits = old
 }
+
+// After a change of the mail settings nothing is tried again with the old ones.
+func TestMailRetryOtherSettings(t *testing.T) {
+	old := mailRetryWaits
+	defer func() { mailRetryWaits = old }()
+	mailRetryWaits = []time.Duration{time.Millisecond}
+	env := newRestartEnv(t)
+	e, got := pickySMTP(t, func(string) string { return "250 ok" })
+	env.srv.retryRefused(e, []string{"a@example.com"}, time.Now(), "S", "B", "") // no settings saved
+	select {
+	case r := <-got:
+		t.Fatalf("sent to %v", r)
+	default:
+	}
+}
+
+// mail is sendMail for the tests: only the error.
+func (s *Server) mail(e EmailSettings, to []string, subject, text, html string) error {
+	_, err := s.sendMail(context.Background(), e, to, subject, text, html)
+	return err
+}
+
+func testServer() *Server { return &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil))} }
 
 // A site deleted while somebody saves it: not found, not a server error.
 func TestSiteDeletedMeanwhile(t *testing.T) {
@@ -234,5 +263,116 @@ func TestAuditSearchAndExport(t *testing.T) {
 	rows := run("target=device:77")
 	if len(rows) != 2000 || rows[0][5] != "2000" || rows[1999][5] != "1" {
 		t.Fatalf("%d rows", len(rows))
+	}
+}
+
+// A very long target of an old version (a sign-in with a name of 10 KB) does
+// not stop the migration that adds the index, and is still found.
+func TestAuditLongTarget(t *testing.T) {
+	e := newRestartEnv(t)
+	long := ""
+	for i := 0; len(long) < 10000; i++ {
+		long += strconv.FormatInt(int64(i)*7919*104729, 36)
+	}
+	e.sql(`INSERT INTO audit_log(at, username, ip, action, target, detail, prev_hash, hash) VALUES(now(), 'x', '', 'login.failed', $1, '', '', '')`, "user:"+long)
+	e.sql(`REINDEX INDEX audit_log_target`)
+	l, err := e.st.AuditEntries(e.ctx, store.AuditFilter{Target: "user:" + long})
+	if err != nil || len(l) != 1 {
+		t.Fatalf("%d entries, %v", len(l), err)
+	}
+}
+
+// Requests that wait for an administrator: the first email at once, the
+// others together, none is lost.
+func TestWaitingMail(t *testing.T) {
+	old := waitingMailEvery
+	waitingMailEvery = 300 * time.Millisecond
+	defer func() { waitingMailEvery = old }()
+	e := newRestartEnv(t)
+	m, got := pickySMTP(t, func(string) string { return "250 ok" })
+	if err := e.srv.SaveEmail(e.ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetSetting(e.ctx, settingMonitoring, MonitoringSettings{Recipients: []string{"it@example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		e.srv.noteWaiting(e.ctx, "request "+strconv.Itoa(i))
+	}
+	for range 2 {
+		select {
+		case <-got:
+		case <-time.After(10 * time.Second):
+			t.Fatal("an email is missing")
+		}
+	}
+	select {
+	case <-got:
+		t.Fatal("more than two emails")
+	case <-time.After(700 * time.Millisecond):
+	}
+	e.srv.waiting.mu.Lock()
+	busy := e.srv.waiting.timer
+	e.srv.waiting.mu.Unlock()
+	if busy {
+		t.Fatal("the next request would wait")
+	}
+	e.srv.noteWaiting(e.ctx, "later")
+	select {
+	case <-got:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no email for a later request")
+	}
+}
+
+// Text that is no UTF-8 is a bad request, not an error of the database.
+func TestBadUTF8(t *testing.T) {
+	h := noNUL(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for path, want := range map[string]int{"/devices?q=%FF": 400, "/devices?q=%C5%BE": 200} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	v := parseDeviceView(httptest.NewRequest(http.MethodGet, "/devices?q="+strings.Repeat("a", 99)+"%C5%BE", nil))
+	if v.Q != strings.Repeat("a", 99) {
+		t.Errorf("cut in a character: %q", v.Q)
+	}
+}
+
+// Two administrators take the role from each other at the same moment: one
+// of them stays.
+func TestLastAdministrator(t *testing.T) {
+	e := newRestartEnv(t)
+	for round := range 10 {
+		var ids []int64
+		for _, n := range []string{"a", "b"} {
+			name := n + strconv.Itoa(round)
+			if _, err := e.st.CreateUser(e.ctx, store.NewUser{Username: name, Password: "long password 123", Role: store.RoleAdmin, AllCustomers: true}); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, e.userID(name))
+		}
+		done := make(chan error, 2)
+		for _, id := range ids {
+			go func() { done <- e.st.UpdateUser(e.ctx, id, "", store.RoleReadOnly, true, false, nil) }()
+		}
+		if err1, err2 := <-done, <-done; (err1 == nil) == (err2 == nil) {
+			t.Fatalf("round %d: %v, %v", round, err1, err2)
+		}
+		e.sql(`UPDATE users SET role='readonly'`)
+	}
+}
+
+func TestInParallel(t *testing.T) {
+	start := time.Now()
+	var list []func()
+	for range 20 {
+		list = append(list, func() { time.Sleep(50 * time.Millisecond) })
+	}
+	inParallel(10, list)
+	if d := time.Since(start); d < 100*time.Millisecond || d > 900*time.Millisecond {
+		t.Fatalf("20 waits of 50 ms, 10 at once: %v", d)
 	}
 }

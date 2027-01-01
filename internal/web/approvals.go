@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -62,14 +63,58 @@ func needsApproval(d *store.Device, kind string, args json.RawMessage) bool {
 	return false
 }
 
-// noteApproval tells the administrators by email that something waits, at
-// most every five minutes.
-func (s *Server) noteApproval(ctx context.Context, d *store.Device, t *store.DeviceTask) {
-	ctx = context.WithoutCancel(ctx)
-	if ok, err := s.store.MarkOnce(ctx, "approval.mail", s.now().Truncate(5*time.Minute)); err != nil || !ok {
+// waitingMail collects requests that wait for an administrator: the first
+// goes out at once, the ones of the next minutes together in one email.
+type waitingMail struct {
+	mu    sync.Mutex
+	timer bool
+	texts []string
+}
+
+// waitingMailEvery is the shortest time between two such emails.
+var waitingMailEvery = 5 * time.Minute
+
+const waitingMailMost = 50 // requests named in one email
+
+// noteWaiting tells the administrators by email that a request waits.
+func (s *Server) noteWaiting(ctx context.Context, text string) {
+	s.waiting.mu.Lock()
+	if s.waiting.timer {
+		s.waiting.texts = append(s.waiting.texts, text)
+		s.waiting.mu.Unlock()
 		return
 	}
-	s.mailAdmins(ctx, "RMMZit: a request waits for your approval",
+	s.waiting.timer = true
+	s.waiting.mu.Unlock()
+	time.AfterFunc(waitingMailEvery, s.sendWaiting)
+	s.mailAdmins(ctx, "RMMZit: a request waits for your approval", text)
+}
+
+func (s *Server) sendWaiting() {
+	s.waiting.mu.Lock()
+	texts := s.waiting.texts
+	s.waiting.texts, s.waiting.timer = nil, len(texts) > 0
+	s.waiting.mu.Unlock()
+	if len(texts) == 0 {
+		return
+	}
+	time.AfterFunc(waitingMailEvery, s.sendWaiting)
+	subject := "RMMZit: a request waits for your approval"
+	if len(texts) > 1 {
+		subject = fmt.Sprintf("RMMZit: %d requests wait for your approval", len(texts))
+	}
+	more := ""
+	if len(texts) > waitingMailMost {
+		more = fmt.Sprintf("\n----\n\nand %d more\n", len(texts)-waitingMailMost)
+		texts = texts[:waitingMailMost]
+	}
+	s.mailAdmins(context.Background(), subject, strings.Join(texts, "\n----\n\n")+more)
+}
+
+// noteApproval tells the administrators that a task waits for them.
+func (s *Server) noteApproval(ctx context.Context, d *store.Device, t *store.DeviceTask) {
+	ctx = context.WithoutCancel(ctx)
+	s.noteWaiting(ctx,
 		fmt.Sprintf("%s asks on %s:\n\n%s\n\nIt waits for an administrator in RMMZit → Approvals, for up to 24 hours.\n", showControls(t.CreatedBy), approvalDevice(d), showControls(taskText("en", t.Title, t.TitleArgs))))
 }
 

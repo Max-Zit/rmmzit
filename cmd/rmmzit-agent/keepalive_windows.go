@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -89,8 +90,21 @@ func startTaskRight(raw []byte, exe string) bool {
 	if d.Decode(&t) != nil {
 		return false
 	}
-	return t.User == "S-1-5-18" && t.Delay == "PT3M" && len(t.Commands) == 1 &&
-		strings.EqualFold(strings.Trim(t.Commands[0].Command, `"`), exe) && t.Commands[0].Arguments == startCommand
+	if t.User != "S-1-5-18" || t.Delay != "PT3M" || len(t.Commands) != 1 || t.Commands[0].Arguments != startCommand {
+		return false
+	}
+	// schtasks writes in the code page of the console: letters outside ASCII
+	// in the path do not come back as they were.
+	return strings.EqualFold(asciiOnly(strings.Trim(t.Commands[0].Command, `"`)), asciiOnly(exe))
+}
+
+func asciiOnly(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r > 126 {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func schtasks(ctx context.Context, args ...string) ([]byte, error) {
@@ -198,6 +212,9 @@ var procOpenMutex = windows.NewLazySystemDLL("kernel32.dll").NewProc("OpenMutexW
 // installing reports whether Windows Installer is at work: an update of the
 // agent stops and starts the service itself.
 func installing() bool {
+	// A mutex belongs to the thread that took it.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	name, err := windows.UTF16PtrFromString(`Global\_MSIExecute`)
 	if err != nil {
 		return false

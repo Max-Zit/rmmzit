@@ -337,7 +337,13 @@ func (s *Server) handleSwUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tmp = ""
-	if err := s.store.SaveSoftwarePackage(r.Context(), p); errors.Is(err, store.ErrConflict) {
+	err = s.store.SaveSoftwarePackage(r.Context(), p)
+	if err != nil {
+		if used, uerr := s.store.SoftwarePackageFile(context.WithoutCancel(r.Context()), p.SHA256); uerr == nil && !used {
+			_ = os.Remove(filepath.Join(dir, p.SHA256))
+		}
+	}
+	if errors.Is(err, store.ErrConflict) {
 		s.redirect(w, r, back, "A package with this name and version already exists.")
 		return
 	} else if err != nil {

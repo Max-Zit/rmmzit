@@ -434,7 +434,7 @@ func (s *Store) CountAlerts(ctx context.Context, u *User, f AlertFilter) (map[in
 	rows, err := s.db.Query(ctx, `SELECT a.device_id, count(*) FROM alerts a JOIN devices d ON d.id=a.device_id JOIN sites x ON x.id=d.site_id
 		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
 		  AND ($3::bigint = 0 OR a.device_id=$3) AND (NOT $4 OR a.resolved_at IS NULL)
-		  AND ($5 OR a.kind <> 'script' OR d.customer_since IS NULL OR a.opened_at >= d.customer_since) GROUP BY a.device_id`,
+		  AND ($5 OR a.kind NOT IN ('script', 'scriptcheck') OR d.customer_since IS NULL OR a.opened_at >= d.customer_since) GROUP BY a.device_id`,
 		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.Open, u.IsAdmin())
 	if err != nil {
 		return nil, 0, err
@@ -464,7 +464,7 @@ func (s *Store) Alerts(ctx context.Context, u *User, f AlertFilter) ([]Alert, er
 		WHERE ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
 		  AND ($3::bigint = 0 OR a.device_id=$3) AND (NOT $4 OR a.resolved_at IS NULL)
 		  -- a script alert quotes the output: not of a run for a former customer
-		  AND ($6 OR a.kind <> 'script' OR d.customer_since IS NULL OR a.opened_at >= d.customer_since)
+		  AND ($6 OR a.kind NOT IN ('script', 'scriptcheck') OR d.customer_since IS NULL OR a.opened_at >= d.customer_since)
 		ORDER BY (a.resolved_at IS NULL) DESC, CASE a.severity WHEN 'critical' THEN 0 ELSE 1 END, a.opened_at DESC LIMIT $5`,
 		u.IsAdmin() || u.AllCustomers, u.ID, f.DeviceID, f.Open, f.Limit, u.IsAdmin())
 	if err != nil {
@@ -489,7 +489,7 @@ func (s *Store) OpenAlertCount(ctx context.Context, u *User) (int, error) {
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM alerts a JOIN devices d ON d.id=a.device_id JOIN sites x ON x.id=d.site_id
 		WHERE a.resolved_at IS NULL AND a.acked_at IS NULL
 		  AND ($1 OR x.customer_id IN (SELECT customer_id FROM user_customers WHERE user_id=$2))
-		  AND ($3 OR a.kind <> 'script' OR d.customer_since IS NULL OR a.opened_at >= d.customer_since)`, u.IsAdmin() || u.AllCustomers, u.ID, u.IsAdmin()).Scan(&n)
+		  AND ($3 OR a.kind NOT IN ('script', 'scriptcheck') OR d.customer_since IS NULL OR a.opened_at >= d.customer_since)`, u.IsAdmin() || u.AllCustomers, u.ID, u.IsAdmin()).Scan(&n)
 	return n, err
 }
 

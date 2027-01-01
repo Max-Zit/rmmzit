@@ -2,7 +2,9 @@ package helper
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -153,19 +155,38 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		_, err := h.Run(sctx, name, args...)
 		return err
 	}
+	if restartAt.IsZero() && sameFile(prevBin, h.path(h.Binary)) {
+		// The package manager ended before it put the new program in place
+		// (its lock, a dependency): the old console has been working all the
+		// time, and what it stored since the backup stays.
+		if format == "deb" && ictx.Err() != nil {
+			if err := step(5*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", noNeedrestart, "dpkg", "--configure", "-a"); err != nil {
+				h.logf("dpkg --configure -a: %v", err)
+			}
+		}
+		if sameFile(prevBin, h.path(h.Binary)) {
+			res.Status = "rolled-back"
+			res.Message = fmt.Sprintf("version %s could not be installed (%v); nothing was changed, version %s keeps running", req.Version, ierr, installed)
+			return res
+		}
+	}
 	_ = step(2*time.Minute, "systemctl", "stop", "rmmzit-server")
 	rb := []string{}
 	// The database first, the program after it: when the computer stops in
 	// between, the new program brings the old database up to date again. The
 	// old program must never start on the database of the new one.
 	dctx, dcancel := context.WithTimeout(base, rollbackRestoreTime)
+	running := installed
 	if err := restoreFn(dctx, legacy.Lookup(env, "DB"), dump); err != nil {
-		rb = append(rb, "database: "+err.Error())
+		// The restore is one transaction: the database is as the new program
+		// left it, so the program stays too.
+		rb = append(rb, "database: "+err.Error()+"; the backup is "+dump)
+		running = h.installedVersion(base)
+	} else if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
+		rb = append(rb, "program: "+err.Error())
+		running = h.installedVersion(base)
 	}
 	dcancel()
-	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
-		rb = append(rb, "program: "+err.Error())
-	}
 	_ = step(2*time.Minute, "systemctl", "start", "rmmzit-server")
 	if format == "deb" && ictx.Err() != nil {
 		// dpkg was stopped half-way: let it finish (after the old version
@@ -179,9 +200,28 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	res.Message = fmt.Sprintf("the update to %s failed (%v); version %s is running again", req.Version, ierr, installed)
 	if len(rb) > 0 {
 		res.Status = "failed"
-		res.Message += "; the rollback was incomplete: " + strings.Join(rb, "; ")
+		res.Message = fmt.Sprintf("the update to %s failed (%v); the rollback was incomplete, version %s is in place: %s", req.Version, ierr, running, strings.Join(rb, "; "))
 	}
 	return res
+}
+
+// sameFile compares the contents of two files.
+func sameFile(a, b string) bool {
+	sum := func(p string) (out [32]byte, ok bool) {
+		f, err := os.Open(p) // #nosec G304 -- the program and our copy of it
+		if err != nil {
+			return out, false
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return out, false
+		}
+		return [32]byte(h.Sum(nil)), true
+	}
+	x, ok1 := sum(a)
+	y, ok2 := sum(b)
+	return ok1 && ok2 && x == y
 }
 
 // noNeedrestart keeps needrestart (Ubuntu) out of the installation of our own
@@ -269,18 +309,12 @@ func (h *Helper) restoreDB(ctx context.Context, dbURL, path string) error {
 	// that migrations of the newer version added (pg_restore --clean drops
 	// only what is in the dump, and the next update would then fail on
 	// them); then the dump goes back as it was.
-	drop := exec.CommandContext(ctx, "psql", "-v", "ON_ERROR_STOP=1", "-q", "-d", db, "-c", "DROP OWNED BY CURRENT_USER") // #nosec G204 -- fixed program and statement
-	drop.Env = env
-	args := []string{"--no-owner", "-d", db, path}
-	if out, err := drop.CombinedOutput(); err != nil {
+	if err := restoreSQL(ctx, env, db, "DROP OWNED BY CURRENT_USER;\n", path); err != nil {
 		// Not possible here: fall back to dropping what the dump holds.
-		h.logf("rollback: DROP OWNED failed (%v: %s), restoring with --clean", err, lastLines(string(out), 2))
-		args = append([]string{"--clean", "--if-exists"}, args...)
-	}
-	cmd := exec.CommandContext(ctx, "pg_restore", args...) // #nosec G204 -- fixed program, our own path
-	cmd.Env = env
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("pg_restore: %v: %s", err, lastLines(string(out), 3))
+		h.logf("rollback: restoring after DROP OWNED failed (%v), trying with --clean", err)
+		if err := restoreSQL(ctx, env, db, "", "--clean", "--if-exists", path); err != nil {
+			return err
+		}
 	}
 	// What waited in the dump may have run while the update was tried. The
 	// database is back either way, so an error here is only logged.
@@ -290,6 +324,39 @@ func (h *Helper) restoreDB(ctx context.Context, dbURL, path string) error {
 		h.logf("rollback: cancelling the work that waited: %v: %s", err, lastLines(string(out), 3))
 	}
 	return nil
+}
+
+// restoreSQL runs first and then the dump (pg_restore with args writes it as
+// SQL) in one transaction: cut off or failed, the database is as before.
+func restoreSQL(ctx context.Context, env []string, db, first string, args ...string) error {
+	dump := exec.CommandContext(ctx, "pg_restore", append([]string{"--no-owner", "-f", "-"}, args...)...)     // #nosec G204 -- fixed program, our own path
+	load := exec.CommandContext(ctx, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-o", os.DevNull, "-d", db) // #nosec G204 -- fixed program
+	dump.Env, load.Env = env, env
+	var dumpErr, loadErr bytes.Buffer
+	dump.Stderr, load.Stderr = &dumpErr, &loadErr
+	in, err := load.StdinPipe()
+	if err != nil {
+		return err
+	}
+	dump.Stdout = in
+	if err := load.Start(); err != nil {
+		return err
+	}
+	_, werr := io.WriteString(in, "BEGIN;\n"+first)
+	derr := dump.Run()
+	if derr == nil && werr == nil {
+		// Only now: without it psql ends and the server takes all of it back.
+		_, werr = io.WriteString(in, "\nCOMMIT;\n")
+	}
+	_ = in.Close()
+	lerr := load.Wait()
+	switch {
+	case lerr != nil:
+		return fmt.Errorf("psql: %v: %s", lerr, lastLines(loadErr.String(), 3))
+	case derr != nil:
+		return fmt.Errorf("pg_restore: %v: %s", derr, lastLines(dumpErr.String(), 3))
+	}
+	return werr
 }
 
 // pruneExcept removes the packages of earlier updates.

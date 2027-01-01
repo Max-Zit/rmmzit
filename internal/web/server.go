@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/max-zit/rmmzit/internal/netacl"
 	"github.com/max-zit/rmmzit/internal/proto"
@@ -37,6 +38,7 @@ type Server struct {
 	tasks    taskRunner
 	alerts   sync.Mutex     // one alert check at a time
 	notices  restartNotices // restart requests last sent to agents
+	waiting  waitingMail    // requests for an administrator not yet in an email
 	collect  collectors     // network checks and disk health in the background
 	vulns    vulnScanner    // one vulnerability scan at a time
 	monitors monitorRunner  // one round of monitor checks at a time
@@ -920,7 +922,8 @@ func apiNoNUL(next http.Handler) http.Handler {
 func hasNUL(v url.Values) bool {
 	for _, vs := range v {
 		for _, s := range vs {
-			if strings.IndexByte(s, 0) >= 0 {
+			// PostgreSQL takes neither; both are 400, not an error of ours.
+			if strings.IndexByte(s, 0) >= 0 || !utf8.ValidString(s) {
 				return true
 			}
 		}

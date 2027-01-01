@@ -421,9 +421,12 @@ func (s *Store) MoveDevice(ctx context.Context, id, siteID int64) (dropped strin
 		}
 		return "", ErrNotFound
 	}
-	// An alert about failed scripts quotes their output: the count begins anew.
-	if _, err := tx.Exec(ctx, `DELETE FROM script_streaks WHERE device_id=$1 AND (SELECT customer_since FROM devices WHERE id=$1) = $2`, id, now); err != nil {
-		return "", err
+	// An alert about failed scripts quotes their output: the count begins
+	// anew, and so do the script checks.
+	for _, t := range []string{"script_streaks", "script_checks"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+t+` WHERE device_id=$1 AND (SELECT customer_since FROM devices WHERE id=$1) = $2`, id, now); err != nil { // #nosec G202 -- fixed names
+			return "", err
+		}
 	}
 	err = tx.QueryRow(ctx, `DELETE FROM policy_assignments a USING policies p
 		WHERE a.target_type='device' AND a.target_id=$1 AND p.id=a.policy_id

@@ -213,7 +213,7 @@ func (s *Server) mailUser(ctx context.Context, u *store.User, subject, body stri
 		}
 		mctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
-		if err := sendMail(mctx, e, []string{u.Email}, subject, body); err != nil {
+		if _, err := s.sendMail(mctx, e, []string{u.Email}, subject, body, ""); err != nil {
 			s.log.Warn("notice email failed", "err", err)
 		}
 	}()

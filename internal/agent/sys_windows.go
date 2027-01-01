@@ -201,6 +201,12 @@ func markEnrolled(on bool) {
 	const path = `SOFTWARE\MaxZit\RMMZit Agent`
 	_ = registry.DeleteKey(registry.LOCAL_MACHINE, `SOFTWARE\MaxZit\ControlZit Agent`) // the marker from before the rename
 	if !on {
+		// The value by itself: a key with others in it (the installer makes
+		// one) cannot be deleted.
+		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.SET_VALUE|registry.WOW64_64KEY); err == nil {
+			_ = k.DeleteValue("Enrolled")
+			_ = k.Close()
+		}
 		_ = registry.DeleteKey(registry.LOCAL_MACHINE, path)
 		return
 	}

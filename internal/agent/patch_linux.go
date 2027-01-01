@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -133,6 +134,10 @@ func fileTail(f *os.File, n int64) string {
 	return string(b)
 }
 
+// dpkgLocked: another program works with the package database (LANG=C). Not
+// every "lock": packages speak of block lists and block devices.
+var dpkgLocked = regexp.MustCompile(`(?i)dpkg (frontend|database) lock|locked by another process|database is locked|unable to (lock|acquire)`)
+
 // finishDpkg completes a package installation that was interrupted before
 // (also by someone else): until then apt refuses everything. When apt is
 // stopped, the dpkg it started goes on in a session of its own for a while
@@ -145,7 +150,7 @@ func finishDpkg(ctx context.Context) error {
 			return err
 		case code == 0:
 			return nil
-		case !strings.Contains(out, "lock"):
+		case !dpkgLocked.MatchString(out):
 			return errors.New(lastLines(out, 3))
 		}
 		select {

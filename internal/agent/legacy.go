@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -126,7 +127,7 @@ func adoptLegacy(dir, old string) string {
 // copyDir copies a directory tree. Files that cannot be read (in use) are
 // skipped, except the enrollment itself.
 func copyDir(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -141,13 +142,29 @@ func copyDir(src, dst string) error {
 		if !d.Type().IsRegular() || strings.HasPrefix(rel, "folder-") { // the marks: the copy is looked through itself
 			return nil
 		}
+		if rel == configFile {
+			return nil // last, see below
+		}
 		b, err := os.ReadFile(p) // #nosec G304 G122 -- the agent's own folder, writable only by SYSTEM and administrators
 		if err == nil {
 			err = os.WriteFile(target, b, 0o600) // #nosec G703 -- inside the agent's own folder
 		}
-		if err != nil && (rel == configFile || rel == keyFile) {
+		if err != nil && rel == keyFile {
 			return err
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// The configuration last: with it the new folder counts as enrolled, so
+	// a copy that was cut off is not taken for the whole.
+	b, err := os.ReadFile(filepath.Join(src, configFile)) // #nosec G304 -- the agent's own folder
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dst, configFile), b, 0o600) // #nosec G703 -- inside the agent's own folder
 }

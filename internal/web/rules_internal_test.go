@@ -2,7 +2,6 @@ package web
 
 import (
 	"bufio"
-	"context"
 	"encoding/base64"
 	"io"
 	"mime"
@@ -191,7 +190,7 @@ func TestSendMail(t *testing.T) {
 	e := EmailSettings{Host: host, Port: p, Security: "none", From: "RMMZit <rmm@example.com>"}
 	devs := map[int64]store.MonitorState{7: {ID: 7, Hostname: "PC-07", Customer: "Acme", Site: "HQ"}}
 	subject, body := alertEmail([]store.Alert{{DeviceID: 7, Kind: AlertDisk, Key: "C:", Severity: "critical", Message: "0.5 GB free", OpenedAt: time.Now()}}, devs)
-	if err := sendMail(context.Background(), e, []string{"it@example.com"}, subject, body); err != nil {
+	if err := testServer().mail(e, []string{"it@example.com"}, subject, body, ""); err != nil {
 		t.Fatal(err)
 	}
 	msg := <-got
@@ -211,7 +210,7 @@ func TestSendMailHTML(t *testing.T) {
 	}
 	e := EmailSettings{Host: host, Port: p, Security: "none", From: "rmm@example.com"}
 	html := "<html><body><h1>Izveštaj čćž</h1>" + strings.Repeat("<p>line</p>", 50) + "</body></html>"
-	if err := sendMailHTML(context.Background(), e, []string{"it@example.com"}, "Report", "plain text", html); err != nil {
+	if err := testServer().mail(e, []string{"it@example.com"}, "Report", "plain text", html); err != nil {
 		t.Fatal(err)
 	}
 	msg := <-got
@@ -330,7 +329,7 @@ func TestSendMailQuitError(t *testing.T) {
 	host, port, _ := net.SplitHostPort(addr)
 	p, _ := strconv.Atoi(port)
 	e := EmailSettings{Host: host, Port: p, Security: "none", From: "rmm@example.com"}
-	if err := sendMail(context.Background(), e, []string{"it@example.com"}, "Subject", "body"); err != nil {
+	if err := testServer().mail(e, []string{"it@example.com"}, "Subject", "body", ""); err != nil {
 		t.Fatalf("accepted message reported as failed: %v", err)
 	}
 	if msg := <-got; !strings.Contains(msg, "Subject: Subject") {

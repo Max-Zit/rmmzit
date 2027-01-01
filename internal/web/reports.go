@@ -409,8 +409,15 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, back, "This customer has no report recipients.")
 		return
 	}
-	if err := s.emailReport(r.Context(), cid, to, x.Mode); err != nil {
-		s.redirect(w, r, back, err.Error())
+	refused, err := s.emailReport(r.Context(), cid, to, x.Mode)
+	if err != nil {
+		s.redirectErr(w, r, back, err)
+		return
+	}
+	to = refused.accepted(to)
+	if len(refused) > 0 {
+		s.audit(r, "report.email", "customer:"+strconv.FormatInt(cid, 10), "report emailed to %s, refused for %s", strings.Join(to, ", "), refused)
+		s.redirectErr(w, r, back, uiErrf("Report sent to %s, but the mail server refused these recipients: %s", strings.Join(to, ", "), refused.String()))
 		return
 	}
 	s.audit(r, "report.email", "customer:"+strconv.FormatInt(cid, 10), "report emailed to %s", strings.Join(to, ", "))
@@ -425,10 +432,10 @@ func modeDays(mode string) int {
 }
 
 // emailReport renders and sends one customer's report.
-func (s *Server) emailReport(ctx context.Context, cid int64, to []string, mode string) error {
+func (s *Server) emailReport(ctx context.Context, cid int64, to []string, mode string) (refusedMails, error) {
 	rep, err := s.buildReport(ctx, nil, cid, modeDays(mode))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	e := s.Email(ctx)
 	lang := s.Reports(ctx).Language
@@ -438,11 +445,11 @@ func (s *Server) emailReport(ctx context.Context, cid int64, to []string, mode s
 	p := &Page{Title: "Report", Lang: lang, Version: s.Version, Data: rep}
 	html, err := s.renderString("reportmail", p)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	subject := p.T("RMMZit report: %s, last %d days", reportName(rep), rep.Days)
 	text := p.T("The report is in the HTML part of this email.")
-	return sendMailHTML(ctx, e, to, subject, text, html)
+	return s.sendMail(ctx, e, to, subject, text, html)
 }
 
 // RunReports emails the scheduled reports that are due (monitor loop): from
@@ -489,7 +496,8 @@ func (s *Server) RunReports(ctx context.Context) {
 			continue
 		}
 		target := "customer:" + strconv.FormatInt(c.ID, 10)
-		if err := s.emailReport(ctx, c.ID, to, x.Mode); err != nil {
+		refused, err := s.emailReport(ctx, c.ID, to, x.Mode)
+		if err != nil {
 			s.log.Warn("reports: email failed", "customer", c.Name, "err", err)
 			_ = s.store.Audit(ctx, "system", "", "report.email", target, "scheduled report of "+c.Name+" failed: "+err.Error())
 			failed++
@@ -503,13 +511,20 @@ func (s *Server) RunReports(ctx context.Context) {
 		}); err != nil {
 			s.log.Warn("reports: cannot save the run", "err", err)
 		}
-		_ = s.store.Audit(ctx, "system", "", "report.email", target, "scheduled report of "+c.Name+" sent to "+strings.Join(to, ", "))
+		_ = s.store.Audit(ctx, "system", "", "report.email", target, "scheduled report of "+c.Name+" sent to "+strings.Join(refused.accepted(to), ", ")+refusedNote(refused))
 	}
 	if failed == 0 {
 		if err := s.updateReports(ctx, func(x *ReportSettings) { x.LastRun, x.Done = period, nil }); err != nil {
 			s.log.Warn("reports: cannot save the run", "err", err)
 		}
 	}
+}
+
+func refusedNote(l refusedMails) string {
+	if len(l) == 0 {
+		return ""
+	}
+	return ", refused for " + l.String()
 }
 
 // reportHealth adds the vulnerabilities, disk health and network checks of

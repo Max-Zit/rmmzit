@@ -127,6 +127,13 @@ func (s *Server) RunScriptChecks(ctx context.Context) {
 	}
 	scripts := map[int64]*store.LibScript{}
 	var keepD, keepS []int64
+	type dueCheck struct {
+		device int64
+		x      *store.LibScript
+		every  time.Duration
+		last   time.Time // zero: never
+	}
+	var due []dueCheck
 	now := s.now()
 	for id, sc := range pr.scopes {
 		m, _ := pr.monitors(id)
@@ -157,10 +164,15 @@ func (s *Server) RunScriptChecks(ctx context.Context) {
 			if !ran && !s.checksAtOnce && !firstCheckNow(id, r.ScriptID, now) {
 				continue
 			}
-			if !s.checks.start(k) {
-				continue
-			}
-			go s.scriptCheck(id, *x, every) // #nosec G118 -- outlives the monitor tick on purpose; own timeouts
+			due = append(due, dueCheck{id, x, every, c.RunAt})
+		}
+	}
+	// Who waits longest comes first: checks that hang until their limit must
+	// not take the places of a device every time.
+	slices.SortStableFunc(due, func(a, b dueCheck) int { return a.last.Compare(b.last) })
+	for _, c := range due {
+		if s.checks.start([2]int64{c.device, c.x.ID}) {
+			go s.scriptCheck(c.device, *c.x, c.every) // #nosec G118 -- outlives the monitor tick on purpose; own timeouts
 		}
 	}
 	if err := s.store.KeepScriptChecks(ctx, keepD, keepS); err != nil {

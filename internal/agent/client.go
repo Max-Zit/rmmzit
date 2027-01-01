@@ -185,6 +185,7 @@ type Agent struct {
 	connAddr   atomic.Pointer[netip.AddrPort]
 	connLocal  atomic.Pointer[netip.Addr]
 	isoPending atomic.Bool
+	ntpAt      time.Time // time servers looked up while isolated (isoMu)
 	isoErr     atomic.Pointer[string]
 	// kept holds the commands that outlive a connection, out the connection
 	// open now (nil between connections).
@@ -236,7 +237,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.restoreIsolation(ctx)
 	go a.keepIsolationLoop(ctx)
 	a.updateFailed.Store(a.failedUpdate())
-	backoff := 2 * time.Second
+	backoff, unknown := 2*time.Second, false
 	for ctx.Err() == nil {
 		start := time.Now()
 		err := a.session(ctx)
@@ -248,7 +249,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			// Nobody can release an isolation of a removed device.
 			a.releaseUnknown()
 			backoff = 10 * time.Minute
+			unknown = true
 		} else {
+			if unknown { // only the wait after that answer is long
+				backoff, unknown = 2*time.Second, false
+			}
 			a.Log.Warn("connection to the server lost", "err", err)
 			a.keepIsolation(ctx, true, false)
 			if time.Since(start) > 5*time.Minute {

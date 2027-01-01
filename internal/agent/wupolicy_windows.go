@@ -44,14 +44,20 @@ func ApplyWUPolicy(dir string) error {
 		return err
 	}
 	defer k.Close()
-	if _, err := os.Stat(backup); errors.Is(err, os.ErrNotExist) {
+	_, err = readWUBackup(backup)
+	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errWUBackup) {
+		return err // not readable now
+	}
+	if err != nil {
 		saved := map[string]savedValue{}
-		for name := range wuPolicy {
-			v, _, err := k.GetIntegerValue(name)
-			saved[name] = savedValue{Present: err == nil, Value: uint32(v)} // #nosec G115 -- DWORD values
+		for name, ours := range wuPolicy {
+			v, _, gerr := k.GetIntegerValue(name)
+			// A backup that was cut off: the value may be the one of the agent.
+			mine := errors.Is(err, errWUBackup) && v == uint64(ours)
+			saved[name] = savedValue{Present: gerr == nil && !mine, Value: uint32(v)} // #nosec G115 -- DWORD values
 		}
 		b, _ := json.Marshal(saved)
-		if err := os.WriteFile(backup, b, 0o600); err != nil {
+		if err := writeSynced(dir, wuPolicyBackup, b); err != nil {
 			return err
 		}
 	}
@@ -63,18 +69,30 @@ func ApplyWUPolicy(dir string) error {
 	return nil
 }
 
+var errWUBackup = errors.New("the saved Windows Update settings are damaged")
+
+func readWUBackup(path string) (map[string]savedValue, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- our own data directory
+	if err != nil {
+		return nil, err
+	}
+	var saved map[string]savedValue
+	if json.Unmarshal(b, &saved) != nil || saved == nil {
+		return nil, errWUBackup
+	}
+	return saved, nil
+}
+
 // RestoreWUPolicy puts back the values found before the agent changed them.
 func RestoreWUPolicy(dir string) error {
 	backup := filepath.Join(dir, wuPolicyBackup)
-	b, err := os.ReadFile(backup) // #nosec G304 -- our own data directory
+	saved, err := readWUBackup(backup)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil // never applied
 	}
-	if err != nil {
-		return err
-	}
-	var saved map[string]savedValue
-	if err := json.Unmarshal(b, &saved); err != nil {
+	// Damaged: the values of the agent are removed, so that Windows updates
+	// itself again.
+	if err != nil && !errors.Is(err, errWUBackup) {
 		return err
 	}
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, wuPolicyKey, registry.SET_VALUE|registry.WOW64_64KEY)

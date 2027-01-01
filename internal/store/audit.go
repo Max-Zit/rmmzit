@@ -100,8 +100,13 @@ func (s *Store) AuditEntries(ctx context.Context, f AuditFilter) ([]AuditEntry, 
 	}
 	f.Limit = min(f.Limit, 5000)
 	q := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Query) + "%"
+	byTarget := ""
+	if f.Target != "" {
+		// For the index of migration 048.
+		byTarget = `left(target, 100) = left($4, 100) AND `
+	}
 	rows, err := s.db.Query(ctx, `SELECT id, at, username, ip, action, target, detail, prev_hash, hash FROM audit_log
-		WHERE ($1::bigint = 0 OR id < $1) AND ($2 = '%%' OR username ILIKE $2 OR action ILIKE $2 OR target ILIKE $2 OR detail ILIKE $2 OR ip ILIKE $2)
+		WHERE `+byTarget+`($1::bigint = 0 OR id < $1) AND ($2 = '%%' OR username ILIKE $2 OR action ILIKE $2 OR target ILIKE $2 OR detail ILIKE $2 OR ip ILIKE $2)
 		AND ($4 = '' OR target = $4) AND ($5::timestamptz IS NULL OR at >= $5) AND ($6::timestamptz IS NULL OR at < $6)
 		ORDER BY id DESC LIMIT $3`, f.Before, q, f.Limit, f.Target, timeOrNil(f.From), timeOrNil(f.To))
 	if err != nil {

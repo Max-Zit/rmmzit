@@ -51,7 +51,7 @@ func deviceSort(v string) string {
 func parseDeviceView(r *http.Request) deviceView {
 	q := strings.TrimSpace(r.FormValue("q"))
 	if len(q) > 100 {
-		q = q[:100]
+		q = strings.ToValidUTF8(q[:100], "")
 	}
 	num := func(k string) int64 {
 		n, _ := strconv.ParseInt(r.FormValue(k), 10, 64)

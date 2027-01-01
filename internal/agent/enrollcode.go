@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/max-zit/rmmzit/internal/proto"
 )
@@ -80,6 +81,15 @@ func LoadPending(dir string) (EnrollData, bool) {
 	}
 	d, err = checkEnroll(d)
 	return d, err == nil
+}
+
+// PendingAge is how long the stored enrollment waits (0: there is none).
+func PendingAge(dir string) time.Duration {
+	st, err := os.Stat(filepath.Join(dir, pendingFile))
+	if err != nil {
+		return 0
+	}
+	return time.Since(st.ModTime())
 }
 
 // EnrollWith enrolls with the data of a code or of the pending file.

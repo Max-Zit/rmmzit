@@ -76,10 +76,20 @@ func copySelf() error {
 		_ = dst.Close()
 		return err
 	}
-	if err := dst.Close(); err != nil {
+	// On the disk before it gets the name (a power cut).
+	err = dst.Sync()
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, linuxBin)
+	if err := os.Rename(tmp, linuxBin); err != nil {
+		return err
+	}
+	agent.SyncDir(filepath.Dir(linuxBin))
+	return nil
 }
 
 func installService(code, name string) error {

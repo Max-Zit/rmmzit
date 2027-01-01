@@ -186,7 +186,11 @@ func (s *Server) sendAlertMail(ctx context.Context, e EmailSettings, to []string
 	if s.alertMail != nil {
 		return s.alertMail(ctx, e, to, subject, body)
 	}
-	return sendMail(ctx, e, to, subject, body)
+	refused, err := s.sendMail(ctx, e, to, subject, body, "")
+	if len(refused) > 0 {
+		_ = s.store.Audit(context.WithoutCancel(ctx), "-", "server", "alert.email.failed", "settings", "alert email sent, but the mail server refused it for "+refused.String())
+	}
+	return err
 }
 
 // Alert emails that could not be sent go out again: open, unacknowledged

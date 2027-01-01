@@ -12,6 +12,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,31 +117,54 @@ func (s *Server) SaveEmail(ctx context.Context, e EmailSettings) error {
 // headerSafe removes line breaks from header values.
 func headerSafe(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
 
-// sendMail sends a plain-text message to the recipients.
-func sendMail(ctx context.Context, e EmailSettings, to []string, subject, body string) error {
-	return sendMailHTML(ctx, e, to, subject, body, "")
+// sendMail sends a message: plain text, or with an HTML version too. An
+// address the server refuses does not keep the message from the others: it
+// is returned and logged, and one refused only for now is tried again. An
+// error means that nobody got the message.
+func (s *Server) sendMail(ctx context.Context, e EmailSettings, to []string, subject, text, html string) (refusedMails, error) {
+	at := time.Now()
+	refused, err := sendMailParts(ctx, e, to, at, subject, text, html)
+	if err != nil {
+		return nil, err
+	}
+	if later := s.noteRefused(e, refused); len(later) > 0 {
+		go s.retryRefused(e, later, at, subject, text, html) // #nosec G118 -- outlives the request; own timeout
+	}
+	return refused, nil
 }
 
-// sendMailHTML sends a message with a text and an HTML version. An address
-// the server refuses does not keep the message from the others: it is
-// logged, and one refused only for now is tried again. An error means that
-// nobody got the message.
-func sendMailHTML(ctx context.Context, e EmailSettings, to []string, subject, text, html string) error {
-	refused, err := sendMailParts(ctx, e, to, subject, text, html)
-	if err != nil {
-		return err
-	}
-	var later []string
+// noteRefused logs refused recipients and returns those to try again.
+func (s *Server) noteRefused(e EmailSettings, refused refusedMails) (later []string) {
 	for _, r := range refused {
-		slog.Warn("email: the SMTP server refused a recipient; the others got the message", "server", e.Host, "recipient", r.Addr, "err", r.Err)
+		s.log.Warn("email: the SMTP server refused a recipient", "server", e.Host, "recipient", r.Addr, "again_later", r.Temporary, "err", r.Err)
 		if r.Temporary {
 			later = append(later, r.Addr)
 		}
 	}
-	if len(later) > 0 {
-		go retryRefused(e, later, subject, text, html)
+	return later
+}
+
+// refusedMails are the recipients of a message the SMTP server did not take.
+type refusedMails []refusedMail
+
+// String names them with the answer of the server.
+func (l refusedMails) String() string {
+	msg := make([]string, len(l))
+	for i, x := range l {
+		msg[i] = x.Addr + ": " + x.Err.Error()
 	}
-	return nil
+	return strings.Join(msg, "; ")
+}
+
+// accepted are the recipients that got the message.
+func (l refusedMails) accepted(to []string) []string {
+	var out []string
+	for _, a := range to {
+		if !slices.ContainsFunc(l, func(r refusedMail) bool { return r.Addr == a }) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // refusedMail is a recipient the SMTP server did not take.
@@ -155,32 +179,32 @@ type refusedMail struct {
 var mailRetryWaits = []time.Duration{5 * time.Minute, 30 * time.Minute}
 
 // retryRefused sends the message again to the recipients that were refused
-// for now. In memory only: a restart of the console ends it.
-func retryRefused(e EmailSettings, to []string, subject, text, html string) {
+// for now, with the time it was first sent. In memory only: a restart of the
+// console ends it, and so do other mail settings.
+func (s *Server) retryRefused(e EmailSettings, to []string, at time.Time, subject, text, html string) {
 	for _, wait := range mailRetryWaits {
 		time.Sleep(wait)
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		refused, err := sendMailParts(ctx, e, to, subject, text, html)
+		if s.held(ctx) || s.Email(ctx) != e {
+			cancel()
+			break
+		}
+		refused, err := sendMailParts(ctx, e, to, at, subject, text, html)
 		cancel()
 		if err != nil {
-			slog.Warn("email: another try for refused recipients failed", "server", e.Host, "recipients", len(to), "err", err)
+			s.log.Warn("email: another try for refused recipients failed", "server", e.Host, "err", err)
 			continue
 		}
-		to = nil
-		for _, r := range refused {
-			if r.Temporary {
-				to = append(to, r.Addr)
-			}
-		}
-		if len(to) == 0 {
+		if to = s.noteRefused(e, refused); len(to) == 0 {
 			return
 		}
 	}
+	s.log.Warn("email: not delivered, given up", "server", e.Host, "recipients", strings.Join(to, ", "), "subject", subject)
 }
 
 // sendMailParts sends the message to everybody the server accepts and
 // returns the recipients it refused. Nobody accepted is an error.
-func sendMailParts(ctx context.Context, e EmailSettings, to []string, subject, body, html string) ([]refusedMail, error) {
+func sendMailParts(ctx context.Context, e EmailSettings, to []string, at time.Time, subject, body, html string) (refusedMails, error) {
 	if !e.Configured() {
 		return nil, errors.New("email is not set up")
 	}
@@ -225,7 +249,7 @@ func sendMailParts(ctx context.Context, e EmailSettings, to []string, subject, b
 	if err := c.Mail(from.Address); err != nil {
 		return nil, err
 	}
-	var refused []refusedMail
+	var refused refusedMails
 	for _, r := range to {
 		a, err := mail.ParseAddress(r)
 		if err != nil {
@@ -253,7 +277,7 @@ func sendMailParts(ctx context.Context, e EmailSettings, to []string, subject, b
 	b.WriteString("From: " + headerSafe(e.From) + "\r\n")
 	b.WriteString("To: " + headerSafe(strings.Join(to, ", ")) + "\r\n")
 	b.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", headerSafe(subject)) + "\r\n")
-	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
+	b.WriteString("Date: " + at.Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
 	text := strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
 	if html == "" {

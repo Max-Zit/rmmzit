@@ -474,24 +474,36 @@ func taskAppsUpdate(s *Server, ctx context.Context, d *store.Device, t *store.De
 		}
 		return nil
 	}
+	// One source that does not work on the device does not keep the other from
+	// its programs.
+	var broken []error
 	if a.Winget {
 		if err := source("winget", proto.KindWinget,
 			func(string) any { return proto.Winget{Action: proto.WingetUpgrades} },
 			func(id string) any { return proto.Winget{Action: proto.WingetUpgrade, ID: id} }); err != nil {
-			return taskOutcome{}, err
+			if ctx.Err() != nil || errors.Is(err, errNotNow) || !s.Connected(d.ID) {
+				return taskOutcome{}, err
+			}
+			broken = append(broken, err)
 		}
 	}
 	if a.Choco && !closed && s.softwareSettings(ctx).Chocolatey { // off: Chocolatey is skipped
 		if err := source("choco", proto.KindChoco,
 			func(string) any { return proto.Choco{Action: proto.ChocoOutdated} },
 			func(id string) any { return proto.Choco{Action: proto.ChocoUpgrade, ID: id} }); err != nil {
-			return taskOutcome{}, err
+			if ctx.Err() != nil || errors.Is(err, errNotNow) || !s.Connected(d.ID) {
+				return taskOutcome{}, err
+			}
+			broken = append(broken, err)
 		}
 	}
 	link := s.deviceURL(d, "/software")
 	if len(done) > 0 {
 		s.taskAudit(ctx, t, d, "software.upgrade", "updated on %q: %s", d.Hostname, strings.Join(done, "; "))
 		s.requestInventory(ctx, d.ID)
+	}
+	if len(broken) > 0 {
+		return taskOutcome{}, errors.Join(broken...)
 	}
 	if closed {
 		return outcome(failed == 0, link, "%s programs updated, %s failed; the maintenance window ended, the rest waits for the next one", updated, failed), nil
@@ -552,6 +564,25 @@ func (n *restartNotices) forget(id int64) {
 	n.mu.Unlock()
 }
 
+const (
+	restartNoticeWorkers = 32
+	restartNoticeTime    = 20 * time.Second
+)
+
+// inParallel runs the functions, at most n at once, and waits for them.
+func inParallel(n int, list []func()) {
+	slots := make(chan struct{}, n)
+	var wg sync.WaitGroup
+	for _, fn := range list {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			fn()
+		})
+	}
+	wg.Wait()
+}
+
 // RunRestarts handles the restarts that policies ask for (monitor loop):
 // a device that needs a restart after updates gets a request with a
 // deadline, its user is asked by the tray icon, and at the deadline (in the
@@ -571,6 +602,17 @@ func (s *Server) RunRestarts(ctx context.Context) {
 		return
 	}
 	now := s.now()
+	// The notices go out together at the end: a device that does not answer
+	// must not hold up the restarts of the others.
+	var notices []func()
+	defer func() { inParallel(restartNoticeWorkers, notices) }()
+	notice := func(id int64, n proto.RestartNotice) {
+		notices = append(notices, func() {
+			if err := s.call(ctx, id, "system", proto.KindRestartNotice, n, nil, restartNoticeTime); err != nil {
+				s.log.Debug("restart notice", "device", id, "err", err)
+			}
+		})
+	}
 	for _, dp := range list {
 		u, l := pr.updates(dp.ID, defaultPatchPolicy())
 		req, has := reqs[dp.ID]
@@ -582,7 +624,7 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				_ = s.store.DeleteRestartRequest(ctx, dp.ID)
 				s.notices.forget(dp.ID)
 				if s.Connected(dp.ID) {
-					_ = s.call(ctx, dp.ID, "system", proto.KindRestartNotice, proto.RestartNotice{}, nil, actionTimeout)
+					notice(dp.ID, proto.RestartNotice{})
 				}
 			}
 			continue
@@ -597,9 +639,7 @@ func (s *Server) RunRestarts(ctx context.Context) {
 				fmt.Sprintf("policy %q asks the user of %q to restart by %s", l.Policy.Name, dp.Hostname, req.Deadline.Local().Format("2006-01-02 15:04")))
 		}
 		if s.Connected(dp.ID) && s.notices.due(dp.ID, now) {
-			if err := s.call(ctx, dp.ID, "system", proto.KindRestartNotice, proto.RestartNotice{Deadline: req.Deadline}, nil, actionTimeout); err != nil {
-				s.log.Debug("restart notice", "device", dp.ID, "err", err)
-			}
+			notice(dp.ID, proto.RestartNotice{Deadline: req.Deadline})
 		}
 		if !has || now.Before(req.Deadline) {
 			continue // a new request is forced from the next round on, as stored

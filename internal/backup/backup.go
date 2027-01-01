@@ -71,10 +71,17 @@ func Create(ctx context.Context, db Dumper, dataDir, tmpDir, serverVersion, pass
 	if err := bw.Flush(); err != nil {
 		return nil, err
 	}
-	files, err := dataFiles(dataDir)
+	// Opened before the list is written: an installer that is deleted from the
+	// library meanwhile is in the backup or not, but does not break it.
+	files, open, err := openDataFiles(dataDir)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		for _, f := range open {
+			_ = f.Close()
+		}
+	}()
 	m := &Manifest{Format: 1, Product: manifestProduct, ServerVersion: serverVersion, Created: time.Now().UTC(), Files: files}
 
 	out := w
@@ -97,14 +104,8 @@ func Create(ctx context.Context, db Dumper, dataDir, tmpDir, serverVersion, pass
 	if err := addFile(tw, databaseName, tmp); err != nil {
 		return nil, err
 	}
-	for _, rel := range files {
-		f, err := os.Open(filepath.Join(dataDir, filepath.FromSlash(rel))) // #nosec G304 -- files of our own data directory
-		if err != nil {
-			return nil, err
-		}
-		err = addFile(tw, filesPrefix+rel, f)
-		_ = f.Close()
-		if err != nil {
+	for i, rel := range files {
+		if err := addFile(tw, filesPrefix+rel, open[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -122,6 +123,28 @@ func Create(ctx context.Context, db Dumper, dataDir, tmpDir, serverVersion, pass
 	return m, nil
 }
 
+// openDataFiles lists and opens the files of dataFiles.
+func openDataFiles(dataDir string) (files []string, open []*os.File, err error) {
+	list, err := dataFiles(dataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, rel := range list {
+		f, err := os.Open(filepath.Join(dataDir, filepath.FromSlash(rel))) // #nosec G304 -- files of our own data directory
+		if errors.Is(err, fs.ErrNotExist) && strings.HasPrefix(rel, "library/") {
+			continue
+		}
+		if err != nil {
+			for _, f := range open {
+				_ = f.Close()
+			}
+			return nil, nil, err
+		}
+		files, open = append(files, rel), append(open, f)
+	}
+	return files, open, nil
+}
+
 // dataFiles lists the regular files of DataFiles (slash paths relative to
 // the data directory).
 func dataFiles(dataDir string) ([]string, error) {
@@ -137,6 +160,9 @@ func dataFiles(dataDir string) ([]string, error) {
 			}
 			if !d.Type().IsRegular() {
 				return nil // directories are implied; links are not followed
+			}
+			if top == "library" && strings.HasPrefix(d.Name(), ".upload-") {
+				return nil // an upload that is not complete
 			}
 			rel, err := filepath.Rel(dataDir, p)
 			if err != nil {
@@ -168,7 +194,7 @@ func addFile(tw *tar.Writer, name string, f *os.File) error {
 	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: st.Size(), ModTime: st.ModTime(), Typeflag: tar.TypeReg}); err != nil {
 		return err
 	}
-	_, err = io.Copy(tw, f)
+	_, err = io.CopyN(tw, f, st.Size())
 	return err
 }
 

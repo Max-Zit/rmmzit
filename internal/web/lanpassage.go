@@ -210,10 +210,7 @@ func isGateway(d *store.Device, addr string) bool {
 }
 
 func (s *Server) notePassage(ctx context.Context, d *store.Device, p *store.LanPassage) {
-	if ok, err := s.store.MarkOnce(ctx, "passage.mail", s.now().Truncate(5*time.Minute)); err != nil || !ok {
-		return
-	}
-	s.mailAdmins(ctx, "RMMZit: a request waits for your approval",
+	s.noteWaiting(ctx,
 		fmt.Sprintf("%s asks for a passage into the network of %s (%s), through %s:\n\n%s for %d minutes\nReason: %s\n\nIt waits for an administrator in RMMZit → Approvals, for up to 4 hours.\n",
 			showControls(p.CreatedBy), showControls(d.Customer), showControls(d.Site), approvalDevice(d), lanTarget(p), p.Minutes, showControls(p.Reason)))
 }

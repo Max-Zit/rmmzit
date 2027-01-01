@@ -194,6 +194,10 @@ func (s *Server) checkDirectoryPassword(r *http.Request, u *store.User, password
 		return stepWrong, err
 	case v.ID != u.ID:
 		return stepWrong, nil
+	case v.Role != u.Role || u.AllCustomers && !v.AllCustomers:
+		// The directory has changed the rights since the sign-in: this request
+		// was let in with the old ones. The next one has the new ones.
+		return stepWrong, nil
 	}
 	return stepRight, nil
 }

@@ -317,6 +317,11 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, displayName, role stri
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// One at a time: two administrators who take the role from each other at
+	// the same moment must not both see the other one as still there.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7263007)`); err != nil {
+		return err
+	}
 	// Disabling an account also ends its known browsers (known_epoch).
 	tag, err := tx.Exec(ctx, `UPDATE users SET display_name=$2, role=$3, all_customers=$4, disabled=$5,
 		known_epoch=known_epoch+CASE WHEN $5 AND NOT disabled THEN 1 ELSE 0 END WHERE id=$1`,

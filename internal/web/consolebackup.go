@@ -178,7 +178,12 @@ func (s *Server) runBackup(ctx context.Context, by string) {
 	} else {
 		b.LastFile, b.LastSize = name, size
 		s.pruneBackups(b.Keep)
-		if b.SFTP.Enabled {
+		switch {
+		case b.SFTP.Enabled && s.held(ctx):
+			// A test restore has the identity of the console in use: its copy
+			// would push the backups of that one out of the folder.
+			b.LastCopy = "SFTP: not copied, this console was restored from a backup and waits for an administrator to release it"
+		case b.SFTP.Enabled:
 			if cerr := s.copyBackup(ctx, b, name); cerr != nil {
 				b.LastOK, b.LastCopy = false, clip("SFTP: "+cerr.Error(), 500)
 			} else {
@@ -220,7 +225,7 @@ func (s *Server) mailAdmins(ctx context.Context, subject, body string) {
 	}
 	mctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	if err := sendMail(mctx, e, m.Recipients, subject, body); err != nil {
+	if _, err := s.sendMail(mctx, e, m.Recipients, subject, body, ""); err != nil {
 		s.log.Warn("notice email failed", "err", err)
 	}
 }

@@ -251,6 +251,10 @@ func logLine(dir, msg string) {
 	slog.New(slog.NewTextHandler(agent.OpenLog(dir), nil)).Warn(msg) // #nosec G706 -- our own messages; the text handler quotes them
 }
 
+// pendingLife is how long a new enrollment waits for its server while the
+// old one is kept.
+const pendingLife = 24 * time.Hour
+
 func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 	for _, n := range agent.DirNotes() {
 		log.Warn("data folder: " + n)
@@ -259,7 +263,7 @@ func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 	// Wait for the enrollment: the MSI enrolls before it starts the service,
 	// or leaves a pending enrollment when the server could not be reached.
 	var cfg *agent.Config
-	wait := 15 * time.Second
+	wait, tries := 15*time.Second, 0
 	for {
 		c, err := agent.LoadConfig(dir)
 		if err == nil {
@@ -279,6 +283,12 @@ func runAgent(ctx context.Context, dir string, log *slog.Logger) error {
 			}
 			if errors.As(err, new(*agent.RefusedError)) && agent.RestoreSetAside(dir) {
 				log.Warn("the new enrollment was refused; the old one is used again", "server", d.Server, "err", err)
+				continue
+			}
+			// A wrong address, a closed port: the computer must not stay away
+			// from both servers.
+			if tries++; tries >= 5 && agent.PendingAge(dir) > pendingLife && agent.RestoreSetAside(dir) {
+				log.Warn("the new server could not be reached for a day; the old enrollment is used again", "server", d.Server, "err", err)
 				continue
 			}
 			log.Warn("pending enrollment failed; trying again later", "server", d.Server, "err", err)
