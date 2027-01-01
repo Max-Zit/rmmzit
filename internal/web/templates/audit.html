@@ -7,16 +7,22 @@
 <div class="flash err" role="alert">{{template "icon" "alert"}}<span>{{.T "The audit log was tampered with: the chain breaks at entry #%d." .Data.Check.BrokenAt}}</span></div>
 {{end}}
 <section class="panel">
-  <form method="get" action="/audit" class="row">
-    <input type="search" name="q" value="{{.Data.Q}}" placeholder="{{.T "Search user, action, target, address"}}" aria-label="{{.T "Search"}}">
+  <form method="get" action="/audit" class="row auditsearch">
+    <input type="search" name="q" value="{{.Data.Q}}" maxlength="200" placeholder="{{.T "Search user, action, target, address"}}" aria-label="{{.T "Search"}}">
+    <label>{{.T "From day"}}<input type="date" name="from" value="{{.Data.From}}"></label>
+    <label>{{.T "To day"}}<input type="date" name="to" value="{{.Data.To}}"></label>
+    {{with .Data.Only}}<input type="hidden" name="target" value="{{.}}">{{end}}
     <button class="secondary">{{.T "Search"}}</button>
+    {{if .Data.Narrowed}}<a class="btn ghost" href="/audit">{{.T "Show everything"}}</a>{{end}}
   </form>
+  {{with .Data.Only}}{{$t := $.Data.Target .}}<p class="mt">{{$.T "Only entries of:"}} <b>{{if $t.URL}}<a href="{{$t.URL}}">{{$t.Label}}</a>{{else}}{{$t.Label}}{{end}}</b></p>{{end}}
   {{if .Data.Entries}}
   <div class="table-wrap mt"><table class="audit">
     <thead><tr><th>#</th><th>{{.T "Time"}}</th><th>{{.T "User"}}</th><th>{{.T "Action"}}</th><th>{{.T "Target"}}</th><th>{{.T "Details"}}</th><th class="hide-sm">{{.T "Address"}}</th></tr></thead>
     <tbody>{{range .Data.Entries}}<tr><td class="muted">{{.ID}}</td><td class="nowrap">{{$.Time .At}}</td><td>{{.Username}}</td><td><code>{{.Action}}</code></td><td class="target">{{$t := $.Data.Target .Target}}{{if $t.URL}}<a href="{{$t.URL}}">{{$t.Label}}</a>{{else}}{{$t.Label}}{{end}}{{if $t.Gone}} <span class="muted">({{$.T "removed"}})</span>{{end}}{{with $.Data.TargetKindLabel .Target}}<br><small class="muted">{{$.T .}}</small>{{end}}</td><td class="detail">{{.Detail}}</td><td class="hide-sm muted">{{.IP}}</td></tr>{{end}}</tbody>
   </table></div>
-  {{with .Data.Next}}<p class="mt"><a class="btn secondary" href="/audit?before={{.}}&amp;q={{$.Data.Q}}">{{$.T "Older entries"}}{{template "icon" "chevr"}}</a></p>{{end}}
+  {{with .Data.Next}}<p class="mt"><a class="btn secondary" href="/audit?before={{.}}&amp;{{$.Data.QueryURL}}">{{$.T "Older entries"}}{{template "icon" "chevr"}}</a></p>{{end}}
+  <p class="mt"><a class="btn ghost sm" href="/audit.csv?{{.Data.QueryURL}}" download>{{template "icon" "download"}}{{.T "Export as CSV"}}</a> <span class="small muted">{{.T "Scripts, their output and registry values are not in the file."}}</span></p>
   {{else}}<p class="muted mt">{{.T "No entries."}}</p>{{end}}
 </section>
 {{end}}

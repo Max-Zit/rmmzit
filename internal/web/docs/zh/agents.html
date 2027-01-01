@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>在站点页面下载 MSI（<b>下载代理（MSI，64 位）</b>），双击并粘贴代码，或者通过组策略、Intune 或脚本静默安装：</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>代理作为 Windows 服务 <i>RMMZit Agent</i> 运行。时钟旁的小图标显示它是否已连接（绿色），并可打开一个窗口，显示服务器以及由谁管理这台计算机。</p>
+<p>代理作为 Windows 服务 <i>RMMZit Agent</i> 运行。时钟旁的小图标显示它是否已连接（绿色），并可打开一个窗口，显示服务器以及由谁管理这台计算机。如果 Windows 启动后过慢而不再等待该服务，计划任务 <i>RMMZit Agent start</i> 会在几分钟内启动它。被人停止或禁用的服务不会被改动。</p>
 <p>图标、其窗口和重启询问使用用户 Windows 的显示语言（控制台的 14 种语言之一，否则为英语）。</p>
 <p>不使用 MSI（以管理员身份运行 PowerShell）：</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

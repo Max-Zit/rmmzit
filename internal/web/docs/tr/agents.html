@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>MSI'yı konum sayfasından indirin (<b>Ajanı indir (MSI, 64 bit)</b>) ve çift tıklayıp kodu yapıştırın ya da örneğin Grup İlkesi, Intune veya bir betikle sessiz kurun:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>Ajan <i>RMMZit Agent</i> Windows hizmeti olarak çalışır. Saatin yanındaki küçük bir simge bağlı olup olmadığını (yeşil) gösterir ve sunucuyu ve bilgisayarı kimin yönettiğini gösteren bir pencere açar.</p>
+<p>Ajan <i>RMMZit Agent</i> Windows hizmeti olarak çalışır. Saatin yanındaki küçük bir simge bağlı olup olmadığını (yeşil) gösterir ve sunucuyu ve bilgisayarı kimin yönettiğini gösteren bir pencere açar. Windows başlangıçtan sonra çok yavaşsa ve hizmeti beklemekten vazgeçerse, <i>RMMZit Agent start</i> zamanlanmış görevi hizmeti birkaç dakika içinde başlatır. Birinin durdurduğu veya devre dışı bıraktığı hizmete dokunulmaz.</p>
 <p>Simge, penceresi ve yeniden başlatma sorusu kullanıcının Windows görüntüleme dilini kullanır (konsolun 14 dilinden biri, aksi halde İngilizce).</p>
 <p>MSI olmadan (yönetici olarak PowerShell):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

@@ -28,7 +28,7 @@
 <h2 id="email">Alert emails</h2>
 <ol>
   <li>Enter the <b>email server (SMTP)</b>: host, port, connection security (STARTTLS or TLS; a password is never sent over an unencrypted connection), user, password and sender. The password is stored encrypted.</li>
-  <li>Add the <b>recipients</b>, one address per line, and choose whether an email also goes out when an alert is resolved.</li>
+  <li>Add the <b>recipients</b>, one address per line, and choose whether an email also goes out when an alert is resolved. An address the mail server refuses does not keep the email from the others; the test email shows which one it was.</li>
   <li>Click <b>Send a test email</b>.</li>
 </ol>
 <p>If an alert email cannot be sent (for example while the email server is down), it is sent again every 10 minutes for up to an hour, as long as the alert is open and nobody acknowledged it.</p>

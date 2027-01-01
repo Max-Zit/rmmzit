@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>Download the MSI on the site page (<b>Download the agent (MSI, 64-bit)</b>) and either double-click it and paste the code, or install it silently, for example with Group Policy, Intune or a script:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>The agent runs as the Windows service <i>RMMZit Agent</i>. A small icon next to the clock shows whether it is connected (green) and opens a window with the server and who manages the computer.</p>
+<p>The agent runs as the Windows service <i>RMMZit Agent</i>. A small icon next to the clock shows whether it is connected (green) and opens a window with the server and who manages the computer. If Windows is too slow after its start and gives up waiting for the service, the scheduled task <i>RMMZit Agent start</i> starts it within minutes. A service that somebody stopped or disabled is left alone.</p>
 <p>The icon, its window and the restart question speak the display language of the user's Windows (one of the 14 languages of the console, otherwise English).</p>
 <p>Without the MSI (PowerShell as administrator):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

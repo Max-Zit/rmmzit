@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>Scarica l'MSI dalla pagina della sede (<b>Scarica l'agent (MSI, 64 bit)</b>) e fai doppio clic e incolla il codice, oppure installalo in modo silenzioso, ad esempio con Criteri di gruppo, Intune o uno script:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>L'agent gira come servizio Windows <i>RMMZit Agent</i>. Una piccola icona accanto all'orologio mostra se è connesso (verde) e apre una finestra con il server e chi gestisce il computer.</p>
+<p>L'agent gira come servizio Windows <i>RMMZit Agent</i>. Una piccola icona accanto all'orologio mostra se è connesso (verde) e apre una finestra con il server e chi gestisce il computer. Se Windows è troppo lento dopo l'avvio e smette di aspettare il servizio, l'attività pianificata <i>RMMZit Agent start</i> lo avvia entro pochi minuti. Un servizio che qualcuno ha arrestato o disabilitato non viene toccato.</p>
 <p>L'icona, la sua finestra e la domanda di riavvio usano la lingua di visualizzazione di Windows dell'utente (una delle 14 lingue della console, altrimenti l'inglese).</p>
 <p>Senza l'MSI (PowerShell come amministratore):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

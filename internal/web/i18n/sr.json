@@ -1,4 +1,11 @@
 {
+  "From day": "Od dana",
+  "To day": "Do dana",
+  "Show everything": "Prikaži sve",
+  "Only entries of:": "Samo unosi za:",
+  "Audit log of this device": "Dnevnik aktivnosti ovog uređaja",
+  "Scripts, their output and registry values are not in the file.": "Skripte, njihov ispis i vrednosti iz registra nisu u datoteci.",
+  "The test email was sent, but the mail server refused these recipients: %s": "Probni mejl je poslat, ali je mejl server odbio ove primaoce: %s",
   "Sessions, API tokens and second factors of the account end.": "Sesije, API tokeni i drugi faktori naloga prestaju da važe.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "I traženje novih običnih domenskih naloga, na primer za novog zaposlenog",
   "Ask for new domain accounts": "Traženje novih domenskih naloga",

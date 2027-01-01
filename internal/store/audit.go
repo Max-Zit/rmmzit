@@ -86,9 +86,11 @@ func (s *Store) Audit(ctx context.Context, username, ip, action, target, detail 
 
 // AuditFilter narrows the audit list.
 type AuditFilter struct {
-	Query  string
-	Before int64 // entries with smaller id (paging)
-	Limit  int
+	Query    string
+	Target   string    // exactly this target ("device:9")
+	From, To time.Time // from From to before To (zero: open)
+	Before   int64     // entries with smaller id (paging)
+	Limit    int
 }
 
 // AuditEntries lists entries newest first.
@@ -100,7 +102,8 @@ func (s *Store) AuditEntries(ctx context.Context, f AuditFilter) ([]AuditEntry, 
 	q := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Query) + "%"
 	rows, err := s.db.Query(ctx, `SELECT id, at, username, ip, action, target, detail, prev_hash, hash FROM audit_log
 		WHERE ($1::bigint = 0 OR id < $1) AND ($2 = '%%' OR username ILIKE $2 OR action ILIKE $2 OR target ILIKE $2 OR detail ILIKE $2 OR ip ILIKE $2)
-		ORDER BY id DESC LIMIT $3`, f.Before, q, f.Limit)
+		AND ($4 = '' OR target = $4) AND ($5::timestamptz IS NULL OR at >= $5) AND ($6::timestamptz IS NULL OR at < $6)
+		ORDER BY id DESC LIMIT $3`, f.Before, q, f.Limit, f.Target, timeOrNil(f.From), timeOrNil(f.To))
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +117,13 @@ func (s *Store) AuditEntries(ctx context.Context, f AuditFilter) ([]AuditEntry, 
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func timeOrNil(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // AuditCheck is the result of verifying the chain.

@@ -1,4 +1,11 @@
 {
+  "From day": "Od dnia",
+  "To day": "Do dnia",
+  "Show everything": "Pokaż wszystko",
+  "Only entries of:": "Tylko wpisy dotyczące:",
+  "Audit log of this device": "Dziennik audytu tego urządzenia",
+  "Scripts, their output and registry values are not in the file.": "Skryptów, ich wyników i wartości rejestru nie ma w pliku.",
+  "The test email was sent, but the mail server refused these recipients: %s": "Wiadomość testowa została wysłana, ale serwer poczty odrzucił tych odbiorców: %s",
   "Sessions, API tokens and second factors of the account end.": "Sesje, tokeny API i drugie składniki tego konta tracą ważność.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "Także prośby o nowe zwykłe konta domeny, na przykład dla nowego pracownika",
   "Ask for new domain accounts": "Prośby o nowe konta domeny",

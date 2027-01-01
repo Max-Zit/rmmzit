@@ -138,7 +138,15 @@ func TestUpdateRollsBack(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.Root, "etc/rmmzit/server.env"), []byte("RMMZIT_DB=postgres://cz:pw@localhost/cz\nRMMZIT_UPDATE_SOURCE="+src+"\n"), 0o600)
 	h.Healthy = func(context.Context) error { return errors.New("no answer") }
 	restored := false
-	h.Restore = func(context.Context, string, string) error { restored = true; return nil }
+	h.Restore = func(context.Context, string, string) error {
+		// The database goes back before the program: cut off in between, the
+		// old program must not meet the new database.
+		if b, _ := os.ReadFile(filepath.Join(h.Root, "usr/bin/rmmzit-server")); string(b) != "new program" {
+			t.Errorf("the program was put back before the database: %q", b)
+		}
+		restored = true
+		return nil
+	}
 	// The package "installs" a new program; the rollback puts the old one back.
 	h.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		if name == "env" {
@@ -149,6 +157,9 @@ func TestUpdateRollsBack(t *testing.T) {
 	r := h.submit(t, Request{Action: ActionUpdate, Version: "0.4.0"})
 	if r.Status != "rolled-back" || !restored {
 		t.Fatalf("result %+v (restored %v)", r, restored)
+	}
+	if !fs.ran("NEEDRESTART_SUSPEND=1 apt-get install") {
+		t.Fatalf("needrestart may restart the helper: %v", fs.cmds)
 	}
 	if b, _ := os.ReadFile(filepath.Join(h.Root, "usr/bin/rmmzit-server")); string(b) != "old program" {
 		t.Fatalf("program after the rollback: %q", b)

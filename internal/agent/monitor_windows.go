@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -33,9 +34,14 @@ const (
 // processList is the process list for the monitors.
 func processList() ([]proto.Process, error) { return listProcesses() }
 
-// eventQuery writes the XPath filter of a monitor.
-func eventQuery(e proto.EventMonitor) string {
-	conds := []string{"TimeCreated[timediff(@SystemTime) <= " + strconv.Itoa(e.Minutes*60000) + "]"}
+// eventQuery writes the XPath filter of a monitor at a time. Events dated
+// after it (written while the clock of the computer was wrong) do not count:
+// they would be "in the last minutes" at every check until that date.
+func eventQuery(e proto.EventMonitor, now time.Time) string {
+	const layout = "2006-01-02T15:04:05.000Z"
+	now = now.UTC()
+	conds := []string{"TimeCreated[@SystemTime>='" + now.Add(-time.Duration(e.Minutes)*time.Minute).Format(layout) +
+		"' and @SystemTime<='" + now.Add(time.Minute).Format(layout) + "']"}
 	if len(e.IDs) > 0 {
 		ids := make([]string, len(e.IDs))
 		for i, id := range e.IDs {
@@ -57,6 +63,10 @@ func eventQuery(e proto.EventMonitor) string {
 }
 
 func countEvents(ctx context.Context, e proto.EventMonitor) (int, error) {
+	return countEventsAt(ctx, e, time.Now())
+}
+
+func countEventsAt(ctx context.Context, e proto.EventMonitor, now time.Time) (int, error) {
 	if err := procEvtQuery.Find(); err != nil {
 		return 0, errors.New("this Windows has no event log API")
 	}
@@ -64,7 +74,7 @@ func countEvents(ctx context.Context, e proto.EventMonitor) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	query, err := windows.UTF16PtrFromString(eventQuery(e))
+	query, err := windows.UTF16PtrFromString(eventQuery(e, now))
 	if err != nil {
 		return 0, err
 	}

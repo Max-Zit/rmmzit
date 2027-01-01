@@ -1,4 +1,11 @@
 {
+  "From day": "開始日",
+  "To day": "終了日",
+  "Show everything": "すべて表示",
+  "Only entries of:": "次の対象の記録のみ:",
+  "Audit log of this device": "このデバイスの監査ログ",
+  "Scripts, their output and registry values are not in the file.": "スクリプトとその出力、レジストリの値はファイルに含まれません。",
+  "The test email was sent, but the mail server refused these recipients: %s": "テストメールは送信されましたが、メールサーバーが次の宛先を拒否しました: %s",
   "Sessions, API tokens and second factors of the account end.": "このアカウントのセッション、API トークン、第 2 要素は無効になります。",
   "Also ask for new ordinary domain accounts, for example for a new employee": "新しい通常のドメイン アカウントの要求も許可（例: 新入社員用）",
   "Ask for new domain accounts": "新しいドメイン アカウントの要求",

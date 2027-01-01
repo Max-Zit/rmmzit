@@ -1,4 +1,11 @@
 {
+  "From day": "开始日期",
+  "To day": "结束日期",
+  "Show everything": "显示全部",
+  "Only entries of:": "仅显示以下对象的记录：",
+  "Audit log of this device": "此设备的审计日志",
+  "Scripts, their output and registry values are not in the file.": "文件中不包含脚本、脚本输出和注册表值。",
+  "The test email was sent, but the mail server refused these recipients: %s": "测试邮件已发送，但邮件服务器拒绝了以下收件人：%s",
   "Sessions, API tokens and second factors of the account end.": "该账户的会话、API 令牌和第二因素将失效。",
   "Also ask for new ordinary domain accounts, for example for a new employee": "同时请求新的普通域账户，例如为新员工",
   "Ask for new domain accounts": "请求新的域账户",

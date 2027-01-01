@@ -1,4 +1,11 @@
 {
+  "From day": "Başlangıç günü",
+  "To day": "Bitiş günü",
+  "Show everything": "Tümünü göster",
+  "Only entries of:": "Yalnızca şunun kayıtları:",
+  "Audit log of this device": "Bu cihazın denetim günlüğü",
+  "Scripts, their output and registry values are not in the file.": "Betikler, çıktıları ve kayıt defteri değerleri dosyada yer almaz.",
+  "The test email was sent, but the mail server refused these recipients: %s": "Test e-postası gönderildi, ancak posta sunucusu şu alıcıları reddetti: %s",
   "Sessions, API tokens and second factors of the account end.": "Hesabın oturumları, API belirteçleri ve ikinci faktörleri sona erer.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "Ayrıca yeni sıradan etki alanı hesapları isteme, örneğin yeni bir çalışan için",
   "Ask for new domain accounts": "Yeni etki alanı hesapları isteme",

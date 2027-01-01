@@ -208,17 +208,16 @@ type auditData struct {
 	Entries []store.AuditEntry
 	Targets map[string]auditTarget
 	Check   store.AuditCheck
-	Q       string
-	Next    int64
+	auditSearch
+	Next int64
 }
 
 func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
-	q := strings.TrimSpace(r.FormValue("q"))
-	if len(q) > 200 {
-		q = q[:200]
-	}
-	list, err := s.store.AuditEntries(r.Context(), store.AuditFilter{Query: q, Before: before, Limit: 100})
+	search := auditSearchOf(r)
+	f := search.filter()
+	f.Before, f.Limit = before, 100
+	list, err := s.store.AuditEntries(r.Context(), f)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -228,8 +227,9 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	d := &auditData{Entries: list, Check: check, Q: q}
-	raw := make([]string, 0, len(list))
+	d := &auditData{Entries: list, Check: check, auditSearch: search}
+	raw := make([]string, 0, len(list)+1)
+	raw = append(raw, search.Only)
 	for _, e := range list {
 		raw = append(raw, e.Target)
 	}

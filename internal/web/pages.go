@@ -282,7 +282,10 @@ func (s *Server) showSite(w http.ResponseWriter, r *http.Request, status int, d 
 		s.serverError(w, r, err)
 		return
 	}
-	if d.LanUntil, err = s.store.SiteLanUntil(r.Context(), d.Site.ID); err != nil {
+	if d.LanUntil, err = s.store.SiteLanUntil(r.Context(), d.Site.ID); errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r) // deleted by somebody else meanwhile
+		return
+	} else if err != nil {
 		s.serverError(w, r, err)
 		return
 	}

@@ -1,4 +1,11 @@
 {
+  "From day": "С дня",
+  "To day": "По день",
+  "Show everything": "Показать всё",
+  "Only entries of:": "Только записи для:",
+  "Audit log of this device": "Журнал аудита этого устройства",
+  "Scripts, their output and registry values are not in the file.": "Скриптов, их вывода и значений реестра в файле нет.",
+  "The test email was sent, but the mail server refused these recipients: %s": "Тестовое письмо отправлено, но почтовый сервер отклонил этих получателей: %s",
   "Sessions, API tokens and second factors of the account end.": "Сеансы, API-токены и вторые факторы этой учётной записи перестают действовать.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "Также запрашивать новые обычные учётные записи домена, например для нового сотрудника",
   "Ask for new domain accounts": "Запрашивать новые учётные записи домена",

@@ -28,7 +28,7 @@
 <h2 id="email">E-mails d'alerte</h2>
 <ol>
   <li>Saisissez le <b>serveur e-mail (SMTP)</b> : hôte, port, sécurité de la connexion (STARTTLS ou TLS ; un mot de passe n'est jamais envoyé sur une connexion non chiffrée), utilisateur, mot de passe et expéditeur. Le mot de passe est stocké chiffré.</li>
-  <li>Ajoutez les <b>destinataires</b>, une adresse par ligne, et choisissez si un e-mail part aussi quand une alerte est résolue.</li>
+  <li>Ajoutez les <b>destinataires</b>, une adresse par ligne, et choisissez si un e-mail part aussi quand une alerte est résolue. Une adresse refusée par le serveur de messagerie n’empêche pas les autres de recevoir l’e-mail ; l’e-mail de test indique laquelle.</li>
   <li>Cliquez sur <b>Envoyer un e-mail de test</b>.</li>
 </ol>
 <p>Si un e-mail d'alerte ne peut pas être envoyé (par exemple pendant une panne du serveur de messagerie), il est renvoyé toutes les 10 minutes pendant une heure au plus, tant que l'alerte est ouverte et que personne ne l'a acquittée.</p>

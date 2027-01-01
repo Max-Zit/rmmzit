@@ -28,6 +28,14 @@
   }
   setSide(storedSide() === "mini");
 
+  // A low window: the menu scrolls; the page shown now must be in sight.
+  (function () {
+    var side = document.querySelector(".side"), on = side && side.querySelector("nav a.on");
+    if (!on) return;
+    var a = on.getBoundingClientRect(), b = side.getBoundingClientRect();
+    if (a.bottom > b.bottom) side.scrollTop += a.bottom - b.bottom + 16;
+  })();
+
   function currentTheme() {
     var a = root.getAttribute("data-theme");
     if (a) return a;

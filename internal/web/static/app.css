@@ -40,7 +40,8 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .logo { width: 30px; height: 30px; flex: none; }
 
 /* ---- shell */
-.side { position: fixed; inset: 0 auto 0 0; width: 240px; background: var(--side); color: var(--side-text); display: flex; flex-direction: column; padding: 18px 12px; z-index: 30; }
+.side { position: fixed; inset: 0 auto 0 0; width: 240px; background: var(--side); color: var(--side-text); display: flex; flex-direction: column; padding: 18px 12px; z-index: 30; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--side-hover) transparent; }
+.side > * { flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; color: #fff; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
 .brand:hover { text-decoration: none; }
 .brand b, .guest-brand b { color: #a5b4fc; font-weight: 650; }
@@ -191,6 +192,7 @@ form.stack.wide .panel > * + * { margin-top: 14px; }
 form.stack.wide .panel > h2 + p { margin-top: -4px; }
 form.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 form.row > input { flex: 1 1 200px; width: auto; }
+form.auditsearch input[type=date] { width: auto; min-width: 150px; }
 .table-wrap.mt { margin-top: 16px; }
 .confirmrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .confirmrow > input { flex: 0 1 260px; width: auto; }

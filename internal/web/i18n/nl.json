@@ -1,4 +1,11 @@
 {
+  "From day": "Vanaf dag",
+  "To day": "Tot en met dag",
+  "Show everything": "Alles tonen",
+  "Only entries of:": "Alleen vermeldingen van:",
+  "Audit log of this device": "Auditlogboek van dit apparaat",
+  "Scripts, their output and registry values are not in the file.": "Scripts, hun uitvoer en registerwaarden staan niet in het bestand.",
+  "The test email was sent, but the mail server refused these recipients: %s": "De testmail is verzonden, maar de mailserver weigerde deze ontvangers: %s",
   "Sessions, API tokens and second factors of the account end.": "Sessies, API-tokens en tweede factoren van het account worden beëindigd.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "Ook nieuwe gewone domeinaccounts aanvragen, bijvoorbeeld voor een nieuwe medewerker",
   "Ask for new domain accounts": "Nieuwe domeinaccounts aanvragen",

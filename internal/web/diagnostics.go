@@ -261,13 +261,9 @@ func (s *Server) diagAudit(ctx context.Context, w io.Writer) error {
 		return err
 	}
 	c := csv.NewWriter(w)
-	_ = c.Write([]string{"id", "time", "user", "action", "target", "detail", "address"})
+	_ = c.Write(auditColumns)
 	for _, e := range list {
-		detail := e.Detail
-		if i := strings.Index(detail, "--- script ---"); i >= 0 {
-			detail = strings.TrimSpace(detail[:i]) + " (script not included)"
-		}
-		_ = c.Write([]string{strconv.FormatInt(e.ID, 10), e.At.Format(time.RFC3339), csvCell(e.Username), csvCell(e.Action), csvCell(e.Target), csvCell(redact(detail)), csvCell(e.IP)})
+		_ = c.Write(auditRow(&e))
 	}
 	diagCut(c, len(list), diagAuditMax)
 	c.Flush()

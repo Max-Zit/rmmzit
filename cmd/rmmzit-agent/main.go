@@ -62,7 +62,7 @@ commands:
 
 func run(args []string) error {
 	if isService() {
-		return runService(agent.AdoptLegacyDir())
+		return runService()
 	}
 	if len(args) == 0 {
 		return usage()
@@ -146,6 +146,9 @@ func run(args []string) error {
 		if err != nil && *pendingOK && !errors.As(err, &refused) {
 			// No network yet (installed at boot, server down): the service finishes it.
 			if perr := agent.SavePending(*dir, d); perr != nil {
+				if restore != nil {
+					restore() // nothing will finish the new enrollment
+				}
 				return perr
 			}
 			fmt.Println("The server cannot be reached now; the agent service will finish the enrollment:", err)
@@ -161,6 +164,7 @@ func run(args []string) error {
 		return nil
 	case "forget":
 		rd.SweepStage(0)
+		removeStartTask()
 		if err := agent.Forget(*dir); err != nil {
 			// The uninstaller goes on (it ignores this step's result); the
 			// agent's log keeps what was left behind.
@@ -205,6 +209,8 @@ func run(args []string) error {
 		return installService(*code, *name)
 	case "uninstall":
 		return uninstallService()
+	case startCommand: // the scheduled task (Windows)
+		return startServiceCmd(*dir)
 	}
 	return usage()
 }

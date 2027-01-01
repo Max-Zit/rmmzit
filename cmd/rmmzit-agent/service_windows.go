@@ -25,28 +25,28 @@ func isService() bool {
 	return err == nil && ok
 }
 
-type handler struct{ dir string }
+type handler struct{}
 
-func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
+// Execute answers Windows at once: it waits only 30 seconds for a service
+// to start, and the disk may be very slow right after the start of Windows.
+func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.StartPending}
-	restartOnError()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	dirs := make(chan string, 1)
+	dir := agent.DefaultDir()
 	go func() {
-		if !waitForDir(ctx, h.dir) {
+		d := agent.AdoptLegacyDir()
+		dirs <- d
+		restartOnError()
+		if !waitForDir(ctx, d) {
 			done <- nil
 			return
 		}
-		done <- runAgent(ctx, h.dir, slog.New(slog.NewTextHandler(agent.OpenLog(h.dir), nil)))
+		go lookAfterStart(ctx, d)
+		done <- runAgent(ctx, d, slog.New(slog.NewTextHandler(agent.OpenLog(d), nil)))
 	}()
 	st <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	go func() {
-		// The icon for the user signed in now (later sign-ins: the Run key).
-		time.Sleep(5 * time.Second)
-		if err := agent.StartTray(); err != nil {
-			logLine(h.dir, "cannot start the tray icon: "+err.Error())
-		}
-	}()
 	for {
 		select {
 		case c := <-req:
@@ -62,10 +62,11 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc
 				}
 				return false, 0
 			}
+		case dir = <-dirs:
 		case err := <-done:
 			cancel()
 			if err != nil {
-				logLine(h.dir, "agent stopped: "+err.Error())
+				logLine(dir, "agent stopped: "+err.Error())
 				eventLog("The agent stopped: " + err.Error())
 				return false, 1
 			}
@@ -73,6 +74,35 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc
 		}
 	}
 }
+
+// lookAfterStart does what can wait until the agent runs: the icon for the
+// user signed in now (later sign-ins: the Run key), and the task that starts
+// the service when Windows could not (not at once: an installation that
+// fails now must not leave it behind).
+func lookAfterStart(ctx context.Context, dir string) {
+	sleep := func(d time.Duration) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+			return true
+		}
+	}
+	if !sleep(5 * time.Second) {
+		return
+	}
+	if err := agent.StartTray(); err != nil {
+		logLine(dir, "cannot start the tray icon: "+err.Error())
+	}
+	if !sleep(startTaskWait) {
+		return
+	}
+	if err := ensureStartTask(ctx, dir); err != nil && ctx.Err() == nil {
+		logLine(dir, "cannot register the task that starts the service after a failed start: "+err.Error())
+	}
+}
+
+const startTaskWait = 90 * time.Second
 
 // restartOnError makes Windows restart the service also when it ends with an
 // error by itself, not only after a crash (the installer cannot set this).
@@ -121,8 +151,8 @@ func eventLog(msg string) {
 	}
 }
 
-func runService(dir string) error {
-	return svc.Run(serviceName, handler{dir: dir})
+func runService() error {
+	return svc.Run(serviceName, handler{})
 }
 
 func installService(string, string) error {
@@ -166,6 +196,7 @@ func uninstallService() error {
 		return fmt.Errorf("service %s is not installed", serviceName)
 	}
 	defer s.Close()
+	removeStartTask()
 	if st, err := s.Control(svc.Stop); err == nil {
 		for i := 0; i < 30 && st.State != svc.Stopped; i++ {
 			time.Sleep(500 * time.Millisecond)

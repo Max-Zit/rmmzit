@@ -41,7 +41,7 @@ WantedBy=multi-user.target
 
 func isService() bool { return false }
 
-func runService(string) error { return errors.New("systemd runs: rmmzit-agent run") }
+func runService() error { return errors.New("systemd runs: rmmzit-agent run") }
 
 func systemctl(args ...string) error {
 	out, err := exec.Command("systemctl", args...).CombinedOutput() // #nosec G204 -- fixed arguments
@@ -148,6 +148,7 @@ func uninstallService() error {
 		fmt.Println("warning:", err)
 		logLine(agent.DefaultDir(), "uninstall: "+err.Error())
 	}
+	agent.ForgetNeedrestart()
 	_ = os.Remove(linuxBin)
 	fmt.Println("The RMMZit agent is removed.")
 	return nil

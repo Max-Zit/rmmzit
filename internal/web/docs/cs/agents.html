@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>Stáhněte MSI na stránce pobočky (<b>Stáhnout agenta (MSI, 64bitový)</b>) a buď na něj poklepejte a vložte kód, nebo jej nainstalujte tiše, například pomocí zásad skupiny, Intune nebo skriptu:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>Agent běží jako služba Windows <i>RMMZit Agent</i>. Malá ikona vedle hodin ukazuje, zda je připojen (zelená), a otevírá okno se serverem a informací, kdo počítač spravuje.</p>
+<p>Agent běží jako služba Windows <i>RMMZit Agent</i>. Malá ikona vedle hodin ukazuje, zda je připojen (zelená), a otevírá okno se serverem a informací, kdo počítač spravuje. Pokud je systém Windows po spuštění příliš pomalý a přestane na službu čekat, naplánovaná úloha <i>RMMZit Agent start</i> ji během několika minut spustí. Služba, kterou někdo zastavil nebo zakázal, zůstane beze změny.</p>
 <p>Ikona, její okno a otázka na restart používají jazyk zobrazení Windows uživatele (jeden ze 14 jazyků konzole, jinak angličtinu).</p>
 <p>Bez MSI (PowerShell jako správce):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

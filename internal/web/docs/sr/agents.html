@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>Preuzmite MSI na stranici lokacije (<b>Preuzmi agenta (MSI, 64-bit)</b>) i ili ga pokrenite dvoklikom i nalepite kod, ili ga instalirajte tiho, na primer preko Group Policy-ja, Intune-a ili skripte:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>Agent radi kao Windows servis <i>RMMZit Agent</i>. Mala ikonica pored sata pokazuje da li je povezan (zelena) i otvara prozor sa serverom i time ko upravlja računarom.</p>
+<p>Agent radi kao Windows servis <i>RMMZit Agent</i>. Mala ikonica pored sata pokazuje da li je povezan (zelena) i otvara prozor sa serverom i time ko upravlja računarom. Ako je Windows posle pokretanja previše spor i prestane da čeka servis, zakazani zadatak <i>RMMZit Agent start</i> ga pokreće za nekoliko minuta. Servis koji je neko zaustavio ili onemogućio ostaje kakav jeste.</p>
 <p>Ikonica, njen prozor i pitanje za restart koriste jezik prikaza Windowsa korisnika (jedan od 14 jezika konzole, inače engleski).</p>
 <p>Bez MSI-ja (PowerShell kao administrator):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

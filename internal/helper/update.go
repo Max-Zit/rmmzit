@@ -102,7 +102,7 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 		if out, err := h.Run(ctx, "dpkg", "--audit"); err == nil && len(strings.TrimSpace(string(out))) > 0 {
 			h.logf("finishing an interrupted package installation first")
 			cctx, ccancel := context.WithTimeout(ctx, 5*time.Minute)
-			_, err := h.Run(cctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a")
+			_, err := h.Run(cctx, "env", "DEBIAN_FRONTEND=noninteractive", noNeedrestart, "dpkg", "--configure", "-a")
 			ccancel()
 			if err != nil {
 				return fail("an earlier package installation was interrupted and cannot be finished (dpkg --configure -a: %v); nothing was changed", err)
@@ -118,7 +118,7 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	if format == "deb" {
 		// --reinstall: also when this version is already registered (an
 		// earlier attempt that was rolled back put only the old program back).
-		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "--allow-downgrades", "--reinstall", pkg)
+		_, ierr = h.Run(ictx, "env", "DEBIAN_FRONTEND=noninteractive", noNeedrestart, "apt-get", "install", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "--allow-downgrades", "--reinstall", pkg)
 	} else {
 		_, ierr = h.Run(ictx, "dnf", "install", "-y", "-q", pkg)
 		// dnf does nothing when this version is already registered: install
@@ -155,20 +155,23 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	}
 	_ = step(2*time.Minute, "systemctl", "stop", "rmmzit-server")
 	rb := []string{}
-	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
-		rb = append(rb, "program: "+err.Error())
-	}
+	// The database first, the program after it: when the computer stops in
+	// between, the new program brings the old database up to date again. The
+	// old program must never start on the database of the new one.
 	dctx, dcancel := context.WithTimeout(base, rollbackRestoreTime)
 	if err := restoreFn(dctx, legacy.Lookup(env, "DB"), dump); err != nil {
 		rb = append(rb, "database: "+err.Error())
 	}
 	dcancel()
+	if err := copyFile(prevBin, h.path(h.Binary), 0o755); err != nil {
+		rb = append(rb, "program: "+err.Error())
+	}
 	_ = step(2*time.Minute, "systemctl", "start", "rmmzit-server")
 	if format == "deb" && ictx.Err() != nil {
 		// dpkg was stopped half-way: let it finish (after the old version
 		// is back), or every later apt run, OS updates too, refuses until
 		// someone does it by hand.
-		if err := step(5*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a"); err != nil {
+		if err := step(5*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", noNeedrestart, "dpkg", "--configure", "-a"); err != nil {
 			h.logf("rollback: dpkg --configure -a: %v", err)
 		}
 	}
@@ -180,6 +183,10 @@ func (h *Helper) update(ctx context.Context, req Request, res Result) Result {
 	}
 	return res
 }
+
+// noNeedrestart keeps needrestart (Ubuntu) out of the installation of our own
+// package: it could restart the console or this helper in the middle of it.
+const noNeedrestart = "NEEDRESTART_SUSPEND=1"
 
 func (h *Helper) installedVersion(ctx context.Context) string {
 	out, err := h.Run(ctx, h.path(h.Binary), "-version")

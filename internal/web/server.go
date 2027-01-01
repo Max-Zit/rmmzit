@@ -571,6 +571,7 @@ func (s *Server) Handler() http.Handler {
 	app("GET /docs/search", s.handleDocsSearch)
 	app("GET /docs/{page}", s.handleDocs)
 	admin("GET /audit", s.handleAudit)
+	admin("GET /audit.csv", s.handleAuditCSV)
 	admin("GET /settings", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/network", http.StatusFound)
 	})

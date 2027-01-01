@@ -15,7 +15,7 @@
 <h2 id="windows">Windows</h2>
 <p>Download de MSI op de locatiepagina (<b>Agent downloaden (MSI, 64-bit)</b>) en dubbelklik erop en plak de code, of installeer hem stil, bijvoorbeeld met Groepsbeleid, Intune of een script:</p>
 <pre>msiexec /i rmmzit-agent-x64.msi /qn ENROLLCODE="RZ1-…"</pre>
-<p>De agent draait als Windows-service <i>RMMZit Agent</i>. Een klein pictogram naast de klok toont of hij verbonden is (groen) en opent een venster met de server en wie de computer beheert.</p>
+<p>De agent draait als Windows-service <i>RMMZit Agent</i>. Een klein pictogram naast de klok toont of hij verbonden is (groen) en opent een venster met de server en wie de computer beheert. Als Windows na het opstarten te traag is en niet langer op de service wacht, start de geplande taak <i>RMMZit Agent start</i> hem binnen enkele minuten. Een service die iemand heeft gestopt of uitgeschakeld, blijft ongemoeid.</p>
 <p>Het pictogram, het venster en de herstartvraag gebruiken de weergavetaal van de Windows van de gebruiker (een van de 14 talen van de console, anders Engels).</p>
 <p>Zonder de MSI (PowerShell als beheerder):</p>
 <pre>.\rmmzit-agent.exe enroll --code "RZ1-…"

@@ -342,6 +342,7 @@ func patchInstall(ctx context.Context, ids []string) (*PatchInstallResult, error
 			_ = finishDpkg(fctx) // apt says what is wrong when this did not help
 			cancel()
 		}
+		_ = keepFromNeedrestart() // without it the updates work too
 		out, code, err = runPkg(ctx, "apt-get", args...)
 		if ctx.Err() != nil { // stopped half-way: leave a working package database
 			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)

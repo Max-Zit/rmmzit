@@ -1,4 +1,11 @@
 {
+  "From day": "Od dne",
+  "To day": "Do dne",
+  "Show everything": "Zobrazit vše",
+  "Only entries of:": "Jen záznamy k:",
+  "Audit log of this device": "Protokol auditu tohoto zařízení",
+  "Scripts, their output and registry values are not in the file.": "Skripty, jejich výstup a hodnoty registru v souboru nejsou.",
+  "The test email was sent, but the mail server refused these recipients: %s": "Testovací e-mail byl odeslán, ale poštovní server odmítl tyto příjemce: %s",
   "Sessions, API tokens and second factors of the account end.": "Relace, tokeny API a druhé faktory účtu skončí.",
   "Also ask for new ordinary domain accounts, for example for a new employee": "Žádat i o nové běžné doménové účty, například pro nového zaměstnance",
   "Ask for new domain accounts": "Žádat o nové doménové účty",
