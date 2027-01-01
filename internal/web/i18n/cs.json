@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Zpráva byla odeslána na %s, ale poštovní server odmítl tyto příjemce: %s",
   "From day": "Od dne",
   "To day": "Do dne",
   "Show everything": "Zobrazit vše",

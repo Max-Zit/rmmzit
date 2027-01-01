@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Izveštaj je poslat na %s, ali je mejl server odbio ove primaoce: %s",
   "From day": "Od dana",
   "To day": "Do dana",
   "Show everything": "Prikaži sve",

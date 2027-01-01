@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Rapor %s adresine gönderildi, ancak posta sunucusu şu alıcıları reddetti: %s",
   "From day": "Başlangıç günü",
   "To day": "Bitiş günü",
   "Show everything": "Tümünü göster",

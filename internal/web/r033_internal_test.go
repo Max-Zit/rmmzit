@@ -293,7 +293,9 @@ func TestWaitingMail(t *testing.T) {
 	if err := e.srv.SaveEmail(e.ctx, m); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.st.SetSetting(e.ctx, settingMonitoring, MonitoringSettings{Recipients: []string{"it@example.com"}}); err != nil {
+	mon := defaultMonitoring()
+	mon.Recipients = []string{"it@example.com"}
+	if err := e.st.SetSetting(e.ctx, settingMonitoring, mon); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 3 {

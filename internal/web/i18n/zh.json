@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "报告已发送至 %s，但邮件服务器拒绝了以下收件人：%s",
   "From day": "开始日期",
   "To day": "结束日期",
   "Show everything": "显示全部",

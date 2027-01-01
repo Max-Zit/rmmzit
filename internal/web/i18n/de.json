@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Bericht an %s gesendet, aber der Mailserver hat diese Empfänger abgelehnt: %s",
   "From day": "Ab Tag",
   "To day": "Bis Tag",
   "Show everything": "Alles anzeigen",

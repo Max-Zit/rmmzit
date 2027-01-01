@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Отчёт отправлен на %s, но почтовый сервер отклонил этих получателей: %s",
   "From day": "С дня",
   "To day": "По день",
   "Show everything": "Показать всё",

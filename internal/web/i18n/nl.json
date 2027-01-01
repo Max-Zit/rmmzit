@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "Rapport verzonden naar %s, maar de mailserver weigerde deze ontvangers: %s",
   "From day": "Vanaf dag",
   "To day": "Tot en met dag",
   "Show everything": "Alles tonen",

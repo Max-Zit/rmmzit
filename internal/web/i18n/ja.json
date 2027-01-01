@@ -1,4 +1,5 @@
 {
+  "Report sent to %s, but the mail server refused these recipients: %s": "レポートを %s に送信しましたが、メールサーバーが次の宛先を拒否しました: %s",
   "From day": "開始日",
   "To day": "終了日",
   "Show everything": "すべて表示",
