@@ -70,7 +70,10 @@ func TestRestoreDBOneTransaction(t *testing.T) {
 			t.Skip("needs the PostgreSQL programs")
 		}
 	}
-	url := testdb.URL(t)
+	url := os.Getenv("RMMZIT_TEST_RESTORE_DB") // an empty database on a server the installed programs fit
+	if url == "" {
+		url = testdb.URL(t)
+	}
 	ctx := context.Background()
 	c, err := pgx.Connect(ctx, url)
 	if err != nil {
