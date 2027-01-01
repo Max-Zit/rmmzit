@@ -18,6 +18,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -27,7 +28,7 @@ import (
 // not try again before its next start: the recovery actions of a service
 // cover one that ended, not one that never began. A scheduled task looks
 // after that case: it runs "rmmzit-agent start-service", which starts the
-// service only when its last start failed.
+// service unless somebody stopped or disabled it.
 
 const (
 	startTaskName = `\MaxZit\RMMZit Agent start`
@@ -156,18 +157,55 @@ func ensureStartTask(ctx context.Context, dir string) error {
 
 // removeStartTask deletes the task (uninstall).
 func removeStartTask() {
+	forgetStop(stopKey)
 	if _, err := schtasks(context.Background(), "/query", "/tn", startTaskName); err != nil {
 		return // there is none
 	}
 	_, _ = schtasks(context.Background(), "/delete", "/f", "/tn", startTaskName)
 }
 
-// startFailed decides from the service's configuration and state whether
-// its last start failed. The exit code is 0 after a stop on purpose (also by
-// an installation) and while the service runs.
-func startFailed(startType uint32, st svc.Status) bool {
-	return startType == mgr.StartAutomatic && st.State == svc.Stopped && st.Win32ExitCode != 0
+// startFailed decides whether Windows should have the service running but
+// has not. The service's exit code does not tell: it is 0 after a start that
+// timed out as well as after a stop on purpose. So the service notes a stop
+// on purpose itself (noteStop).
+func startFailed(startType uint32, st svc.Status, onPurpose bool) bool {
+	return startType == mgr.StartAutomatic && st.State == svc.Stopped && !onPurpose
 }
+
+// stopKey exists from a stop on purpose until the next start of the service
+// or of Windows (a volatile key: it is never written to the disk).
+const stopKey = `SOFTWARE\MaxZit\RMMZit Agent\Stopped`
+
+var procRegCreateKeyEx = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegCreateKeyExW")
+
+// noteStop records that somebody stopped the service.
+func noteStop(key string) error {
+	name, err := windows.UTF16PtrFromString(key)
+	if err != nil {
+		return err
+	}
+	const volatile = 1
+	var h windows.Handle
+	r, _, _ := procRegCreateKeyEx.Call(uintptr(stopRoot), uintptr(unsafe.Pointer(name)), 0, 0, volatile, registry.WRITE|registry.WOW64_64KEY, 0, uintptr(unsafe.Pointer(&h)), 0) // #nosec G103 -- Win32 string and out-parameter
+	if r != 0 {
+		return syscall.Errno(r)
+	}
+	return registry.Key(h).Close()
+}
+
+// stopRoot is where stopKey is (tests use their own).
+var stopRoot = registry.LOCAL_MACHINE
+
+func stopNoted(key string) bool {
+	k, err := registry.OpenKey(stopRoot, key, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return false
+	}
+	_ = k.Close()
+	return true
+}
+
+func forgetStop(key string) { _ = registry.DeleteKey(stopRoot, key) }
 
 // startServiceCmd is "rmmzit-agent start-service" (run by the task).
 func startServiceCmd(dir string) error {
@@ -189,10 +227,10 @@ func startServiceCmd(dir string) error {
 	if err != nil {
 		return err
 	}
-	if !startFailed(c.StartType, st) || installing() {
+	if !startFailed(c.StartType, st, stopNoted(stopKey)) || installing() {
 		return nil
 	}
-	msg := fmt.Sprintf("Windows could not start the service (error %d); it is started again", st.Win32ExitCode)
+	const msg = "Windows did not start the service; it is started again"
 	err = s.Start()
 	if errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 		return nil

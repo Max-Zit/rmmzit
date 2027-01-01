@@ -31,6 +31,7 @@ type handler struct{}
 // to start, and the disk may be very slow right after the start of Windows.
 func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.Status) (bool, uint32) {
 	st <- svc.Status{State: svc.StartPending}
+	forgetStop(stopKey)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	dirs := make(chan string, 1)
@@ -55,6 +56,9 @@ func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.S
 				st <- c.CurrentStatus
 			case svc.Stop, svc.Shutdown:
 				st <- svc.Status{State: svc.StopPending}
+				if c.Cmd == svc.Stop {
+					_ = noteStop(stopKey) // without it the task starts the service again
+				}
 				cancel()
 				select {
 				case <-done:

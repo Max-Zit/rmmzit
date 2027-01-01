@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -16,19 +17,39 @@ func TestStartFailed(t *testing.T) {
 		name  string
 		start uint32
 		st    svc.Status
+		stop  bool
 		want  bool
 	}{
-		{"timed out", mgr.StartAutomatic, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_REQUEST_TIMEOUT)}, true},
-		{"never started since the start of Windows", mgr.StartAutomatic, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, true},
-		{"stopped on purpose", mgr.StartAutomatic, svc.Status{State: svc.Stopped}, false},
-		{"running", mgr.StartAutomatic, svc.Status{State: svc.Running}, false},
-		{"starting", mgr.StartAutomatic, svc.Status{State: svc.StartPending, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, false},
-		{"disabled", mgr.StartDisabled, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_REQUEST_TIMEOUT)}, false},
-		{"manual", mgr.StartManual, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, false},
+		{"timed out at the start of Windows (seen on Windows 11: exit code 0)", mgr.StartAutomatic, svc.Status{State: svc.Stopped}, false, true},
+		{"never started since the start of Windows", mgr.StartAutomatic, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, false, true},
+		{"stopped on purpose", mgr.StartAutomatic, svc.Status{State: svc.Stopped}, true, false},
+		{"running", mgr.StartAutomatic, svc.Status{State: svc.Running}, false, false},
+		{"starting", mgr.StartAutomatic, svc.Status{State: svc.StartPending, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, false, false},
+		{"disabled", mgr.StartDisabled, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_REQUEST_TIMEOUT)}, false, false},
+		{"manual", mgr.StartManual, svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}, false, false},
 	} {
-		if got := startFailed(c.start, c.st); got != c.want {
+		if got := startFailed(c.start, c.st, c.stop); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
+	}
+}
+
+func TestNoteStop(t *testing.T) {
+	old := stopRoot
+	defer func() { stopRoot = old }()
+	stopRoot = registry.CURRENT_USER
+	const key = `SOFTWARE\rmmzit-test-stop`
+	defer forgetStop(key)
+	if stopNoted(key) {
+		t.Fatal("noted before")
+	}
+	for range 2 {
+		if err := noteStop(key); err != nil || !stopNoted(key) {
+			t.Fatal(err)
+		}
+	}
+	if forgetStop(key); stopNoted(key) {
+		t.Fatal("still noted")
 	}
 }
 

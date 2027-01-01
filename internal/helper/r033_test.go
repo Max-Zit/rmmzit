@@ -72,7 +72,19 @@ func TestRestoreDBOneTransaction(t *testing.T) {
 	}
 	url := os.Getenv("RMMZIT_TEST_RESTORE_DB") // an empty database on a server the installed programs fit
 	if url == "" {
+		// As an ordinary role that owns the database, like on a real server:
+		// what a superuser owns cannot be dropped.
 		url = testdb.URL(t)
+		a, err := pgx.Connect(context.Background(), url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = a.Exec(context.Background(), `CREATE ROLE restorer LOGIN PASSWORD 'test-only'; ALTER DATABASE `+pgx.Identifier{a.Config().Database}.Sanitize()+` OWNER TO restorer`)
+		_ = a.Close(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		url = strings.Replace(url, "postgres:postgres@", "restorer:test-only@", 1)
 	}
 	ctx := context.Background()
 	c, err := pgx.Connect(ctx, url)
