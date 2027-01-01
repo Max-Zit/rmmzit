@@ -264,7 +264,7 @@ func TestMovedDeviceHistory(t *testing.T) {
 	if !strings.Contains(techA.get("/devices/"+id+"/scripts").body, "OLDSECRET") {
 		t.Fatal("hidden after a move inside the customer")
 	}
-	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: d.ID, Kind: "script", Key: "x", Severity: "warning", Message: "OLDSECRET alert"}}, nil, nil, nil); err != nil {
+	if _, _, err := e.st.SyncAlerts(ctx, []store.Condition{{DeviceID: d.ID, Kind: "script", Key: "x", Severity: "warning", Message: "OLDSECRET alert"}, {DeviceID: d.ID, Kind: "scriptcheck", Key: "y", Severity: "warning", Message: "OLDSECRET check"}}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.advance(time.Minute)
