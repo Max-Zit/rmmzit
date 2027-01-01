@@ -10,6 +10,10 @@ REPO=Max-Zit/rmmzit
 cd "$(dirname "$0")/../.."
 gh release view "v$V" --repo "$REPO" --json isPrerelease --jq .isPrerelease | grep -q true ||
     { echo "v$V is not a release candidate" >&2; exit 1; }
+# Once more: the signatures of Defender have changed since the candidate. The
+# local files must be the published ones.
+(cd "dist/release-$V" && gh release download "v$V" --repo "$REPO" --pattern SHA256SUMS --output - | tr -d '\r' | sha256sum -c --quiet --ignore-missing -)
+bash tools/release/defender-scan.sh "$V"
 gh release edit "v$V" --repo "$REPO" --prerelease=false --latest --title "RMMZit $V"
 git fetch -q origin
 git switch -q main

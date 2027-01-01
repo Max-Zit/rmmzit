@@ -16,6 +16,7 @@ REPO=Max-Zit/rmmzit
 cd "$(dirname "$0")/../.."
 R="dist/release-$V"
 [ -f "$R/manifest.json.sig" ] || { echo "$R is not a signed release; run build.sh first" >&2; exit 1; }
+bash tools/release/defender-scan.sh "$V"
 FLAGS=()
 TITLE="RMMZit $V"
 if [ -n "${CANDIDATE:-}" ]; then

@@ -39,6 +39,7 @@ We confirm reports within a few working days, fix confirmed problems in a new re
 **Before every release**, in a test lab:
 
 - source code: Semgrep, Trivy and Gitleaks;
+- the Windows agent, its tray program and its installer: a scan with Microsoft Defender before the candidate and again before the official release;
 - the running console: an authenticated OWASP ZAP scan and a scripted penetration test of a freshly installed appliance (the surface without an account and on the agent port, sign-in and session attacks, open redirects, CSRF variants, hostile data and a flood from a compromised test agent), a crawl of every page as administrator, technician and read-only user (forms, buttons, links), and probes that every write or admin route refuses the roles that may not use it;
 - the appliance image: Trivy over its operating-system packages, a Lynis hardening audit, testssl.sh on the console (8443) and agent (8444) ports, and Nuclei; the container image `ghcr.io/max-zit/rmmzit`: Trivy; OpenVAS / Greenbone for larger releases;
 - an update test from an older release to the new one, the way customers update (Settings → RMMZit updates): an appliance image whose administrator never signed in, and a Debian server installed with install.sh;
